@@ -6760,7 +6760,41 @@ var skins = {
     render();
   }
 
+  var CURRENT_VERSION = '1.1';
+  var REPO = 'Dat-12/JupiterBird';
+
+  function compareVer(a, b) {
+    var pa = a.split('.').map(function(x){return parseInt(x,10);});
+    var pb = b.split('.').map(function(x){return parseInt(x,10);});
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var da = pa[i] || 0, db = pb[i] || 0;
+      if (da !== db) return da - db;
+    }
+    return 0;
+  }
+
+  function showUpdateBanner(url, body) {
+    var el = document.createElement('div');
+    el.style = 'position:fixed;bottom:12px;right:12px;max-width:280px;background:#f6a13a;color:#2a1a08;padding:10px 12px;border-radius:8px;font:12px monospace;z-index:9999;box-shadow:0 2px 8px #0008;line-height:1.4';
+    el.innerHTML = '\uD83D\uDCE5 Phiên bản m\u1EDBi: <a href="'+url+'" style="color:#2a1a08;text-decoration:underline" target="_blank">t\u1EA3i ngay</a>';
+    document.body.appendChild(el);
+    setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 30000);
+  }
+
+  function checkUpdate() {
+    fetch('https://api.github.com/repos/'+REPO+'/releases/latest')
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var latest = (data.tag_name || '').replace('v','');
+        if (latest && compareVer(latest, CURRENT_VERSION) > 0) {
+          showUpdateBanner(data.html_url, data.body);
+        }
+      })
+      .catch(function(e){ console.log('Update check failed', e); });
+  }
+
   loadStores();
+  checkUpdate();
   resize();
   resetToReady();
   requestAnimationFrame(frame);
