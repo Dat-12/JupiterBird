@@ -6760,7 +6760,7 @@ var skins = {
     render();
   }
 
-  var CURRENT_VERSION = '1.2';
+  var CURRENT_VERSION = '1.1';
   var REPO = 'Dat-12/JupiterBird';
 
   function compareVer(a, b) {
@@ -6782,15 +6782,38 @@ var skins = {
   }
 
   function checkUpdate() {
-    fetch('https://api.github.com/repos/'+REPO+'/releases/latest')
-      .then(function(r){ return r.json(); })
+    console.log('[Update] Checking for updates...');
+    fetch('https://api.github.com/repos/'+REPO+'/releases/latest', { headers: { 'Accept': 'application/vnd.github.v3+json' } })
+      .then(function(r){
+        console.log('[Update] Response status:', r.status);
+        if (r.status === 403) throw new Error('Rate limited (403)');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
       .then(function(data){
+        console.log('[Update] Release data:', data.tag_name, data.html_url);
         var latest = (data.tag_name || '').replace('v','');
         if (latest && compareVer(latest, CURRENT_VERSION) > 0) {
+          console.log('[Update] New version found:', latest);
           showUpdateBanner(data.html_url, data.body);
+        } else {
+          console.log('[Update] No update needed. Current:', CURRENT_VERSION, 'Latest:', latest);
         }
       })
-      .catch(function(e){ console.log('Update check failed', e); });
+      .catch(function(e){ 
+        console.log('[Update] Error:', e.message); 
+        // Fallback: try raw JSON from GitHub Pages if rate limited
+        if (e.message.includes('403') || e.message.includes('rate')) {
+          fetch('https://raw.githubusercontent.com/'+REPO+'/main/version.json')
+            .then(function(r){ return r.json(); })
+            .then(function(data){
+              if (data.version && compareVer(data.version, CURRENT_VERSION) > 0) {
+                showUpdateBanner(data.url, data.note);
+              }
+            })
+            .catch(function(){});
+        }
+      });
   }
 
   loadStores();
