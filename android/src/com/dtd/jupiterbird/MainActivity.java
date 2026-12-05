@@ -1,7 +1,9 @@
 package com.dtd.jupiterbird;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -21,6 +23,20 @@ public class MainActivity extends Activity {
     @JavascriptInterface
     public void exitGame() {
         runOnUiThread(new ExitAction(this));
+    }
+
+    @JavascriptInterface
+    public void openUrl(String url) {
+        if (url != null && !url.isEmpty()) {
+            final String u = url;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
+                    startActivity(intent);
+                }
+            });
+        }
     }
 
     @Override
