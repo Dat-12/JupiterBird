@@ -272,6 +272,23 @@ var skins = {
   var MIXER_KEY = 'flappy.mixer.v1';
   var COIN_KEY = 'flappy.coins.v1';
   var OWNED_KEY = 'flappy.owned.v1';
+  var LANG_KEY = 'flappy.lang.v1';
+  var LANG = 'vi';
+  var LANG_OPTIONS = [
+    { code: 'vi', name: 'Tiếng Việt' },
+    { code: 'en', name: 'English' }
+  ];
+  var langScroll = 0;
+  var langReturn = 'settings';
+  var langDrag = null;
+  var levelScroll = 0;
+  var levelDrag = null;
+  var DAILY_KEY = 'flappy.daily.v1';
+  var DAILY_PLAYS = 3;
+  var DAILY_REWARD = 30;
+  var daily = { date: '', best: 0, plays: 0, streak: 0, last: '' };
+  var dailySeed = 0;
+  var dailyRng = null;
 
   // Sound mixer: each sfx routes to one group (per-group volume + wave override).
   var MIXER_WAVES = ['auto', 'sine', 'triangle', 'square', 'sawtooth'];
@@ -347,6 +364,28 @@ var skins = {
   var outroStartX = 0; // bird position when the fly-off starts
   var outroStartY = 0;
   var outroCrew = null; // {kind, x, sc} crew entity met during the outro
+  var bossPhase = 0; // tones of cracks: damage taken by the final boss
+  var bossFlashUntil = 0;
+  var bossHP = 0; // final boss health, by difficulty
+  var bossMaxHP = 0;
+  var bossKey = null; // golden key: {x, y, vy, state:'fall'|'held'}
+  var bossKeyholes = []; // floating keyholes while the key is held
+  var bossKeyWait = 0; // seconds until the Red Key drops the next golden key
+  var bossStrike = null; // {t0, x0, y0} bird diving into the keyhole
+  var bossDeathT = 0; // shatter animation timer, then outro
+  var bossDefeated = false; // the boss is gone for the rest of the run
+  var bossShards = []; // debris for the shatter animation
+  var bossFx = []; // boss attacks: embers, rain, tentacles, beams, waves
+  var bossSkill = null; // {kind, t0, tell, phase}
+  var bossSkillAt = 0; // next boss skill, seconds
+  var bossSkillCycle = 0; // round-robin through the six skills
+  var bossPullUntil = 0; // suction window around the mouth
+  var bossKeyholesLeft = 0; // holes still to spawn while the key is held
+  var bossHoleNext = 0; // seconds until the next drifting keyhole
+  var brakeHeld = false; // PHANH button held on the jaw boss level
+  var brakePulseUntil = 0;
+  var staminaMax = 0;
+  var trapShown = false;
   var spawnCursor = 0; // px countdown for pipeless story levels
   var introT = 0; // seconds since play started; world speed ramps in
   var keysEntered = false;
@@ -436,6 +475,24 @@ var skins = {
           if (isFinite(n) && n > 0) storyStars[si] = clamp(n, 1, 3);
         }
       }
+      migrateStoryEnd();
+
+      var lg = localStorage.getItem(LANG_KEY);
+      if (lg === 'vi' || lg === 'en') LANG = lg;
+      try { document.documentElement.lang = LANG; } catch (e) {}
+
+      var rawDaily = localStorage.getItem(DAILY_KEY);
+      if (rawDaily) {
+        var dv = JSON.parse(rawDaily);
+        if (dv && typeof dv === 'object') {
+          daily.date = typeof dv.date === 'string' ? dv.date : '';
+          daily.last = typeof dv.last === 'string' ? dv.last : '';
+          daily.best = Math.max(0, parseInt(dv.best, 10) || 0);
+          daily.plays = clamp(parseInt(dv.plays, 10) || 0, 0, DAILY_PLAYS);
+          daily.streak = Math.max(0, parseInt(dv.streak, 10) || 0);
+        }
+      }
+      syncDaily();
     } catch (e) {}
   }
 
@@ -463,6 +520,75 @@ var skins = {
 
   function saveVolume() {
     try { localStorage.setItem(VOLUME_KEY, String(volume)); } catch (e) {}
+  }
+
+  function saveLang() {
+    try { localStorage.setItem(LANG_KEY, LANG); } catch (e) {}
+  }
+
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function dayKey(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function todayKey() { return dayKey(new Date()); }
+
+  function yesterdayKey() { return dayKey(new Date(Date.now() - 86400000)); }
+
+  function saveDaily() {
+    try { localStorage.setItem(DAILY_KEY, JSON.stringify(daily)); } catch (e) {}
+  }
+
+  // Part 1 saves marked a 20-level story complete. Reopen Part 2 once:
+  // a completed Part 2 always has a star on the new final level.
+  function migrateStoryEnd() {
+    if (!storyEnded || storyStars[STORY_LEVELS.length - 1]) return;
+    storyEnded = false;
+    storyLevelIdx = Math.max(storyLevelIdx, 20);
+    saveStoryEnd();
+    saveStory();
+  }
+
+  // Roll the daily record over at midnight: attempts and score reset, the
+  // streak survives only if yesterday was played.
+  function syncDaily() {
+    var today = todayKey();
+    if (daily.date === today) return;
+    if (daily.last !== yesterdayKey()) daily.streak = 0;
+    daily.date = today;
+    daily.best = 0;
+    daily.plays = 0;
+    saveDaily();
+  }
+
+  function dailySeedFor(day) {
+    var h = 2166136261;
+    for (var i = 0; i < day.length; i++) {
+      h ^= day.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Gameplay rolls only. Visual rand() stays on Math.random, so daily seeds
+  // depend on spawn decisions instead of frame timing.
+  function gRnd() {
+    return dailyRng ? dailyRng() : Math.random();
+  }
+
+  function gRand(a, b) {
+    return a + gRnd() * (b - a);
   }
 
   function defaultMixer() {
@@ -677,17 +803,56 @@ var skins = {
     bird.rot = 0;
   }
 
+  function startDaily() {
+    syncDaily();
+    if (daily.plays >= DAILY_PLAYS) {
+      showToast('HẾT LƯỢT HÔM NAY', '#f6a13a');
+      panel = 'daily';
+      return;
+    }
+    daily.plays++;
+    if (daily.plays === 1) {
+      daily.streak = daily.last === yesterdayKey() ? daily.streak + 1 : 1;
+      daily.last = daily.date;
+      coins += DAILY_REWARD;
+      saveCoins();
+      showToast('+' + DAILY_REWARD + ' XU', '#ffd75e');
+    }
+    saveDaily();
+    mode = 'daily';
+    dailySeed = dailySeedFor(daily.date);
+    dailyRng = mulberry32(dailySeed);
+    panel = null;
+    startGame();
+  }
+
   function startGame() {
     if (mode === 'story') {
       storyPlayIdx = clamp(storyPlayIdx, 0, Math.max(0, storyLevelIdx));
       level = storyLevelConfig(storyPlayIdx);
       levelTimer = level.time || 0;
-      stamina = level.keys === false ? ((DIFFICULTIES[level.diff] || DIFFICULTIES.normal).hits || 10) : 0;
+      staminaMax = level.keys === false
+        ? (level.boss === 'key'
+          ? (level.diff === 'easy' ? 10 : (level.diff === 'hard' ? 20 : 15))
+          : ((DIFFICULTIES[level.diff] || DIFFICULTIES.normal).hits || 10))
+        : 0;
+      stamina = staminaMax;
     } else {
       level = null;
       levelTimer = 0;
       stamina = 0;
+      staminaMax = 0;
     }
+    if (mode === 'daily') {
+      if (!dailyRng) {
+        dailySeed = dailySeedFor(daily.date);
+        dailyRng = mulberry32(dailySeed);
+      }
+    } else {
+      dailyRng = null;
+    }
+    initBossFight();
+    trapShown = false;
     state = 'play';
     score = 0;
     newBest = false;
@@ -700,6 +865,8 @@ var skins = {
     spawnCursor = level && level.noPipes ? level.spawn * 0.5 : 0; // hazard levels: double density
     pipes = [];
     resetChase();
+    brakeHeld = false;
+    brakePulseUntil = 0;
     bird.x = W * 0.42;
     bird.y = H * 0.45;
     bird.vy = 0;
@@ -776,7 +943,7 @@ var skins = {
     var lo = Math.max(minC, prev - 170);
     var hi = Math.min(maxC, prev + 170);
     if (lo > hi) { lo = minC; hi = maxC; }
-    var gapY = rand(lo, hi);
+    var gapY = gRand(lo, hi);
     if (!(level && level.noPipes)) pipes.push({ x: x, gapY: gapY, gap: gap, scored: false });
     maybeSpawnPowerup(x, gapY);
     maybeSpawnCoins(x, gapY);
@@ -784,13 +951,13 @@ var skins = {
   }
 
   function maybeSpawnCoins(pipeX, gapY) {
-    if (Math.random() > 0.65) return;
-    var n = 2 + (Math.random() < 0.5 ? 1 : 0);
+    if (gRnd() > 0.65) return;
+    var n = 2 + (gRnd() < 0.5 ? 1 : 0);
     for (var i = 0; i < n; i++) {
       coinPickups.push({
         x: pipeX + PIPE_W / 2 + (i - (n - 1) / 2) * 24,
         y: gapY + Math.sin(i * 1.2) * 14,
-        phase: rand(0, Math.PI * 2)
+        phase: gRand(0, Math.PI * 2)
       });
     }
   }
@@ -809,7 +976,10 @@ var skins = {
 
   function maybeSpawnHazard(pipeX, gapY) {
     var type;
+    if (level && level.boss === 'key') return;
     if (level && level.noPipes) {
+      // An empty pool means the level spawns no hazards at all.
+      if (level.hazards && !level.hazards.length) return;
       // Even stream: exactly one hazard per spawn tick, types in rotation.
       var pool = level.hazards && level.hazards.length
         ? withStormHazards(level.hazards)
@@ -819,64 +989,74 @@ var skins = {
       hazardCycle++;
     } else if (level) {
       if (level.hazards && !level.hazards.length) return;
-      if (Math.random() > level.chance) return;
+      if (gRnd() > level.chance) return;
       if (level.hazards) {
         var pool2 = withStormHazards(level.hazards);
-        type = pool2[Math.floor(Math.random() * pool2.length)];
+        type = pool2[Math.floor(gRnd() * pool2.length)];
       } else {
         var lpool = ['vortex', 'meteor', 'storm', 'satellite', 'shards'];
         if (levelHasStorm(level)) lpool.push('plasma');
-        type = lpool[Math.floor(Math.random() * lpool.length)];
+        type = lpool[Math.floor(gRnd() * lpool.length)];
       }
     } else {
       // Endless: hazard types unlock at fixed scores, density scales with score.
       // Early density runs 20% hotter; past score 50 the cap opens wider.
       var cap = score >= 50 ? 0.85 : 0.75;
       var chance = Math.min(cap, 0.18 + score / 60 * 0.60);
-      if (Math.random() > chance) return;
+      if (gRnd() > chance) return;
       var unlocked = [];
       for (var mi = 0; mi < ENDLESS_MILESTONES.length; mi++) {
         if (score >= ENDLESS_MILESTONES[mi][1]) unlocked.push(ENDLESS_MILESTONES[mi][0]);
       }
       if (!unlocked.length) return;
-      type = unlocked[Math.floor(Math.random() * unlocked.length)];
+      type = unlocked[Math.floor(gRnd() * unlocked.length)];
     }
 
-    var h = { type: type, phase: rand(0, Math.PI * 2), t: 0, spin: 0, r: 0, y: 0, passed: false };
+    var h = { type: type, phase: gRand(0, Math.PI * 2), t: 0, spin: 0, r: 0, y: 0, passed: false };
     if (type === 'plasma') {
       // Plasma falls on its own lane, never in front of a pipe column.
-      h.x = rand(30, W - 30);
+      h.x = gRand(30, W - 30);
       for (var pt = 0; pt < 20; pt++) {
         var clearLane = true;
         for (var pi = 0; pi < pipes.length; pi++) {
           if (h.x > pipes[pi].x - 40 && h.x < pipes[pi].x + PIPE_W + 40) { clearLane = false; break; }
         }
         if (clearLane) break;
-        h.x = rand(30, W - 30);
+        h.x = gRand(30, W - 30);
       }
       h.y = -30;
       h.r = PLASMA_R;
     } else if (level && level.noPipes) {
       h.x = W + 60;
-      h.y = rand(100, FLOOR - 100);
-      h.r = type === 'meteor' ? rand(14, 20) : (type === 'vortex' ? 46 : 0);
+      h.y = gRand(100, FLOOR - 100);
+      h.r = type === 'meteor' ? gRand(14, 20) : (type === 'vortex' ? 46 : 0);
     } else if (type === 'meteor' || type === 'satellite') {
       h.x = W + 50;
-      h.y = rand(100, FLOOR - 100);
-      h.r = type === 'meteor' ? rand(14, 20) : 26;
+      h.y = gRand(100, FLOOR - 100);
+      h.r = type === 'meteor' ? gRand(14, 20) : 26;
     } else {
-      h.x = pipeX + PIPE_W + rand(80, 150);
-      h.y = rand(110, FLOOR - 110);
+      h.x = pipeX + PIPE_W + gRand(80, 150);
+      h.y = gRand(110, FLOOR - 110);
       h.r = type === 'vortex' ? 46 : (type === 'storm' ? 1 : 0);
       if (type === 'shards') {
-        h.y = clamp(gapY + rand(-1, 1) * 120, 90, FLOOR - 90);
+        h.y = clamp(gapY + gRand(-1, 1) * 120, 90, FLOOR - 90);
       }
     }
     if (type === 'diagbolt') {
       // Endless bolts land anywhere, not only at the right edge.
-      h.slantX = (Math.random() < 0.5 ? -1 : 1) * rand(DIAG_MIN, DIAG_MAX);
-      h.x = rand(30, W - 30);
+      h.slantX = (gRnd() < 0.5 ? -1 : 1) * gRand(DIAG_MIN, DIAG_MAX);
+      h.x = gRand(30, W - 30);
       h.y = FLOOR / 2;
+    }
+    if (type === 'ring') {
+      h.x = W + 70;
+      h.y = gRand(150, FLOOR - 120);
+      h.r = 40;
+    }
+    if (type === 'jaw') {
+      h.x = W + 70;
+      h.y = gRand(190, FLOOR - 150);
+      h.r = 58;
     }
     hazards.push(h);
     sfxHazard(type);
@@ -904,8 +1084,8 @@ var skins = {
   }
 
   function maybeSpawnPowerup(pipeX, gapY) {
-    if (Math.random() > powerChance()) return;
-    var r = Math.random();
+    if (gRnd() > powerChance()) return;
+    var r = gRnd();
     var kind;
     if (r < 0.20) kind = 'shield';
     else if (r < 0.31) kind = 'boost';
@@ -925,18 +1105,18 @@ var skins = {
       var noKeyPool = level.noPipes
         ? ['shield', 'magnet', 'x2', 'mini', 'ghost', 'beam', 'radar']
         : ['shield', 'magnet', 'x2', 'mini', 'ghost', 'beam', 'rocket', 'radar'];
-      kind = noKeyPool[Math.floor(Math.random() * noKeyPool.length)];
+      kind = noKeyPool[Math.floor(gRnd() * noKeyPool.length)];
     }
     var x;
     var y;
-    if (Math.random() < 0.5) {
-      x = pipeX + PIPE_W / 2 + rand(-16, 16);
-      y = gapY + rand(-1, 1) * ((level ? level.gap : endlessGap()) / 2 - 38);
+    if (gRnd() < 0.5) {
+      x = pipeX + PIPE_W / 2 + gRand(-16, 16);
+      y = gapY + gRand(-1, 1) * ((level ? level.gap : endlessGap()) / 2 - 38);
     } else {
-      x = pipeX + PIPE_W + rand(34, 120);
-      y = rand(100, FLOOR - 100);
+      x = pipeX + PIPE_W + gRand(34, 120);
+      y = gRand(100, FLOOR - 100);
     }
-    powerups.push({ x: x, y: y, kind: kind, phase: rand(0, Math.PI * 2) });
+    powerups.push({ x: x, y: y, kind: kind, phase: gRand(0, Math.PI * 2) });
   }
 
   function grantPower(kind) {
@@ -1067,6 +1247,8 @@ var skins = {
     if (h.type === 'meteor') return h.r || 20;
     if (h.type === 'diagbolt') return Math.max(12, (h.slantX || 0) + 12);
     if (h.type === 'plasma') return PLASMA_R;
+    if (h.type === 'ring') return 12;
+    if (h.type === 'jaw') return h.r;
     return 12;
   }
 
@@ -1081,12 +1263,12 @@ var skins = {
       }
       if (liveBolts < 2) {
         hazards.push({
-          type: 'diagbolt', x: rand(30, W - 30), y: FLOOR / 2,
-          slantX: (Math.random() < 0.5 ? -1 : 1) * rand(DIAG_MIN, DIAG_MAX),
-          phase: rand(0, Math.PI * 2), t: 0, spin: 0, r: 0, passed: false
+          type: 'diagbolt', x: gRand(30, W - 30), y: FLOOR / 2,
+          slantX: (gRnd() < 0.5 ? -1 : 1) * gRand(DIAG_MIN, DIAG_MAX),
+          phase: gRand(0, Math.PI * 2), t: 0, spin: 0, r: 0, passed: false
         });
       }
-      nextDiagAt = time + rand(1.8, 3.2);
+      nextDiagAt = time + gRand(1.8, 3.2);
     }
     for (var i = hazards.length - 1; i >= 0; i--) {
       var h = hazards[i];
@@ -1101,10 +1283,12 @@ var skins = {
       }
       if (h.type === 'plasma') h.y += PLASMA_VY * dt;
       if (h.type === 'shards') h.spin += 1.3 * dt;
+      if (h.type === 'ring') h.spin += 1.1 * dt;
       if (level && level.noPipes && h.type !== 'storm' && !h.passed &&
           h.x + hazardTrail(h) < bird.x - birdR()) {
         h.passed = true;
         score++;
+        bossTick();
         sfxScore();
       }
       if (beaming) {
@@ -1201,8 +1385,29 @@ var skins = {
       }
       var dx = bird.x - h.x;
       var dy = bird.y - h.y;
+      // Steel rings and iron jaws are lethal on contact (checked separately).
+      if (h.type === 'ring' || h.type === 'jaw') continue;
       var rad = (h.type === 'vortex' ? h.r * 0.55 : h.r) + r;
       if (dx * dx + dy * dy < rad * rad) return true;
+    }
+    return false;
+  }
+
+  // Rings and jaws kill on the first touch; the phoenix skin survives one.
+  function hitsLethalHazard() {
+    var r = birdR() - 2;
+    for (var i = 0; i < hazards.length; i++) {
+      var h = hazards[i];
+      var dx = bird.x - h.x;
+      var dy = bird.y - h.y;
+      if (h.type === 'ring') {
+        var rdist = Math.sqrt(dx * dx + dy * dy);
+        if (Math.abs(rdist - h.r) < 9 + r) return true;
+      } else if (h.type === 'jaw') {
+        var jw = h.t % 1.8;
+        if (jw < 0.95 || jw >= 1.25) continue;
+        if (dx * dx + dy * dy < (h.r + r) * (h.r + r)) return true;
+      }
     }
     return false;
   }
@@ -1263,10 +1468,450 @@ var skins = {
     }
     shake = 1;
     spawnCrumbs(8, null, null, true);
-    showToast(noKeys ? 'SỨC BỀN ' + stamina : 'CHOÁNG!', '#ffd36b');
+    showToast(noKeys ? tr('SỨC BỀN') + ' ' + stamina : 'CHOÁNG!', '#ffd36b');
     sfxStun();
 
     if (!noKeys && chaseGap <= CATCH_GAP) die('caught');
+  }
+
+  function bossKeyInterval() {
+    if (!level) return 40;
+    if (level.diff === 'easy') return 30;
+    if (level.diff === 'hard') return 55;
+    return 40;
+  }
+
+  // Final boss health follows difficulty: hard has the most HP.
+  function initBossFight() {
+    bossPhase = 0;
+    bossFlashUntil = 0;
+    bossHP = 0;
+    bossMaxHP = 0;
+    bossKey = null;
+    bossKeyholes = [];
+    bossKeyWait = 0;
+    bossStrike = null;
+    bossDeathT = 0;
+    bossDefeated = false;
+    bossShards = [];
+    bossFx = [];
+    bossSkill = null;
+    bossSkillAt = 0;
+    bossSkillCycle = 0;
+    bossPullUntil = 0;
+    bossKeyholesLeft = 0;
+    bossHoleNext = 0;
+    if (!(level && level.boss === 'key')) return;
+    bossMaxHP = level.diff === 'easy' ? 5 : (level.diff === 'hard' ? 10 : 8);
+    bossHP = bossMaxHP;
+    bossKeyWait = bossKeyInterval();
+    bossSkillAt = time + 6;
+  }
+
+  function bossTick() {
+    // The final boss only loses HP when a golden key reaches a keyhole.
+    if (!(level && level.boss && level.boss !== 'key')) return;
+    if (score > 0 && score % 8 === 0) {
+      bossFlashUntil = time + 0.3;
+      shake = Math.max(shake, 0.35);
+    }
+  }
+
+  function dropBossKey() {
+    // The golden key drifts in from the right edge, not out of nowhere.
+    bossKey = {
+      x: W + 26,
+      y: H * 0.42 + gRand(-26, 26),
+      vy: 0, vx: -92, state: 'drift',
+      phase: gRand(0, Math.PI * 2)
+    };
+    showToast(tr('CHÌA KHOÁ VÀNG TRÔI TỚI!'), '#ffd75e');
+    sfxCoin();
+  }
+
+  // Keyholes trickle in from the right, one at a time, while the key is held.
+  function spawnBossKeyhole() {
+    bossKeyholes.push({
+      x: W + 34,
+      y: gRand(150, FLOOR - 120),
+      r: 27,
+      vx: -56,
+      vy: gRand(-7, 7),
+      phase: gRand(0, Math.PI * 2)
+    });
+    bossKeyholesLeft--;
+    bossHoleNext = 2.6;
+  }
+
+  function loseBossKey() {
+    bossKey = null;
+    bossKeyholes = [];
+    bossKeyholesLeft = 0;
+    bossKeyWait = bossKeyInterval();
+    showToast(tr('CHÌA KHOÁ TAN BIẾN!'), '#ff9a86');
+    sfxHazard('vortex');
+  }
+
+  function beginBossStrike() {
+    bossStrike = { t0: time, x0: bird.x, y0: bird.y, hit: false };
+    bossKey = null;
+    bossKeyholes = [];
+    bossKeyholesLeft = 0;
+    bossFx = [];
+    bossPullUntil = 0;
+    bird.vy = 0;
+    stunned = 0;
+    invincibleUntil = time + 2;
+    sfxFlap();
+  }
+
+  function bossShatter() {
+    bossDeathT = 0.0001;
+    bossSkill = null;
+    bossFx = [];
+    bossPullUntil = 0;
+    bossShards = [];
+    for (var i = 0; i < 30; i++) {
+      bossShards.push({
+        a: Math.random() * Math.PI * 2,
+        sp: rand(70, 300),
+        size: rand(3, 11),
+        spin: rand(-6, 6),
+        rot: rand(0, Math.PI * 2),
+        delay: rand(0, 0.25)
+      });
+    }
+    shake = 1.5;
+    var bm = redThingMouth();
+    spawnBurst(bm.x, bm.y - 20, '#ffd75e', '');
+    spawnBurst(bm.x, bm.y, '#ff6b6b', '');
+    sfxHit();
+  }
+
+  // Returns true while the dive/death animation owns the screen.
+  function updateBossFight(dt) {
+    if (!(level && level.boss === 'key')) return false;
+
+    if (bossDeathT > 0) {
+      bossDeathT += dt;
+      if (bossDeathT >= 2.3) {
+        bossDeathT = 0;
+        bossDefeated = true;
+        startOutro();
+      }
+      return true;
+    }
+
+    if (bossStrike) {
+      var st = time - bossStrike.t0;
+      var mouth = redThingMouth();
+      if (st < 0.55) {
+        var k = st / 0.55;
+        var e = k * k * (3 - 2 * k);
+        bird.x = bossStrike.x0 + (mouth.x - bossStrike.x0) * e;
+        bird.y = bossStrike.y0 + (mouth.y - bossStrike.y0) * e;
+        bird.vy = 0;
+        bird.rot += (1.1 - bird.rot) * Math.min(1, dt * 10);
+      } else {
+        if (!bossStrike.hit) {
+          bossStrike.hit = true;
+          bossHP = Math.max(0, bossHP - 1);
+          bossPhase = bossMaxHP - bossHP;
+          bossFlashUntil = time + 0.55;
+          shake = Math.max(shake, 1.1);
+          spawnBurst(mouth.x, mouth.y, '#ffd75e', '');
+          spawnBurst(mouth.x, mouth.y, '#ff6b6b', '');
+          sfxHit();
+        }
+        bird.x = W * 0.42;
+        bird.y = H * 0.45;
+        bird.vy = 0;
+        bird.rot = 0;
+      }
+      if (st >= 0.95) {
+        bossStrike = null;
+        bird.x = W * 0.42;
+        bird.y = H * 0.45;
+        bird.vy = 0;
+        bird.rot = 0;
+        invincibleUntil = time + 1.2;
+        if (bossHP <= 0) bossShatter();
+        else bossKeyWait = bossKeyInterval();
+      }
+      return true;
+    }
+
+    updateBossFx(dt);
+    updateBossSkills(dt);
+
+    if (bossKey) {
+      if (bossKey.state === 'drift') {
+        bossKey.x += bossKey.vx * dt;
+        bossKey.y += Math.sin(time * 2.1 + bossKey.phase) * 9 * dt;
+        if (bossKey.x < -44) {
+          bossKey = null;
+          bossKeyWait = bossKeyInterval();
+        }
+      } else if (bossKey.state === 'held') {
+        bossKey.x = bird.x;
+        bossKey.y = bird.y - 4;
+      }
+      if (bossKey && bossKey.state !== 'held' && introDone()) {
+        var kdx = bird.x - bossKey.x;
+        var kdy = bird.y - bossKey.y;
+        if (kdx * kdx + kdy * kdy < 36 * 36) {
+          bossKey.state = 'held';
+          bossKeyholes = [];
+          bossKeyholesLeft = 3;
+          bossHoleNext = 0.8;
+          showToast(tr('ĐÃ NHẶT CHÌA KHOÁ!'), '#ffd75e');
+          sfxCoin();
+        }
+      }
+    } else if (!bossKeyholes.length && bossKeyholesLeft <= 0 && bossDeathT === 0) {
+      bossKeyWait -= dt;
+      if (bossKeyWait <= 0) {
+        bossKeyWait = 0;
+        dropBossKey();
+      }
+    }
+
+    if (bossKey && bossKey.state === 'held') {
+      if (bossKeyholesLeft > 0) {
+        bossHoleNext -= dt;
+        if (bossHoleNext <= 0) spawnBossKeyhole();
+      } else if (!bossKeyholes.length) {
+        loseBossKey();
+      }
+    }
+
+    for (var i = bossKeyholes.length - 1; i >= 0; i--) {
+      var h = bossKeyholes[i];
+      h.x += h.vx * dt;
+      h.y += (h.vy + Math.sin(time * 1.7 + h.phase) * 14) * dt;
+      if (h.y < 110 || h.y > FLOOR - 66) {
+        h.y = clamp(h.y, 110, FLOOR - 66);
+      }
+      if (h.x < -50) {
+        bossKeyholes.splice(i, 1);
+        continue;
+      }
+      if (bossKey && bossKey.state === 'held') {
+        var dx = bird.x - h.x;
+        var dy = bird.y - h.y;
+        if (dx * dx + dy * dy < (h.r + birdR() * 0.55) * (h.r + birdR() * 0.55)) {
+          beginBossStrike();
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Six boss skills: ember volley, fire rain, tentacle sweep, eye beam,
+  // a suction pull, and a shockwave ring with a safe gap.
+  var BOSS_SKILLS = ['ember', 'rain', 'tentacle', 'beam', 'pull', 'wave'];
+
+  function bossSkillCooldown() {
+    if (!level) return 3.8;
+    return level.diff === 'easy' ? 6.0 : (level.diff === 'hard' ? 2.6 : 3.8);
+  }
+
+  // Volume scales with difficulty: easy volleys are small, hard ones heavy.
+  function bossVolley(easyN, normalN, hardN) {
+    var d = level ? level.diff : 'normal';
+    return d === 'easy' ? easyN : (d === 'hard' ? hardN : normalN);
+  }
+
+  function beginBossSkill() {
+    var kind = BOSS_SKILLS[bossSkillCycle % BOSS_SKILLS.length];
+    bossSkillCycle++;
+    var tell = kind === 'beam' ? 0.85
+      : (kind === 'rain' ? 0.8
+        : (kind === 'wave' ? 0.7 : (kind === 'tentacle' ? 0.65 : 0.55)));
+    bossSkill = {
+      kind: kind, t0: time, tell: tell, phase: 'tell',
+      dur: kind === 'pull' ? 2.2 : (kind === 'tentacle' ? 1.9 : 0.45)
+    };
+    if (kind === 'rain') {
+      var n = bossVolley(4, 6, 9);
+      bossSkill.cols = [];
+      // Even slots cover the screen, minus a corridor around the bird:
+      // the bird cannot strafe sideways, so every rain volley must leave
+      // a reachable gap or it cannot be dodged.
+      for (var i = 0; i < n; i++) {
+        var slotX = 30 + (W - 60) * (n === 1 ? 0.5 : i / (n - 1)) + gRand(-7, 7);
+        if (Math.abs(slotX - bird.x) < 62) continue;
+        bossSkill.cols.push(clamp(slotX, 20, W - 20));
+      }
+    } else if (kind === 'tentacle') {
+      // Hard sweeps five arms at once; the gaps between them stay passable.
+      var rows = bossVolley(1, 2, 5);
+      var top = 120;
+      var span = FLOOR - 80 - top;
+      bossSkill.rows = [];
+      for (var rw = 0; rw < rows; rw++) {
+        bossSkill.rows.push(top + span * ((rw + 0.5) / rows));
+      }
+    } else if (kind === 'wave') {
+      // Aim the safe gap at a reachable height on the bird's column.
+      var m0 = redThingMouth();
+      var targetY = gRand(110, FLOOR - 100);
+      bossSkill.gap = Math.atan2(targetY - m0.y, bird.x - m0.x);
+      bossSkill.aimY = targetY;
+    } else if (kind === 'beam') {
+      // Lock the aim when the telegraph starts: moving off the line dodges.
+      bossSkill.aim = { x: bird.x, y: bird.y };
+    }
+    sfxHazard(kind === 'rain' ? 'meteor' : 'vortex');
+  }
+
+  function fireBossSkill() {
+    var m = redThingMouth();
+    var kind = bossSkill.kind;
+    if (kind === 'ember') {
+      var n = bossVolley(2, 3, 5);
+      var base = Math.atan2(bird.y - m.y, bird.x - m.x);
+      for (var e = 0; e < n; e++) {
+        var a = base + (e - (n - 1) / 2) * 0.14;
+        bossFx.push({
+          kind: 'ember', x: m.x - 12, y: m.y - 6,
+          vx: Math.cos(a) * 250, vy: Math.sin(a) * 250,
+          r: 8, t: 0
+        });
+      }
+      sfxHazard('meteor');
+    } else if (kind === 'rain') {
+      for (var r = 0; r < bossSkill.cols.length; r++) {
+        bossFx.push({
+          kind: 'rain', x: bossSkill.cols[r],
+          y: -30 - gRand(0, 70), vy: gRand(175, 215), r: 9, t: 0
+        });
+      }
+      sfxHazard('meteor');
+    } else if (kind === 'tentacle') {
+      for (var tr = 0; tr < bossSkill.rows.length; tr++) {
+        bossFx.push({
+          kind: 'tentacle', x: W + 70, y: bossSkill.rows[tr],
+          vx: -340, t: 0, delay: tr * 0.42
+        });
+      }
+      sfxHazard('vortex');
+    } else if (kind === 'beam') {
+      var aim = bossSkill.aim || { x: bird.x, y: bird.y };
+      bossFx.push({
+        kind: 'beam', x1: m.x - 30, y1: m.y - 58,
+        x2: aim.x, y2: aim.y, t: 0
+      });
+      sfxHazard('plasma');
+    } else if (kind === 'pull') {
+      bossPullUntil = time + 2.2;
+      spawnBurst(m.x - 20, m.y - 30, '#ff9a86', '');
+    } else if (kind === 'wave') {
+      bossFx.push({
+        kind: 'wave', x: m.x, y: m.y,
+        r: 34, speed: 210, gap: bossSkill.gap, gapW: 1.5, t: 0
+      });
+      sfxHazard('vortex');
+    }
+  }
+
+  function updateBossSkills(dt) {
+    if (!bossSkill) {
+      if (introDone() && bossHP > 0 && time >= bossSkillAt) beginBossSkill();
+      return;
+    }
+    var el = time - bossSkill.t0;
+    if (bossSkill.phase === 'tell' && el >= bossSkill.tell) {
+      fireBossSkill();
+      bossSkill.phase = 'fire';
+      bossSkill.tFire = time;
+    }
+    if (bossSkill.phase === 'fire' && time - bossSkill.tFire >= bossSkill.dur) {
+      bossSkill = null;
+      bossSkillAt = time + bossSkillCooldown();
+    }
+  }
+
+  function bossHitBird() {
+    if (state !== 'play') return;
+    if (time < invincibleUntil) return;
+    hitPipe();
+    // One hit per volley: a brief mercy window stops stacked embers from
+    // draining several stamina in a single frame.
+    if (state === 'play') invincibleUntil = Math.max(invincibleUntil, time + 0.45);
+  }
+
+  function bossAngleGap(a, b) {
+    var d = a - b;
+    return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+  }
+
+  function updateBossFx(dt) {
+    var br = birdR() * 0.8;
+    for (var i = bossFx.length - 1; i >= 0; i--) {
+      var f = bossFx[i];
+      f.t += dt;
+      if (f.kind === 'ember') {
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        if (f.x < -40 || f.x > W + 60 || f.y < -40 || f.y > FLOOR + 40) {
+          bossFx.splice(i, 1);
+          continue;
+        }
+        var edx = bird.x - f.x, edy = bird.y - f.y;
+        if (edx * edx + edy * edy < (f.r + br) * (f.r + br)) {
+          bossHitBird();
+          bossFx.splice(i, 1);
+        }
+      } else if (f.kind === 'rain') {
+        f.y += f.vy * dt;
+        if (f.y > FLOOR + 30) {
+          bossFx.splice(i, 1);
+          continue;
+        }
+        var rdx = bird.x - f.x, rdy = bird.y - f.y;
+        if (rdx * rdx + rdy * rdy < (f.r + br) * (f.r + br)) {
+          bossHitBird();
+          bossFx.splice(i, 1);
+        }
+      } else if (f.kind === 'tentacle') {
+        // Arms sweep one after another; each waits its turn off-screen.
+        if (f.delay && f.t < f.delay) continue;
+        f.x += f.vx * dt;
+        if (f.x < -180) {
+          bossFx.splice(i, 1);
+          continue;
+        }
+        if (Math.abs(bird.y - f.y) < 24 &&
+            bird.x > f.x - 150 && bird.x < f.x + 26) {
+          bossHitBird();
+        }
+      } else if (f.kind === 'beam') {
+        if (f.t > 0.42) {
+          bossFx.splice(i, 1);
+          continue;
+        }
+        var bdx = f.x2 - f.x1, bdy = f.y2 - f.y1;
+        var blen = bdx * bdx + bdy * bdy || 1;
+        var bt = clamp(((bird.x - f.x1) * bdx + (bird.y - f.y1) * bdy) / blen, 0, 1);
+        var bnx = f.x1 + bdx * bt, bny = f.y1 + bdy * bt;
+        var bdx2 = bird.x - bnx, bdy2 = bird.y - bny;
+        if (bdx2 * bdx2 + bdy2 * bdy2 < (10 + br) * (10 + br)) bossHitBird();
+      } else if (f.kind === 'wave') {
+        f.r += f.speed * dt;
+        if (f.r > W * 1.7) {
+          bossFx.splice(i, 1);
+          continue;
+        }
+        var wdx = bird.x - f.x, wdy = bird.y - f.y;
+        var wd = Math.sqrt(wdx * wdx + wdy * wdy) || 1;
+        if (Math.abs(wd - f.r) < 14 &&
+            bossAngleGap(Math.atan2(wdy, wdx), f.gap) > f.gapW / 2) {
+          bossHitBird();
+        }
+      }
+    }
   }
 
   function startOutro() {
@@ -1354,6 +1999,10 @@ var skins = {
       best = score;
       newBest = true;
       saveBest();
+    } else if (mode === 'daily' && score > daily.best) {
+      daily.best = score;
+      newBest = true;
+      saveDaily();
     }
   }
 
@@ -1416,6 +2065,8 @@ var skins = {
     }
 
     var worldSpeed = SPEED * (level ? level.speed : endlessSpeedMult());
+    var braking = brakeHeld && level && level.boss === 'jaw' && introDone();
+    if (braking) worldSpeed = 0;
 
     // Intro: the bird hovers, then the world eases up to full speed.
     if (introT < RAMP_HOLD + RAMP_TIME) introT = Math.min(RAMP_HOLD + RAMP_TIME, introT + dt);
@@ -1488,10 +2139,18 @@ var skins = {
       return;
     }
 
+    if (level && level.boss === 'key' && updateBossFight(dt)) return;
+
     if (introDone() && !keysEntered && outroT === 0) {
       keysEntered = true;
       // Keys arrive from behind once the bird is at full speed.
       if (keysActive()) chaseShown = W + 80;
+      if (level && level.trap) {
+        trapShown = true;
+        shake = Math.max(shake, 0.8);
+        showToast('BẪY ĐÃ SẬP!', '#ff6b6b');
+        spawnBurst(bird.x, bird.y, '#ff6b6b', '');
+      }
     }
 
     if (level && level.keys === false) {
@@ -1523,13 +2182,28 @@ var skins = {
       }
     } else {
       applyHazardEffects(dt);
-      bird.vy = Math.min(bird.vy + GRAVITY * (inStorm() ? 1.3 : 1) * dt, 950);
-      bird.y += bird.vy * dt;
+      if (time < bossPullUntil) {
+        // The Red Key inhales: drag the bird toward its mouth on both axes.
+        var pm = redThingMouth();
+        var pdx = pm.x - bird.x, pdy = pm.y - bird.y;
+        var pd = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
+        bird.y += (pdy / pd) * 170 * dt;
+        bird.vy += (pdy / pd) * 500 * dt;
+      }
+      if (braking) {
+        // PHANH: the bird and the world freeze; only self-propelled
+        // hazards (meteors, spinning rings, snapping jaws) keep moving.
+        bird.vy = 0;
+        bird.rot += (0 - bird.rot) * Math.min(1, dt * 10);
+      } else {
+        bird.vy = Math.min(bird.vy + GRAVITY * (inStorm() ? 1.3 : 1) * dt, 950);
+        bird.y += bird.vy * dt;
+      }
       if (bird.y < BIRD_R) {
         bird.y = BIRD_R;
         if (bird.vy < 0) bird.vy = 0;
       }
-      var targetRot = clamp(bird.vy / 800, -0.5, 1.45);
+      var targetRot = braking ? 0 : clamp(bird.vy / 800, -0.5, 1.45);
       bird.rot += (targetRot - bird.rot) * Math.min(1, dt * 12);
     }
 
@@ -1544,6 +2218,7 @@ var skins = {
       if (!p.scored && p.x + PIPE_W + 5 < bird.x + BIRD_R) {
         p.scored = true;
         score++;
+        bossTick();
         if (mode !== 'story') spawnBurst(bird.x + 4, bird.y, '#ffe08a', '+1');
         sfxScore();
       }
@@ -1557,7 +2232,7 @@ var skins = {
           startOutro();
           return;
         }
-      } else if (score >= level.goal) {
+      } else if (level.boss !== 'key' && level.goal > 0 && score >= level.goal) {
         startOutro();
         return;
       }
@@ -1604,6 +2279,16 @@ var skins = {
       if (state !== 'play') return;
     }
 
+    if (stunned <= 0 && time >= invincibleUntil && !ghosting && hitsLethalHazard()) {
+      // A shield soaks one lethal hit before the metal touches the bird.
+      if (shield || (skin === 'robot' && !robotShieldUsed)) {
+        hitPipe();
+      } else {
+        die('caught');
+      }
+      if (state !== 'play') return;
+    }
+
     if (stunned <= 0 && time >= invincibleUntil && !ghosting && hitsHazard()) {
       hitPipe();
       if (state !== 'play') return;
@@ -1625,6 +2310,7 @@ var skins = {
   }
 
   function drawText(str, x, y, size, fill, stroke, align) {
+    str = tr(str);
     ctx.font = '900 ' + size + 'px "Arial Black", "Trebuchet MS", Arial, sans-serif';
     ctx.textAlign = align || 'center';
     ctx.textBaseline = 'middle';
@@ -1801,6 +2487,673 @@ var skins = {
     for (var x2 = -200 - off2; x2 < W + 200; x2 += 200) {
       ctx.beginPath();
       ctx.arc(x2 + 100, FLOOR + 42, 90, Math.PI, 0);
+      ctx.fill();
+    }
+  }
+
+  function finalBossOn() {
+    return !!(level && level.boss === 'key');
+  }
+
+  function redThingMouth() {
+    if (finalBossOn()) return { x: W - 54, y: FLOOR - 168 };
+    return { x: W * 0.5, y: 218 };
+  }
+
+  function drawRedThing(strength) {
+    var s = strength || 1;
+    var final = finalBossOn();
+    // The boss stays gone through the outro instead of fading back in.
+    if (final && bossDefeated) return;
+    var breathe = 1 + Math.sin(time * (final ? 0.9 : 1.1)) * (final ? 0.028 : 0.018);
+    var mouth = redThingMouth();
+    var cx = mouth.x + (final ? Math.sin(time * 0.31) * 5 : Math.sin(time * 0.23) * 6);
+    var cy = mouth.y + (final ? Math.sin(time * 0.85) * 9 : 0);
+    var fade = bossDeathT > 0 ? Math.max(0, 1 - bossDeathT / 1.3) : 1;
+    if (fade <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = fade * (0.26 + s * 0.6);
+    ctx.translate(cx, cy);
+    // The final boss floats: a slow sway plus a gentle breathing pulse.
+    if (final) {
+      ctx.rotate(Math.sin(time * 0.42) * 0.05);
+      ctx.scale(1.22 * breathe, 1.22 * breathe);
+    } else {
+      ctx.scale((0.62 + 0.38 * s) * breathe, (0.62 + 0.38 * s) * breathe);
+    }
+    ctx.lineJoin = 'round';
+
+    var aura = ctx.createRadialGradient(0, 0, 20, 0, 0, final ? 270 : 215);
+    aura.addColorStop(0, 'rgba(210,32,44,' + (0.34 * s).toFixed(3) + ')');
+    aura.addColorStop(0.6, 'rgba(140,10,24,' + (0.16 * s).toFixed(3) + ')');
+    aura.addColorStop(1, 'rgba(80,0,10,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, final ? 270 : 215, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Six living tentacles writhe behind the bow; they only show on the
+    // final boss, where the key is awake and hunting.
+    if (final) {
+      for (var tn = 0; tn < 6; tn++) {
+        var ta = Math.PI * 0.34 + tn * (Math.PI * 0.94 / 5) +
+          Math.sin(time * 0.6 + tn * 1.3) * 0.09;
+        var bx0 = Math.cos(ta) * 52;
+        var by0 = Math.sin(ta) * 52;
+        var len = 86 + (tn % 3) * 26;
+        var wave = Math.sin(time * 1.5 + tn * 1.1) * 22;
+        var midX = bx0 + Math.cos(ta) * len * 0.45 - wave * 0.25;
+        var midY = by0 + Math.sin(ta) * len * 0.45 + wave * 0.2;
+        var tipX = bx0 + Math.cos(ta) * len - wave * 0.35;
+        var tipY = by0 + Math.sin(ta) * len + wave;
+        // Outer flesh.
+        ctx.strokeStyle = tn % 2 ? '#7a0f1c' : '#5c0a14';
+        ctx.lineWidth = 15 - (tn % 3) * 2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx0, by0);
+        ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+        ctx.stroke();
+        // Wet inner shine.
+        ctx.strokeStyle = 'rgba(214,72,86,' + (0.35 + 0.15 * Math.sin(time * 2 + tn)).toFixed(3) + ')';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(bx0 * 0.9, by0 * 0.9);
+        ctx.quadraticCurveTo(midX - 2, midY - 2, tipX, tipY);
+        ctx.stroke();
+        // Suckers.
+        for (var su = 1; su <= 4; su++) {
+          var st = su / 5;
+          var ux = (1 - st) * (1 - st) * bx0 + 2 * (1 - st) * st * midX + st * st * tipX;
+          var uy = (1 - st) * (1 - st) * by0 + 2 * (1 - st) * st * midY + st * st * tipY;
+          ctx.fillStyle = tn % 2 ? '#e8848c' : '#b3263a';
+          ctx.beginPath();
+          ctx.arc(ux, uy, 4.2 - su * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#2a0608';
+          ctx.beginPath();
+          ctx.arc(ux, uy, 1.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Claw-like tip.
+        ctx.fillStyle = '#f4e3c2';
+        ctx.beginPath();
+        ctx.moveTo(tipX - 3, tipY - 3);
+        ctx.lineTo(tipX + 6, tipY);
+        ctx.lineTo(tipX - 2, tipY + 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Ornate bow: a thick forged ring with bevels, rivets and spikes.
+    var bowG = ctx.createLinearGradient(-70, -80, 70, 80);
+    bowG.addColorStop(0, '#d44552');
+    bowG.addColorStop(0.45, '#a01a2a');
+    bowG.addColorStop(0.75, '#6e0d1a');
+    bowG.addColorStop(1, '#8e1220');
+    ctx.lineWidth = 30;
+    ctx.strokeStyle = bowG;
+    ctx.beginPath();
+    ctx.arc(0, 0, 60, 0, Math.PI * 2);
+    ctx.stroke();
+    // Bevel highlights: light rim upper-left, dark rim lower-right.
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(255,150,140,0.5)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 74, Math.PI * 0.95, Math.PI * 1.75);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(40,3,8,0.85)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 74, -Math.PI * 0.15, Math.PI * 0.55);
+    ctx.stroke();
+    // Spikes crown the bow like a tiara.
+    for (var sp = 0; sp < 8; sp++) {
+      var sa = -Math.PI * 1.05 + sp * (Math.PI * 1.1 / 7);
+      var sx0 = Math.cos(sa) * 74;
+      var sy0 = Math.sin(sa) * 74;
+      var sx1 = Math.cos(sa) * (74 + (sp % 2 ? 16 : 24));
+      var sy1 = Math.sin(sa) * (74 + (sp % 2 ? 16 : 24));
+      ctx.beginPath();
+      ctx.moveTo(sx0 - 6, sy0 - 2);
+      ctx.lineTo(sx1, sy1);
+      ctx.lineTo(sx0 + 4, sy0 + 7);
+      ctx.closePath();
+      ctx.fillStyle = sp % 2 ? '#7a1020' : '#b3263a';
+      ctx.fill();
+      ctx.strokeStyle = '#2a0608';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    // Rivets around the bow.
+    for (var rv = 0; rv < 10; rv++) {
+      var ra = rv * Math.PI / 5 + 0.3;
+      ctx.fillStyle = rv % 2 ? '#e8848c' : '#4a0810';
+      ctx.beginPath();
+      ctx.arc(Math.cos(ra) * 60, Math.sin(ra) * 60, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shaft with metal gradient and a bright edge highlight.
+    var shaftG = ctx.createLinearGradient(-18, 0, 18, 0);
+    shaftG.addColorStop(0, '#5c0a14');
+    shaftG.addColorStop(0.4, '#b3263a');
+    shaftG.addColorStop(0.62, '#d44552');
+    shaftG.addColorStop(1, '#5c0a14');
+    ctx.fillStyle = shaftG;
+    ctx.strokeStyle = '#2a0608';
+    ctx.lineWidth = 3;
+    rr(-17, 52, 34, 220, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,160,150,0.35)';
+    rr(-11, 60, 6, 200, 3);
+    ctx.fill();
+    // Teeth: two notched blocks on the right, like a house key.
+    ctx.fillStyle = shaftG;
+    rr(15, 218, 52, 28, 6);
+    ctx.fill();
+    ctx.stroke();
+    rr(15, 258, 40, 24, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Keyhole mouth: a breathing maw ringed with fangs.
+    var jawOpen = 1 + Math.sin(time * 1.35) * 0.12;
+    var mawGlow = 0.5 + 0.5 * Math.abs(Math.sin(time * 2.6));
+    ctx.fillStyle = '#0a0204';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 30, 38 * jawOpen, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,90,77,' + (0.4 + 0.6 * mawGlow).toFixed(3) + ')';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,70,50,' + (0.12 + 0.2 * mawGlow).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 24, 31 * jawOpen, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f4e3c2';
+    for (var t = 0; t < 10; t++) {
+      var ang = t / 10 * Math.PI * 2 + Math.sin(time * 0.8) * 0.06;
+      var tx = Math.cos(ang) * 27;
+      var ty = 6 + Math.sin(ang) * 34 * jawOpen;
+      ctx.beginPath();
+      ctx.moveTo(tx - 4, ty - 3);
+      ctx.lineTo(tx + 4, ty - 3);
+      ctx.lineTo(tx, ty + (t % 2 ? 12 : 8));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Ember eyes with angry brows; the pupils track the bird.
+    var blink = Math.sin(time * 0.9) > 0.965 ? 0.12 : 1;
+    var eyeGlow = 0.55 + 0.45 * Math.abs(Math.sin(time * 2.2));
+    var lookX = clamp((bird.x - cx) / W, -0.85, 0.85) * (final ? 9 : 6);
+    var lookY = clamp((bird.y - cy) / H, -0.85, 0.85) * (final ? 6 : 4);
+    for (var e = 0; e < 2; e++) {
+      var ex = e ? 26 : -26;
+      ctx.save();
+      ctx.translate(ex, -80);
+      if (e) ctx.rotate(0.28); else ctx.rotate(-0.28);
+      ctx.fillStyle = 'rgba(255,80,60,' + eyeGlow.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 12, 7 * blink, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1a0204';
+      ctx.beginPath();
+      ctx.ellipse(lookX * (e ? 1 : -1) * 0.4 + (e ? 2 : -2), lookY, 4.4, 4.4 * blink, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Brow: a dark wedge pressing down toward the centre.
+      ctx.fillStyle = 'rgba(30,2,6,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(-14, -12);
+      ctx.lineTo(14, -7);
+      ctx.lineTo(-14, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Cracks spread with every hit the boss has taken.
+    var dmg = bossMaxHP ? bossPhase / bossMaxHP : 0;
+    var crackN = Math.round(dmg * 10);
+    for (var c = 0; c < crackN; c++) {
+      var ca = c * 2.399 + 0.7;
+      var r0 = 40 + (c % 3) * 22;
+      ctx.beginPath();
+      ctx.strokeStyle = c % 2 ? 'rgba(255,120,90,0.9)' : 'rgba(40,3,8,0.9)';
+      ctx.lineWidth = 2.5;
+      for (var cs = 0; cs < 3; cs++) {
+        var cr = r0 + cs * 26;
+        var ca2 = ca + (cs % 2 ? 0.22 : -0.18);
+        var px = Math.cos(ca2) * cr;
+        var py = Math.sin(ca2) * cr;
+        if (cs === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    if (time < bossFlashUntil) {
+      ctx.globalAlpha = fade * 0.7;
+      ctx.strokeStyle = '#fff3d2';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(0, 0, 80, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // The golden key: dropped by the boss, carried by the bird.
+  function drawGoldenKey() {
+    if (!bossKey) return;
+    var x = bossKey.x;
+    var y = bossKey.y;
+    var held = bossKey.state === 'held';
+    var rot = held ? Math.sin(time * 3) * 0.25 : Math.sin(time * 2.2) * 0.5;
+    var aura = ctx.createRadialGradient(x, y, 2, x, y, 34);
+    aura.addColorStop(0, held ? 'rgba(255,220,110,0.5)' : 'rgba(255,220,110,0.34)');
+    aura.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, y, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#6b4a08';
+    ctx.lineWidth = 2;
+    ctx.fillStyle = '#e8b53f';
+    ctx.beginPath();
+    ctx.arc(0, -13, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#7a4a10';
+    ctx.beginPath();
+    ctx.arc(0, -13, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8b53f';
+    rr(-3.6, -6, 7.2, 24, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,244,190,0.7)';
+    rr(-1.8, -3, 2.4, 19, 1.2);
+    ctx.fill();
+    ctx.fillStyle = '#e8b53f';
+    rr(3, 12, 9, 4.5, 1.5);
+    ctx.fill();
+    ctx.stroke();
+    rr(3, 18.5, 6.5, 4.5, 1.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBossKeyholes() {
+    if (!bossKeyholes.length) return;
+    for (var i = 0; i < bossKeyholes.length; i++) {
+      var h = bossKeyholes[i];
+      var pulse = 1 + Math.sin(time * 3 + h.phase) * 0.06;
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.scale(pulse, pulse);
+      var aura = ctx.createRadialGradient(0, 0, 4, 0, 0, h.r + 20);
+      aura.addColorStop(0, 'rgba(255,214,110,0.4)');
+      aura.addColorStop(1, 'rgba(255,200,80,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r + 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#6b4a08';
+      ctx.lineWidth = 3;
+      ctx.fillStyle = '#c99a2e';
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,240,170,0.5)';
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r - 5, Math.PI * 1.05, Math.PI * 1.85);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fill();
+      // The keyhole cut, dark inside with a red ember below.
+      ctx.fillStyle = '#140a04';
+      ctx.beginPath();
+      ctx.arc(0, -h.r * 0.22, h.r * 0.34, 0, Math.PI * 2);
+      ctx.moveTo(-h.r * 0.2, -h.r * 0.02);
+      ctx.lineTo(h.r * 0.2, -h.r * 0.02);
+      ctx.lineTo(h.r * 0.3, h.r * 0.55);
+      ctx.lineTo(-h.r * 0.3, h.r * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#8a6414';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,90,60,' + (0.4 + 0.4 * Math.sin(time * 4 + h.phase)).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(0, h.r * 0.4, h.r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawBossStrikeFx() {
+    if (!(bossStrike && bossStrike.hit)) return;
+    var k = clamp((time - bossStrike.t0 - 0.55) / 0.4, 0, 1);
+    var m = redThingMouth();
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = '#ffd75e';
+    ctx.lineWidth = 8 - k * 6;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 10 + k * 90, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,107,107,0.9)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 6 + k * 55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBossShatterFx() {
+    if (bossDeathT <= 0) return;
+    var k = bossDeathT;
+    var m = redThingMouth();
+    ctx.save();
+    if (k < 0.5) {
+      ctx.globalAlpha = 1 - k * 2;
+      ctx.strokeStyle = '#fff3d2';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 20 + k * 320, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (var i = 0; i < bossShards.length; i++) {
+      var sd = bossShards[i];
+      var t2 = Math.max(0, k - sd.delay);
+      var dist2 = sd.sp * t2;
+      var sx = m.x + Math.cos(sd.a) * dist2;
+      var sy = m.y + Math.sin(sd.a) * dist2 + 130 * t2 * t2;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - t2 / 1.9);
+      ctx.translate(sx, sy);
+      ctx.rotate(sd.rot + sd.spin * t2);
+      ctx.fillStyle = i % 3 ? '#a51b28' : '#6e0d1a';
+      ctx.strokeStyle = '#2a0608';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-sd.size, -sd.size * 0.6);
+      ctx.lineTo(sd.size, -sd.size * 0.2);
+      ctx.lineTo(0, sd.size);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Everything the Red Key throws at the bird: telegraphs and live attacks.
+  function drawBossAttacks() {
+    var m = redThingMouth();
+    // Suction swirl: arcs sliding into the mouth while the pull is active.
+    if (time < bossPullUntil) {
+      ctx.save();
+      for (var sw = 0; sw < 5; sw++) {
+        var r0 = 26 + ((time * 110 + sw * 32) % 170);
+        var a0 = time * 1.9 + sw * Math.PI * 2 / 5;
+        ctx.globalAlpha = 0.75 * (1 - r0 / 200);
+        ctx.strokeStyle = '#ff8a6b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(m.x - 40, m.y - 20, r0, a0, a0 + 0.95);
+        ctx.stroke();
+      }
+      // Inward streaks from the bird's side make the drag readable.
+      ctx.strokeStyle = 'rgba(255,170,140,0.55)';
+      ctx.lineWidth = 2;
+      for (var st = 0; st < 3; st++) {
+        var ph = (time * 2.2 + st / 3) % 1;
+        var sxp = m.x - 40 - (1 - ph) * 150;
+        var syp = m.y - 20 + Math.sin(time * 3 + st * 2) * 40;
+        ctx.beginPath();
+        ctx.moveTo(sxp, syp);
+        ctx.lineTo(sxp + 22, syp + (m.y - 20 - syp) * 0.15);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (bossSkill && bossSkill.phase === 'tell') {
+      var k = clamp((time - bossSkill.t0) / bossSkill.tell, 0, 1);
+      var pulse = 0.45 + 0.55 * Math.abs(Math.sin(time * 18));
+      ctx.save();
+      if (bossSkill.kind === 'rain') {
+        ctx.globalAlpha = 0.35 + 0.4 * pulse;
+        ctx.strokeStyle = '#ff5a4d';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 9]);
+        for (var ci = 0; ci < bossSkill.cols.length; ci++) {
+          ctx.beginPath();
+          ctx.moveTo(bossSkill.cols[ci], 70);
+          ctx.lineTo(bossSkill.cols[ci], FLOOR - 20);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      } else if (bossSkill.kind === 'tentacle') {
+        ctx.globalAlpha = 0.35 + 0.45 * pulse;
+        ctx.fillStyle = 'rgba(255,90,70,0.30)';
+        ctx.strokeStyle = '#ff6b6b';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 10]);
+        for (var tri = 0; tri < bossSkill.rows.length; tri++) {
+          var ty2 = bossSkill.rows[tri];
+          ctx.fillRect(0, ty2 - 22, W, 44);
+          ctx.beginPath();
+          ctx.moveTo(0, ty2);
+          ctx.lineTo(W, ty2);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      } else if (bossSkill.kind === 'beam') {
+        var aim2 = bossSkill.aim || bird;
+        ctx.globalAlpha = 0.5 + 0.4 * pulse;
+        ctx.strokeStyle = '#ff6b6b';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 7]);
+        ctx.beginPath();
+        ctx.moveTo(m.x - 30, m.y - 58);
+        ctx.lineTo(aim2.x, aim2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,210,120,0.55)';
+        ctx.beginPath();
+        ctx.arc(aim2.x, aim2.y, 8 + 3 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (bossSkill.kind === 'wave') {
+        var m1 = redThingMouth();
+        ctx.globalAlpha = 0.5 + 0.4 * pulse;
+        ctx.strokeStyle = '#ff9a86';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(m1.x, m1.y, 30 + k * 40, 0, Math.PI * 2);
+        ctx.stroke();
+        // Show where the safe gap will cross the bird's column.
+        var gx = bird.x;
+        var gy = bossSkill.aimY;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(gx - 26, gy);
+        ctx.lineTo(gx + 26, gy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(180,255,170,0.75)';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 6 + 2 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Ember volley: the mouth charges up.
+        var charge = 18 + k * 26;
+        var glow = ctx.createRadialGradient(m.x, m.y, 2, m.x, m.y, charge);
+        glow.addColorStop(0, 'rgba(255,220,120,' + (0.5 + 0.4 * pulse).toFixed(3) + ')');
+        glow.addColorStop(1, 'rgba(255,80,50,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, charge, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    for (var i = 0; i < bossFx.length; i++) {
+      var f = bossFx[i];
+      ctx.save();
+      if (f.kind === 'ember') {
+        var eg = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, f.r + 8);
+        eg.addColorStop(0, '#fff3d2');
+        eg.addColorStop(0.4, '#ffb347');
+        eg.addColorStop(1, 'rgba(255,60,30,0)');
+        ctx.fillStyle = eg;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r + 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffdf8a';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,150,80,0.7)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(f.x - f.vx * 0.05, f.y - f.vy * 0.05);
+        ctx.stroke();
+      } else if (f.kind === 'rain') {
+        ctx.strokeStyle = 'rgba(255,120,70,0.85)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y - 14);
+        ctx.lineTo(f.x, f.y + 6);
+        ctx.stroke();
+        ctx.fillStyle = '#ffd36b';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y - 16, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (f.kind === 'tentacle') {
+        if (!(f.delay && f.t < f.delay)) {
+        var tx = f.x;
+        ctx.lineCap = 'round';
+        for (var seg = 0; seg < 3; seg++) {
+          ctx.strokeStyle = seg === 0 ? '#5c0a14' : (seg === 1 ? '#8e1220' : '#d44552');
+          ctx.lineWidth = 26 - seg * 7;
+          ctx.beginPath();
+          ctx.moveTo(tx, f.y + Math.sin(time * 9 + seg) * 10);
+          ctx.quadraticCurveTo(tx - 55, f.y + Math.sin(time * 9 + seg + 1.2) * 26,
+            tx - 105, f.y + Math.sin(time * 9 + seg + 2.4) * 14);
+          ctx.stroke();
+        }
+        // Suckers and claw tip.
+        for (var su2 = 0; su2 < 4; su2++) {
+          var ux2 = tx - 20 - su2 * 26;
+          var uy2 = f.y + Math.sin(time * 9 + su2) * 14;
+          ctx.fillStyle = '#f4c2c8';
+          ctx.beginPath();
+          ctx.arc(ux2, uy2, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#3a060c';
+          ctx.beginPath();
+          ctx.arc(ux2, uy2, 1.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#f4e3c2';
+        ctx.beginPath();
+        ctx.moveTo(tx - 108, f.y - 8);
+        ctx.lineTo(tx - 92, f.y);
+        ctx.lineTo(tx - 110, f.y + 10);
+        ctx.closePath();
+        ctx.fill();
+        }
+      } else if (f.kind === 'beam') {
+        var ga = f.t > 0.3 ? (1 - (f.t - 0.3) / 0.12) : 1;
+        ctx.globalAlpha = Math.max(0, ga);
+        ctx.strokeStyle = 'rgba(255,80,60,0.45)';
+        ctx.lineWidth = 16;
+        ctx.beginPath();
+        ctx.moveTo(f.x1, f.y1);
+        ctx.lineTo(f.x2, f.y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#fff3d2';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(f.x1, f.y1);
+        ctx.lineTo(f.x2, f.y2);
+        ctx.stroke();
+      } else if (f.kind === 'wave') {
+        ctx.strokeStyle = 'rgba(255,90,70,0.9)';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, f.gap + f.gapW / 2,
+          f.gap - f.gapW / 2 + Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,220,180,0.8)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, f.gap + f.gapW / 2,
+          f.gap - f.gapW / 2 + Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // PHANH: an octagon with pause bars, held to brake on the jaw level.
+  function drawBrakeButton() {
+    if (!(mode === 'story' && level && level.boss === 'jaw')) return;
+    var r = brakeRect();
+    var cx = r.x + r.w / 2;
+    var cy = r.y + r.h / 2;
+    var held = brakeHeld || time < brakePulseUntil;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.PI / 8);
+    ctx.fillStyle = held ? '#d64545' : 'rgba(40,20,30,0.72)';
+    ctx.strokeStyle = held ? '#fff3d2' : '#ff8a6b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (var i = 0; i < 8; i++) {
+      var a = i * Math.PI / 4;
+      var ex = Math.cos(a) * 26;
+      var ey = Math.sin(a) * 26;
+      if (i === 0) ctx.moveTo(ex, ey);
+      else ctx.lineTo(ex, ey);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.rotate(-Math.PI / 8);
+    // Pause bars: the universal "stop" glyph.
+    ctx.fillStyle = held ? '#fff3d2' : '#ffd9c9';
+    rr(-9, -11, 7, 22, 2);
+    ctx.fill();
+    rr(2, -11, 7, 22, 2);
+    ctx.fill();
+    ctx.restore();
+    drawText(tr('PHANH'), cx, r.y + r.h + 10, 9, '#ffd9c9', 'rgba(40,10,14,0.6)');
+  }
+
+  function drawRhythmPips() {
+    if (!(mode === 'story' && level && level.rhythm)) return;
+    drawText('BA TIẾNG GÕ', W / 2, 132, 8, 'rgba(255,180,160,0.9)', 'rgba(60,10,10,0.6)');
+    var beat = time % 1.2;
+    for (var i = 0; i < 3; i++) {
+      var on = beat >= i * 0.18 && beat < i * 0.18 + 0.14;
+      ctx.fillStyle = on ? '#ff6b6b' : 'rgba(255,180,160,0.3)';
+      ctx.beginPath();
+      ctx.arc(W / 2 - 20 + i * 20, 148, on ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -2270,9 +3623,9 @@ var skins = {
     var accent = '#c94a3a';
     var name = 'O ALGO';
     if (kind === 'caseoh') { suit = '#d88a3a'; accent = '#8a4a12'; name = 'CASEOH'; }
-    else if (kind === 'speed') { suit = '#c94a3a'; accent = '#ffe066'; name = 'ISPEED'; }
+    else if (kind === 'speed') { suit = '#c94a3a'; accent = '#ffe066'; name = 'ISHOWSPEED'; }
     else if (kind === 'joe') { suit = '#e8e8e0'; accent = '#4a6a9a'; name = 'JOE'; }
-    else if (kind === 'kreek') { suit = '#4a9a6a'; accent = '#b8e8d8'; name = 'KREECRAFT'; }
+    else if (kind === 'kreek') { suit = '#4a9a6a'; accent = '#b8e8d8'; name = 'KREEKCRAFT'; }
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -3033,6 +4386,122 @@ var skins = {
       ctx.beginPath();
       ctx.arc(0, -9, 3, Math.PI, Math.PI * 2);
       ctx.fill();
+    } else if (h.type === 'ring') {
+      // Spinning steel ring: the only safe path is through its hole.
+      ctx.translate(h.x, h.y);
+      var ringRot = h.spin + (h.phase || 0);
+      var ringGlow = ctx.createRadialGradient(0, 0, h.r - 26, 0, 0, h.r + 26);
+      ringGlow.addColorStop(0, 'rgba(140,190,255,0)');
+      ringGlow.addColorStop(0.55, 'rgba(140,190,255,0.10)');
+      ringGlow.addColorStop(1, 'rgba(90,140,220,0)');
+      ctx.fillStyle = ringGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r + 26, 0, Math.PI * 2);
+      ctx.fill();
+      for (var rb = 0; rb < 3; rb++) {
+        ctx.beginPath();
+        ctx.lineWidth = 13 - rb * 4;
+        ctx.strokeStyle = ['#3d4a66', '#7d8fb5', '#aebfd9'][rb];
+        ctx.arc(0, 0, h.r - rb * 2.5, ringRot, ringRot + Math.PI * 2);
+        ctx.stroke();
+      }
+      // Rivets ride the ring so the spin reads clearly.
+      for (var rv = 0; rv < 8; rv++) {
+        var ra = ringRot * 1.4 + rv * Math.PI / 4;
+        ctx.fillStyle = rv % 2 ? '#dfe8f6' : '#5c6f96';
+        ctx.beginPath();
+        ctx.arc(Math.cos(ra) * h.r, Math.sin(ra) * h.r, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(10,14,24,0.55)';
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r - 9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (h.type === 'jaw') {
+      // Iron jaws: two fanged plates hinged on the right, opening left
+      // toward the bird. Telegraph wide open, then snap shut.
+      var jw = h.t % 1.8;
+      var jawOpen = jw < 0.95 ? 1 : (jw < 1.25 ? 0.12 : (jw - 1.25) / 0.55);
+      var warn = jw >= 0.7 && jw < 0.95;
+      ctx.translate(h.x, h.y);
+      if (warn) {
+        ctx.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(time * 22));
+        ctx.strokeStyle = '#ff5a4d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r + 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      var jawGlow = ctx.createRadialGradient(0, 0, 4, 0, 0, h.r + 22);
+      jawGlow.addColorStop(0, warn ? 'rgba(255,90,60,0.4)' : 'rgba(255,150,80,0.22)');
+      jawGlow.addColorStop(1, 'rgba(80,10,10,0)');
+      ctx.fillStyle = jawGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r + 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      var hingeX = h.r * 0.5;
+      var tipX = -h.r * 1.5;
+      var openAng = 0.06 + jawOpen * 0.4;
+
+      // Dark throat behind the fangs.
+      ctx.fillStyle = '#1a0508';
+      ctx.beginPath();
+      ctx.ellipse(-h.r * 0.55, 0, h.r * 0.95, 6 + jawOpen * h.r * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(200,40,40,' + (0.25 + jawOpen * 0.25).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.ellipse(-h.r * 0.55, 0, h.r * 0.6, 2 + jawOpen * h.r * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (var jh = 0; jh < 2; jh++) {
+        ctx.save();
+        ctx.translate(hingeX, 0);
+        if (jh) ctx.scale(1, -1);
+        ctx.rotate(openAng);
+        // Metal plate from the hinge to the front tip.
+        ctx.fillStyle = jh ? '#6f7d99' : '#8b99b5';
+        ctx.strokeStyle = '#232c40';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(2, -9);
+        ctx.quadraticCurveTo(-h.r * 0.75, -18, tipX - hingeX, -7);
+        ctx.lineTo(tipX - hingeX, 3);
+        ctx.quadraticCurveTo(-h.r * 0.7, -2, 2, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Five fangs along the biting edge.
+        ctx.fillStyle = '#eef4ff';
+        for (var jt = 0; jt < 5; jt++) {
+          var jtx = 4 - jt * h.r * 0.28;
+          ctx.beginPath();
+          ctx.moveTo(jtx - 5, -1.5);
+          ctx.lineTo(jtx + 5, -1.5);
+          ctx.lineTo(jtx, 10.5 - Math.abs(jt - 2) * 1.6);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      // Hinge cap and bolts on the right.
+      ctx.fillStyle = '#39445c';
+      ctx.strokeStyle = '#151b28';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(hingeX, 0, h.r * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#97a5bf';
+      ctx.beginPath();
+      ctx.arc(hingeX, 0, h.r * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5b6b88';
+      ctx.beginPath();
+      ctx.arc(hingeX, -h.r * 0.17, 2.2, 0, Math.PI * 2);
+      ctx.arc(hingeX, h.r * 0.17, 2.2, 0, Math.PI * 2);
+      ctx.fill();
     } else if (h.type === 'shards') {
       for (var i2 = 0; i2 < 3; i2++) {
         var ang = h.spin + i2 * Math.PI * 2 / 3;
@@ -3707,8 +5176,7 @@ var skins = {
 
   function drawStaminaBar() {
     if (!(mode === 'story' && level && level.keys === false)) return;
-    var d = DIFFICULTIES[level.diff] || DIFFICULTIES.normal;
-    var total = d.hits || 10;
+    var total = staminaMax || ((DIFFICULTIES[level.diff] || DIFFICULTIES.normal).hits || 10);
     var x = 16;
     var y = 64;
     var w = 70;
@@ -4733,6 +6201,11 @@ var skins = {
     return { x: W - 56, y: 12, w: 44, h: 44 };
   }
 
+  // PHANH: hold-to-brake button on the jaw boss level.
+  function brakeRect() {
+    return { x: 20, y: FLOOR - 86, w: 56, h: 56 };
+  }
+
   function settingsRect() {
     return pauseRect();
   }
@@ -4748,7 +6221,8 @@ var skins = {
     return {
       endless: { x: bx, y: by, w: bw, h: 44 },
       story: { x: bx, y: by + 52, w: bw, h: 44 },
-      journal: { x: W / 2 - 66, y: by + 104, w: 132, h: 28 }
+      daily: { x: bx, y: by + 100, w: bw, h: 44 },
+      journal: { x: W / 2 - 66, y: by + 152, w: 132, h: 28 }
     };
   }
 
@@ -4772,8 +6246,8 @@ var skins = {
     drawText('CỐT TRUYỆN', s.x + s.w / 2, s.y + 17, 14, '#ffffff', '#7a4a12');
     var totalStars = 0;
     for (var bi = 0; bi < STORY_LEVELS.length; bi++) totalStars += storyStars[bi] || 0;
-    drawText(storyEnded ? 'ĐÃ PHÁ ĐẢO • ' + totalStars + '★'
-      : 'MÀN ' + (storyLevelIdx + 1) + '/' + STORY_LEVELS.length + ' • ' + totalStars + '★',
+    drawText(storyEnded ? tr('ĐÃ PHÁ ĐẢO') + ' • ' + totalStars + '★'
+      : tr('MÀN') + ' ' + (storyLevelIdx + 1) + '/' + STORY_LEVELS.length + ' • ' + totalStars + '★',
       s.x + s.w / 2, s.y + 33, 9, '#ffe9b0');
 
     var j = R.journal;
@@ -4781,6 +6255,18 @@ var skins = {
     rr(j.x, j.y, j.w, j.h, 14);
     ctx.fill();
     drawText('NHẬT KÝ ODYSSEY', j.x + j.w / 2, j.y + j.h / 2, 10, '#fff3d2', 'rgba(80,36,24,0.7)');
+
+    syncDaily();
+    var dl = R.daily;
+    ctx.fillStyle = '#5a86b8';
+    ctx.strokeStyle = '#2f4f72';
+    rr(dl.x, dl.y, dl.w, dl.h, 22);
+    ctx.fill();
+    ctx.stroke();
+    drawText('THỬ THÁCH NGÀY', dl.x + dl.w / 2, dl.y + 17, 13, '#ffffff', '#2f4f72');
+    var left = Math.max(0, DAILY_PLAYS - daily.plays);
+    drawText(left + '/' + DAILY_PLAYS + ' ' + tr('LƯỢT CÒN LẠI') + ' • ' + daily.best + ' ★',
+      dl.x + dl.w / 2, dl.y + 33, 8.5, '#dceaff');
   }
 
   function drawPauseButton() {
@@ -4937,8 +6423,9 @@ var skins = {
     cfg.gap = Math.max(92, base.gap - d.gap);
     cfg.chance = Math.min(0.92, (base.chance || 0) + d.hazard);
     cfg.keyRate = (base.keyRate || 1) * d.keyRate;
-    if (d.key === 'easy' && base.goalEasy) cfg.goal = base.goalEasy;
-    if (d.key === 'hard' && base.goalHard) cfg.goal = base.goalHard;
+    if (d.key === 'easy') cfg.goal = base.goalEasy || Math.max(1, Math.round(base.goal * 0.65));
+    if (d.key === 'hard') cfg.goal = base.goalHard || Math.max(base.goal + 1, Math.round(base.goal * 1.5));
+    if (!base.goal) cfg.goal = 0;
     return cfg;
   }
 
@@ -5098,8 +6585,577 @@ var skins = {
       intro: ['Bụi xuống đáy hố đỏ.', 'O Algo đứng đó, còn sống.', 'Keys bay quanh ông, không tấn công.', '"Chúng tôi không phải thứ duy nhất ở đây."'],
       clear: ['O Algo chỉ xuống dưới.', 'Một khối đỏ khổng lồ đang ngủ.', 'Keys chỉ đang chạy trốn nó.', 'Bụi ghi lại tất cả.'],
       note: 'Sự thật dưới lớp mây đỏ. — HẾT PHẦN 1.'
+    },
+    {
+      name: 'Trang Xé Rời', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'bridge',
+      goal: 18, goalEasy: 14, goalHard: 26, speed: 0.98, gap: 176, spawn: 336, hazards: ['shards'], chance: 0.22, keys: false,
+      intro: ['Bụi lần theo mùi giấy cháy trong khoang khoa học.', 'Dưới tấm bảng điều khiển là một trang giấy bị xé.', 'Nét chữ của Joe, run rẩy.', '"Nó hứa tha cho chúng ta. Chỉ xin một thứ."'],
+      clear: ['Bụi giữ mảnh giấy trong túi.', 'Trang còn thiếu nằm dưới hố đỏ.'],
+      note: 'Một nửa sự thật đã lộ ra.',
+      artifact: { name: 'Trang giấy bị xé', line: 'Nét chữ run rẩy của Joe.',
+        journal: ['Trang giấy bị xé khỏi nhật ký của Joe.', 'Chỉ còn một dòng: "Nó chỉ xin một thứ."', 'Mép giấy cháy sém như bị lửa liếm.', 'Bụi cất nó vào túi.'] }
+    },
+    {
+      name: 'Giọng Còn Sót', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'cabin',
+      goal: 20, goalEasy: 15, goalHard: 30, speed: 1.00, gap: 174, spawn: 332, hazards: ['satellite'], chance: 0.26, keys: false,
+      intro: ['Một cuộn băng dự phòng nằm trong khoang máy.', 'Giọng Joe vang lên, vỡ vụn vì nhiễu.', '"Không phải như các cậu nghĩ."', '"Tôi chỉ muốn cả đoàn sống sót."'],
+      clear: ['Cuối băng, Joe thì thầm một cái tên.', 'O Algo.'],
+      note: 'Joe biết nhiều hơn anh từng nói.',
+      artifact: { name: 'Băng của Joe', line: 'Giọng anh vỡ vụn vì nhiễu.',
+        journal: ['Cuộn băng dự phòng của Joe.', 'Anh nói về một giao kèo.', 'Cuối băng, anh gọi tên O Algo.', 'Rồi một tiếng gõ. Ba lần.'] }
+    },
+    {
+      name: 'Lối Xuống', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
+      goal: 24, goalEasy: 18, goalHard: 36, speed: 1.03, gap: 172, spawn: 328, hazards: ['vortex', 'satellite'], chance: 0.36, keys: true, keysStart: 90, keyRate: 1.2,
+      trap: true,
+      intro: ['Đàn Keys tách ra, mở một lối xuống.', 'Chúng không tấn công. Chúng cúi đầu.', 'Bụi tin chúng.', 'Đó là sai lầm đầu tiên.'],
+      clear: ['Keys khép vòng vây.', 'Chúng không trốn nữa. Chúng săn.'],
+      note: 'Cái bẫy đã sập.'
+    },
+    {
+      name: 'Đáy Hố', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
+      goal: 22, goalEasy: 16, goalHard: 34, speed: 1.06, gap: 168, spawn: 300, hazards: ['meteor', 'shards'], chance: 0.46, keys: false, noPipes: true,
+      redThing: 0.28, rhythm: true,
+      intro: ['Đáy hố tối hơn Bụi tưởng.', 'Ba tiếng gõ vang lên từ vách đá.', 'Bụi bay theo nhịp, né từng đợt đá vụn.', 'Phía dưới, một khối đỏ khổng lồ đang thở.'],
+      clear: ['Bụi chạm đáy.', 'Trước mặt là Joe, đứng cạnh một ổ khóa đỏ.'],
+      note: 'Joe không bị giam. Anh đứng đó, tự nguyện.'
+    },
+    {
+      name: 'Giao Kèo', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep', cameo: 'joe',
+      goal: 26, goalEasy: 19, goalHard: 40, speed: 1.10, gap: 164, spawn: 280, hazards: ['vortex', 'meteor', 'satellite', 'shards'], chance: 0.60, keys: false, noPipes: true,
+      redThing: 0.5, bolts: true,
+      intro: ['Joe quay lại, mỉm cười.', '"Cậu đến muộn quá, Bụi."', '"Nó chỉ cần tiếng nói. Tôi cho nó tiếng của chúng ta."', '"Đổi lại, nó để tôi sống."'],
+      clear: ['O Algo bước ra từ bóng tối.', '"Cậu đã bán đồng đội bằng giọng nói của họ."'],
+      note: 'Joe không phản bội vì sợ. Anh phản bội vì muốn sống.'
+    },
+    {
+      name: 'Khe Nứt Đỏ', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
+      goal: 28, goalEasy: 20, goalHard: 44, speed: 1.14, gap: 162, spawn: 268,
+      hazards: ['vortex', 'meteor', 'storm', 'satellite', 'shards'], chance: 0.74,
+      keys: false, noPipes: true, bolts: true, redThing: 0.72,
+      intro: ['Ánh đỏ chảy ra từ một khe nứt trên vách.', 'Joe đặt tay lên đó như vuốt ve.', '"Nó chỉ cần thêm một giọng nói nữa."', 'Khe nứt mở ra như một con mắt.'],
+      clear: ['Bụi nhìn thấy nó: một chiếc chìa khóa đỏ khổng lồ.', 'Nó không ngủ. Nó đang chờ.'],
+      note: 'Thứ dưới đáy hố không phải cỗ máy. Nó là một chiếc khóa.'
+    },
+    {
+      name: 'Vòng Thép', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
+      goal: 30, goalEasy: 22, goalHard: 48, speed: 1.12, gap: 160, spawn: 500,
+      hazards: ['meteor', 'vortex', 'shards', 'ring', 'satellite', 'meteor', 'vortex', 'shards'], chance: 0.55,
+      keys: false, noPipes: true, bolts: true, boss: 'rings', redThing: 0.82,
+      intro: ['Những vòng thép xoay quanh chiếc khóa đỏ.', 'Chúng không chặn đường. Chúng nghiền nát.', 'Bụi phải luồn qua tâm vòng.', 'Một lần chạm là đủ để mất tất cả.'],
+      clear: ['Vòng thép nứt ra từng mảnh.', 'Chiếc khóa đỏ thở mạnh hơn.'],
+      note: 'Người gác cổng đầu tiên đã gục.'
+    },
+    {
+      name: 'Hàm Răng Khoá', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
+      goal: 32, goalEasy: 24, goalHard: 52, speed: 1.02, gap: 158, spawn: 480,
+      hazards: ['shards', 'satellite', 'meteor', 'shards', 'vortex', 'satellite', 'meteor', 'shards', 'jaw'], chance: 0.55,
+      keys: false, noPipes: true, bolts: false, boss: 'jaw', redThing: 0.9,
+      intro: ['Một hàm răng sắt há ra trong bóng tối.', 'Nó đớp theo nhịp thở của chiếc khóa.', 'Bụi nghe tiếng nghiến kim loại.', 'Giữ PHANH để đứng lại khi nó sáng lên.'],
+      clear: ['Hàm răng gãy rời khỏi bản lề.', 'Phía sau nó là cánh cửa cuối cùng.'],
+      note: 'Chiếc khóa đỏ đã lộ toàn bộ thân mình.'
+    },
+    {
+      name: 'Lối Thoát Cuối', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep', cameo: 'oalgo',
+      goal: 36, goalEasy: 26, goalHard: 58, speed: 1.28, gap: 156, spawn: 236,
+      hazards: ['vortex', 'meteor', 'storm', 'satellite', 'shards', 'plasma'], chance: 0.84,
+      keys: false, noPipes: true, bolts: true, redThing: 1,
+      intro: ['O Algo giữ cánh cửa mở.', '"Tôi đã ở đây quá lâu. Cậu phải đi."', 'Chiếc khóa đỏ tràn qua mọi khe nứt.', 'Bụi bay về phía lỗ khóa.'],
+      clear: ['Bụi chạm vào lỗ khóa lạnh buốt.', 'Cánh cửa mở ra. Chiếc khóa đỏ thức giấc.'],
+      note: 'O Algo ở lại. Bụi bay vào.'
+    },
+    {
+      name: 'Chìa Khóa Đỏ', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep', cameo: 'joe',
+      goal: 0, speed: 0.85, gap: 156, spawn: 236,
+      hazards: [], chance: 0,
+      keys: false, noPipes: true, bolts: false, boss: 'key', redThing: 1,
+      intro: ['Chìa khóa đỏ mở mắt.', 'Miệng răng cưa há ra, nuốt ánh sáng.', 'Joe lùi lại, lần đầu hoảng sợ.', 'Bụi siết chặt những kỷ vật.'],
+      clear: ['Chiếc chìa khóa đỏ vỡ tan.', 'Joe bị kéo vào khoảng không phía sau cánh cửa.', 'Bụi nghe thấy tiếng thở cuối cùng.'],
+      note: 'Cánh cửa đóng lại. Nhưng tiếng thở vẫn còn. — CHỜ PHẦN 3.'
     }
   ];
+
+  // English UI copy, keyed by the Vietnamese source text.
+  // drawText() looks every string up here, so data tables stay single-language.
+  var STRINGS = {
+    en: {
+      "VÀNH ĐAI VÔ TẬN": "ENDLESS BELT",
+      "CỐT TRUYỆN": "STORY",
+      "ĐÃ PHÁ ĐẢO": "CLEARED",
+      "MÀN": "LEVEL",
+      "NHẬT KÝ ODYSSEY": "ODYSSEY JOURNAL",
+      "SAO": "STARS",
+      "CHỌN SKIN": "CHOOSE SKIN",
+      "ĐANG DÙNG": "IN USE",
+      "ĐÃ MỞ": "OWNED",
+      "Skin trang trí,": "Decorative skin,",
+      "không có nội tại.": "no perk.",
+      "Nhấn để đóng": "Tap to close",
+      "THIẾU XU": "NOT ENOUGH COINS",
+      "ÂM LƯỢNG": "VOLUME",
+      "TẠM DỪNG": "PAUSED",
+      "MIXER ÂM THANH": "SOUND MIXER",
+      "TIẾP TỤC": "RESUME",
+      "VỀ MENU CHÍNH": "MAIN MENU",
+      "MENU CHÍNH": "MAIN MENU",
+      "CÀI ĐẶT": "SETTINGS",
+      "BẤM LẠI ĐỂ THOÁT": "TAP AGAIN TO EXIT",
+      "THOÁT GAME": "EXIT GAME",
+      "BẤM LẠI ĐỂ XOÁ": "TAP AGAIN TO RESET",
+      "XOÁ TIẾN TRÌNH": "RESET PROGRESS",
+      "GỐC": "AUTO",
+      "MẶC ĐỊNH": "DEFAULT",
+      "NGÔN NGỮ": "LANGUAGE",
+      "ĐÃ XOÁ TIẾN TRÌNH": "PROGRESS RESET",
+      "Tránh cột bão • Đừng để khoá bắt!": "Dodge the storm • Don't get caught!",
+      "HIỂM HỌA": "HAZARDS",
+      "HIỂM HOẠ": "HAZARDS",
+      "ỐNG": "PIPES",
+      "THẤT BẠI": "FAILED",
+      "HOÀN THÀNH": "COMPLETE",
+      "Chim ngất xỉu vì kiệt sức!": "The bird fainted from exhaustion!",
+      "Chim rơi vào mây bão!": "The bird fell into the storm clouds!",
+      "Bầy khoá đã bắt được chim!": "The Keys caught the bird!",
+      "THỜI GIAN": "TIME",
+      "TIẾN ĐỘ": "PROGRESS",
+      "THỬ LẠI MÀN NÀY": "RETRY THIS LEVEL",
+      "QUAY VỀ MENU": "BACK TO MENU",
+      "Chọn màn • sao = độ khó đã phá": "Pick a level • stars = difficulty cleared",
+      "SỰ CỐ JUPITER 2011": "THE JUPITER 2011 INCIDENT",
+      "PHẦN 1 — HẾT": "PART 1 — END",
+      "ĐỘ KHÓ": "DIFFICULTY",
+      "BẮT ĐẦU": "START",
+      "Dễ = 1★  •  Vừa = 2★  •  Khó = 3★": "Easy = 1★  •  Normal = 2★  •  Hard = 3★",
+      "XEM KẾT": "VIEW ENDING",
+      "MÀN TIẾP THEO": "NEXT LEVEL",
+      "CHƠI LẠI": "REPLAY",
+      "Cảm ơn đã bay cùng Bụi.": "Thanks for flying with Bui.",
+      "NHẬT KÝ": "JOURNAL",
+      "của Bụi": "by Bui",
+      "MỤC LỤC": "CONTENTS",
+      "Chưa có trang nào.": "No pages yet.",
+      "Hoàn thành một màn": "Complete a level",
+      "có kỷ vật để mở.": "with an artifact to unlock.",
+      "KỶ VẬT": "ARTIFACT",
+      "— TRANG CUỐI —": "— LAST PAGE —",
+      "— HẾT PHẦN 1 —": "— END OF PART 1 —",
+      "— hết —": "— end —",
+      "MÀN ĐÃ KHOÁ": "LEVEL LOCKED",
+      "CHÌA KHOÁ": "KEYS",
+      "SỨC BỀN": "STAMINA",
+      "VỐT CÁNH": "FLAP",
+      "THƯỞNG": "REWARD",
+      "POWER + KHIÊN": "POWER + SHIELD",
+      "VA CHẠM": "COLLISION",
+      "CHẾT/BỊ BẮT": "DEATH/CAUGHT",
+      "TỪ TRƯỜNG +": "SHIELD +",
+      "TỪ TRƯỜNG!": "SHIELD!",
+      "PHẢN LỰC!": "BOOST!",
+      "SÚT ĐỘNG!": "STUN BLAST!",
+      "NAM CHÂM XU!": "COIN MAGNET!",
+      "XU x2!": "COINS x2!",
+      "THU NHỎ!": "SHRINK!",
+      "BÓNG MA!": "GHOST!",
+      "TIA TRÓI!": "TRACTOR BEAM!",
+      "ĐẦU ĐẠN x3!": "ROCKETS x3!",
+      "MÁY DÒ!": "RADAR!",
+      "BÃO ĐỎ!": "RED STORM!",
+      "TỪ TRƯỜNG VỠ!": "SHIELD BROKEN!",
+      "KHIÊN SẮT!": "IRON SHIELD!",
+      "CHOÁNG!": "STUNNED!",
+      "HỒI SINH!": "REBORN!",
+      "HỒI SINH LỬA!": "FIRE REBIRTH!",
+      "RẦM!": "CRASH!",
+      "DỄ": "EASY",
+      "VỪA": "NORMAL",
+      "KHÓ": "HARD",
+      "Mặc định": "Default",
+      "Cổ điển": "Retro",
+      "Nón lá": "Conical Hat",
+      "Hồng": "Pink",
+      "Chim đen": "Blackbird",
+      "Mắt đỏ": "Red Eyes",
+      "Bánh Mì": "Banh Mi",
+      "Đĩa Bay": "UFO",
+      "Vành Đai": "Ring",
+      "Cá Voi Trời": "Sky Whale",
+      "Sao Mộc": "Jupiter",
+      "Phượng Hoàng": "Phoenix",
+      "Vụn bánh che chở:": "Bread crumb cover:",
+      "sau choáng thêm 0.6s bất tử.": "0.6s extra invincibility after a stun.",
+      "Ra-đa đĩa bay:": "UFO radar:",
+      "cảnh báo mối nguy trong 150px.": "warns of hazards within 150px.",
+      "Vành đai hút xu:": "Coin-pull ring:",
+      "kéo xu gần trong 90px.": "pulls nearby coins within 90px.",
+      "Phun nước:": "Water spout:",
+      "diệt thiên thạch/đá vụn, hồi 8.5s.": "destroys meteors/debris, 8.5s cooldown.",
+      "Nón lá bền bỉ:": "Sturdy conical hat:",
+      "hồi phục choáng nhanh gấp đôi.": "recovers from stuns twice as fast.",
+      "Thấu kính:": "Lens:",
+      "mọi power-up kéo dài +25%.": "all power-ups last +25%.",
+      "Khiên sắt:": "Iron shield:",
+      "miễn 1 va chạm + sét/plasma.": "blocks 1 collision + lightning/plasma.",
+      "Vết đỏ lớn:": "Great Red Spot:",
+      "giảm 50% lực hút vortex.": "halves vortex pull.",
+      "Hồi sinh lửa:": "Fire rebirth:",
+      "sống lại 1 lần mỗi ván.": "revive once per run.",
+      "CHƯƠNG I — SỰ CỐ": "CHAPTER I — THE INCIDENT",
+      "CHƯƠNG II — BA KỶ VẬT": "CHAPTER II — THREE ARTIFACTS",
+      "CHƯƠNG III — SỰ THẬT": "CHAPTER III — THE TRUTH",
+      "Khoang Nhiên Liệu": "Fuel Bay",
+      "39 Giây Cuối": "Final 39 Seconds",
+      "Sơ Tán": "Evacuation",
+      "Xác Tàu Bỏ Hoang": "The Derelict",
+      "Khoang Lạc": "Drifting Bay",
+      "Khoang Máy": "Engine Bay",
+      "Tín Hiệu Từ Europa": "Europa Signal",
+      "Buồng Khoa Học": "Science Bay",
+      "Xác Đội Tìm Kiếm": "Search Wreck",
+      "Cánh Cổng Băng": "Ice Gate",
+      "Hầm Nhiên Liệu": "Fuel Hold",
+      "Buồng Lái": "Cockpit",
+      "Dấu Vết Đỏ": "Red Trail",
+      "Vành Mây Sét": "Storm Ring",
+      "Tín Hiệu Từ Trái Đất": "Earth Signal",
+      "Khoang Ký Ức": "Memory Bay",
+      "Hộp Đen Thứ Hai": "Second Black Box",
+      "Mặt Trận Cuối": "Final Front",
+      "23/03/2011. Bệ phóng Cape Canaveral.": "23/03/2011. Cape Canaveral launch pad.",
+      "Odyssey 9 chờ lệnh cất cánh.": "Odyssey 9 awaits launch clearance.",
+      "Một con chim sẻ trốn vào khoang nhiên liệu.": "A sparrow hides in the fuel bay.",
+      "Nó sẽ bay cùng con tàu.": "It will fly with the ship.",
+      "Odyssey 9 thoát khỏi bầu khí quyển.": "Odyssey 9 clears the atmosphere.",
+      "Bụi bắt đầu hành trình ngoài ý muốn.": "Bui begins an unintended journey.",
+      "Ba ngày sau khi phóng.": "Three days after launch.",
+      "O Algo nghe tiếng vỗ cánh trong khoang.": "O Algo hears wingbeats inside the bay.",
+      "Ông mở nắp và thấy Bụi.": "He opens the hatch and finds Bui.",
+      "Phi hành đoàn quyết định giữ nó lại.": "The crew decides to keep it.",
+      "O Algo đặt tên cho chim là Bụi.": "O Algo names the bird Bui.",
+      "Bụi có một chỗ ngủ cạnh cửa sổ.": "Bui gets a sleeping spot by the window.",
+      "Bụi trở thành phi hành viên thứ bảy.": "Bui becomes the seventh crew member.",
+      "Nhiều tháng sau, Odyssey 9 quay quanh Callisto.": "Months later, Odyssey 9 orbits Callisto.",
+      "Bụi đã quen với trọng lực yếu.": "Bui has grown used to low gravity.",
+      "Nó bay khắp khoang tàu.": "It flies through every bay.",
+      "Phi hành đoàn coi nó là điềm may.": "The crew sees it as a good-luck charm.",
+      "Máy cảm biến bắt đầu báo lạ.": "The sensors begin reporting anomalies.",
+      "Có thứ gì đó đang bò trong vỏ tàu.": "Something is crawling inside the hull.",
+      "Lần cuối con tàu còn bình yên.": "The last calm moment aboard the ship.",
+      "Hộp đen bắt đầu ghi.": "The black box starts recording.",
+      "Keys tràn qua lớp vỏ ngoài.": "The Keys pour through the outer hull.",
+      "Bụi phải sống sót 39 giây.": "Bui must survive 39 seconds.",
+      "07:30:39. Hộp đen đứt tín hiệu.": "07:30:39. The black box loses signal.",
+      "CaseOh kéo Bụi vào khoang cứu hộ.": "CaseOh pulls Bui into the escape bay.",
+      "Keys xé toạc khoang lạnh trong 39 giây.": "The Keys tear through the cold bay in 39 seconds.",
+      "CaseOh chạy về khoang cứu hộ.": "CaseOh runs for the escape bay.",
+      "Bão từ trường phủ kín cửa thoát.": "A magnetic storm seals the exit.",
+      "Bụi dẫn đường qua đám mây sét.": "Bui guides the way through the storm clouds.",
+      "Đừng để Keys bắt kịp.": "Don't let the Keys catch up.",
+      "CaseOh thoát khỏi Odyssey 9.": "CaseOh escapes Odyssey 9.",
+      "Bụi quay lại tìm O Algo.": "Bui turns back to find O Algo.",
+      "Con tàu đã trôi khỏi quỹ đạo.": "The ship has drifted off orbit.",
+      "CaseOh về Trái Đất một mình.": "CaseOh returns to Earth alone.",
+      "Đội tìm kiếm vào xác tàu.": "A search team enters the wreck.",
+      "Họ lấy hộp đen rồi rời đi.": "They take the black box and leave.",
+      "Không ai tìm O Algo.": "No one looks for O Algo.",
+      "Bụi bay qua những khoang tối.": "Bui flies through dark compartments.",
+      "Trong khoang lạnh, có tiếng gõ.": "In the cold bay, a knocking sound.",
+      "Ba lần. Rồi im.": "Three times. Then silence.",
+      "Có ai đó còn sống trong xác tàu.": "Someone is still alive in the wreck.",
+      "O Algo còn sống.": "O Algo is alive.",
+      "Ông trốn trong khoang lạc suốt nhiều tuần.": "He hid in the drifting bay for weeks.",
+      "Ông gỡ khăn quàng, đưa cho Bụi.": "He unwinds his scarf and gives it to Bui.",
+      "\"Đừng tìm tôi. Tìm họ.\"": "\"Don't look for me. Find them.\"",
+      "Bụi nhận khăn quàng của O Algo.": "Bui takes O Algo's scarf.",
+      "Mùi Sao Mộc vẫn còn trên vải.": "The smell of Jupiter still clings to the cloth.",
+      "O Algo giao cho Bụi ba kỷ vật tiếp theo.": "O Algo sends Bui after three more artifacts.",
+      "Khăn quàng của O Algo": "O Algo's Scarf",
+      "Chiếc khăn O Algo quàng ngày tàu rời bệ phóng.": "The scarf O Algo wore the day the ship left the pad.",
+      "Ông nói nó giữ ấm cổ trong khoang lạnh.": "He said it kept his neck warm in the cold bay.",
+      "Trên mép vải có một nút thắt nhỏ.": "A small knot is tied at the edge of the cloth.",
+      "Bụi vẫn ngửi thấy mùi Sao Mộc.": "Bui can still smell Jupiter on it.",
+      "Bộ ghi của IShowSpeed vẫn chạy.": "IShowSpeed's recorder is still running.",
+      "Giọng anh lẫn trong tiếng động cơ.": "His voice blends with the engines.",
+      "Anh đã ghi lại giây phút Keys xuất hiện.": "He recorded the moment the Keys appeared.",
+      "Bụi lấy băng ghi ra khỏi khoang máy.": "Bui takes the tape from the engine bay.",
+      "\"Ít nhất con chim mình cứu được.\"": "\"At least I saved the bird.\"",
+      "Băng ghi của Speed còn ấm.": "Speed's tape is still warm.",
+      "Băng ghi của Speed": "Speed's Tape",
+      "Băng vẫn còn ấm.": "The tape is still warm.",
+      "Băng ghi của IShowSpeed, mười hai phút cuối.": "IShowSpeed's tape, the last twelve minutes.",
+      "Anh kể lần đầu thấy Keys bò qua cửa sổ.": "He describes first seeing the Keys crawl past the window.",
+      "Cuối băng, anh gọi tên Bụi.": "At the end, he calls Bui's name.",
+      "Giọng anh không run.": "His voice does not shake.",
+      "Một tín hiệu yếu phát từ Europa.": "A weak signal comes from Europa.",
+      "Không phải mã của Odyssey 9.": "It is not Odyssey 9's code.",
+      "Bụi bay theo tín hiệu qua vành đai bụi.": "Bui follows the signal through the dust ring.",
+      "Phía trước là buồng khoa học.": "Ahead lies the science bay.",
+      "Tín hiệu dẫn tới một khoang bị niêm phong.": "The signal leads to a sealed compartment.",
+      "Cửa vẫn còn điện.": "The door still has power.",
+      "Có người gửi tín hiệu từ Europa.": "Someone is sending a signal from Europa.",
+      "Nhật ký của Joe vẫn mở trên bàn.": "Joe's journal lies open on the desk.",
+      "Trang cuối chỉ có một dòng.": "The last page holds a single line.",
+      "\"Keys không phải sinh vật.\"": "\"The Keys are not creatures.\"",
+      "\"Chúng là hàng xóm.\"": "\"They are neighbours.\"",
+      "Bụi mang nhật ký của Joe rời buồng khoa học.": "Bui carries Joe's journal out of the science bay.",
+      "Trang cuối còn dang dở.": "The last page is unfinished.",
+      "Joe ghi rằng Keys chỉ đang chạy trốn.": "Joe wrote that the Keys are only running away.",
+      "Nhật ký của Joe": "Joe's Journal",
+      "Nhật ký của Joe Bartolozzi.": "Joe Bartolozzi's journal.",
+      "Trang cuối viết: \"Keys không phải sinh vật.\"": "The last page reads: \"The Keys are not creatures.\"",
+      "Bên dưới là hình một cái miệng khổng lồ.": "Below is a drawing of an enormous mouth.",
+      "Trang sau bị xé mất.": "The next page is torn out.",
+      "Tàu cứu hộ cũ nằm chết trong mây.": "An old rescue ship lies dead in the clouds.",
+      "Không có ai bên trong.": "There is no one inside.",
+      "Hộp đen thứ hai đã bị lấy đi.": "The second black box has been taken.",
+      "Keys canh lối ra.": "The Keys guard the exit.",
+      "Bụi thoát khỏi tàu cứu hộ.": "Bui escapes the rescue ship.",
+      "Kẻ lấy hộp đen đã đi trước một bước.": "Whoever took the black box is one step ahead.",
+      "Ai đó đã lấy hộp đen trước Bụi.": "Someone took the black box before Bui.",
+      "Vành đai băng Europa quay như dao.": "Europa's ice ring spins like a blade.",
+      "Khe hẹp chỉ vừa một con chim.": "The gap is barely wide enough for one bird.",
+      "Bụi phải bay đúng nhịp.": "Bui must fly in perfect rhythm.",
+      "Sau lớp băng là buồng lái.": "Beyond the ice lies the cockpit.",
+      "Bụi qua được cổng băng.": "Bui clears the ice gate.",
+      "Trong buồng lái, một ngọn đèn vẫn sáng.": "In the cockpit, one light is still on.",
+      "Bụi tới được buồng lái.": "Bui reaches the cockpit.",
+      "Bụi trở lại khoang nhiên liệu.": "Bui returns to the fuel bay.",
+      "Đây là chỗ nó từng trốn.": "This is where it once hid.",
+      "Tổ cũ vẫn còn, nhưng đã lạnh.": "The old nest is still there, but cold.",
+      "Keys đã chiếm khoang.": "The Keys have taken the bay.",
+      "Bụi tìm thấy thẻ tên của mình.": "Bui finds its own name tag.",
+      "O Algo đã làm nó từ nắp lon.": "O Algo made it from a can lid.",
+      "Bụi tìm lại dấu vết của mình.": "Bui finds a trace of its past.",
+      "KreekCraft ở trong buồng lái.": "KreekCraft is in the cockpit.",
+      "Anh giữ hộp đen thứ hai.": "He holds the second black box.",
+      "\"Keys không giết chúng tôi.\"": "\"The Keys didn't kill us.\"",
+      "\"Keys đang chạy trốn thứ gì đó.\"": "\"The Keys are running from something.\"",
+      "Hộp đen thứ hai ghi 12 giây cuối.": "The second black box holds the last 12 seconds.",
+      "Trong đoạn ghi có một tiếng gầm dưới mây.": "On the recording, a roar beneath the clouds.",
+      "KreekCraft trao hộp đen cho Bụi.": "KreekCraft gives the black box to Bui.",
+      "Hộp đen chỉ về vùng mây đỏ.": "The black box points to the red clouds.",
+      "Bên dưới Callisto có một hố sâu.": "Beneath Callisto lies a deep pit.",
+      "Không tàu nào từng xuống đó.": "No ship has ever gone down there.",
+      "Bụi bay vào.": "Bui flies in.",
+      "Mây đỏ mở ra một khoảng tối.": "The red clouds open onto darkness.",
+      "Có thứ gì đó rất lớn đang thở.": "Something enormous is breathing.",
+      "Dưới hố đỏ có thứ gì đó còn sống.": "Something alive waits below the red pit.",
+      "Bão sét chặn lối xuống.": "A lightning storm blocks the descent.",
+      "Keys hoảng loạn bay ngược lên.": "The Keys fly up in panic.",
+      "Chúng không đuổi theo Bụi.": "They do not chase Bui.",
+      "Chúng đang chạy trốn.": "They are running away.",
+      "Bụi thoát khỏi vành mây sét.": "Bui escapes the storm ring.",
+      "Bên dưới là một khoang cứu hộ cũ.": "Below is an old escape bay.",
+      "Keys không tấn công. Chúng đang sợ.": "The Keys do not attack. They are afraid.",
+      "Một tín hiệu từ Trái Đất.": "A signal from Earth.",
+      "CaseOh đang gọi.": "CaseOh is calling.",
+      "Anh dựng đài tưởng niệm cho phi hành đoàn.": "He built a memorial for the crew.",
+      "Anh hỏi Bụi có tìm được O Algo không.": "He asks whether Bui found O Algo.",
+      "Bụi không trả lời được.": "Bui cannot answer.",
+      "Nó chỉ ghi lại tiếng gầm dưới mây.": "It only records the roar beneath the clouds.",
+      "CaseOh vẫn chờ tin từ Bụi.": "CaseOh still waits for word from Bui.",
+      "Bụi vào khoang ký ức.": "Bui enters the memory bay.",
+      "Máy tính phát lại 12 giây cuối.": "The computer replays the last 12 seconds.",
+      "Speed gọi tên Joe.": "Speed calls Joe's name.",
+      "Joe gọi tên KreekCraft.": "Joe calls KreekCraft's name.",
+      "Cả ba đều nhìn xuống dưới.": "All three look downward.",
+      "Đoạn ghi kết thúc bằng một tiếng gõ.": "The recording ends with a knock.",
+      "Ba lần. Từ bên dưới.": "Three times. From below.",
+      "Phi hành đoàn đã nghe thấy tiếng gõ.": "The crew heard the knocking.",
+      "Hộp đen thứ hai còn một đoạn mã.": "The second black box holds one more code.",
+      "Bụi ghép nó với băng của Speed.": "Bui matches it with Speed's tape.",
+      "Hai đoạn ghi khớp nhau.": "The two recordings fit together.",
+      "Có kẻ đã xoá tên O Algo khỏi danh sách crew.": "Someone erased O Algo's name from the crew list.",
+      "O Algo không phải phi hành đoàn.": "O Algo was not part of the crew.",
+      "Ông là người đầu tiên nghe thấy tiếng gầm.": "He was the first to hear the roar.",
+      "O Algo đã ở trên tàu trước cả phi hành đoàn.": "O Algo was aboard before the crew.",
+      "Hộp đen thứ hai": "The Second Black Box",
+      "12 giây cuối cùng.": "The last 12 seconds.",
+      "Hộp đen thứ hai, ghi mười hai giây cuối.": "The second black box, recording the last twelve seconds.",
+      "KreekCraft nhìn xuống lớp mây đỏ.": "KreekCraft looks down at the red clouds.",
+      "Anh nói: \"Chúng đang chạy trốn nó.\"": "He says: \"They are running from it.\"",
+      "Đoạn ghi kết thúc bằng tiếng gầm.": "The recording ends with a roar.",
+      "Bụi xuống đáy hố đỏ.": "Bui descends to the bottom of the red pit.",
+      "O Algo đứng đó, còn sống.": "O Algo stands there, alive.",
+      "Keys bay quanh ông, không tấn công.": "The Keys circle him without attacking.",
+      "\"Chúng tôi không phải thứ duy nhất ở đây.\"": "\"We are not the only thing down here.\"",
+      "O Algo chỉ xuống dưới.": "O Algo points downward.",
+      "Một khối đỏ khổng lồ đang ngủ.": "An enormous red mass is sleeping.",
+      "Keys chỉ đang chạy trốn nó.": "The Keys are only running from it.",
+      "Bụi ghi lại tất cả.": "Bui records everything.",
+      "Sự thật dưới lớp mây đỏ. — HẾT PHẦN 1.": "The truth beneath the red clouds. — END OF PART 1.",
+      "Bụi mang bốn kỷ vật về Trái Đất.": "Bui brings four artifacts back to Earth.",
+      "CaseOh dựng một đài tưởng niệm.": "CaseOh builds a memorial.",
+      "Keys không phải kẻ thù.": "The Keys are not the enemy.",
+      "Chúng đang chạy trốn Thứ Đỏ.": "They are running from the Red Thing.",
+      "O Algo vẫn ở dưới hố sâu.": "O Algo remains below the deep pit.",
+      "Hành trình tiếp theo bắt đầu.": "The next journey begins.",
+      "Dưới lớp mây đỏ,": "Beneath the red clouds,",
+      "Thứ Đỏ vẫn ngủ.": "the Red Thing still sleeps.",
+      "O Algo vẫn ở đó,": "O Algo is still there,",
+      "chờ Bụi quay lại.": "waiting for Bui to return.",
+
+      "THỬ THÁCH NGÀY": "DAILY RUN",
+      "LƯỢT CÒN LẠI": "PLAYS LEFT",
+      "KỶ LỤC HÔM NAY": "TODAY'S BEST",
+      "KỶ LỤC NGÀY": "DAILY BEST",
+      "CHUỖI NGÀY": "STREAK",
+      "CHƠI NGAY": "PLAY NOW",
+      "HẸN NGÀY MAI": "COME BACK TOMORROW",
+      "ĐÃ HẾT LƯỢT": "NO PLAYS LEFT",
+      "HẾT LƯỢT HÔM NAY": "NO PLAYS LEFT TODAY",
+      "Ván đầu mỗi ngày: +30 xu": "First run each day: +30 coins",
+      "HÀNG NGÀY": "DAILY",
+      "+30 XU": "+30 COINS",
+
+      "BA TIẾNG GÕ": "THREE KNOCKS",
+      "CHƯƠNG IV — KẾT THÚC?": "CHAPTER IV — THE END?",
+      "KẾT THÚC?": "THE END?",
+      "PHẦN 2 — HẾT": "PART 2 — END",
+      "— CHỜ PHẦN 3 —": "— WAIT FOR PART 3 —",
+      "CHÌA KHÓA ĐỎ": "RED KEY",
+      "KHÓA": "LOCKS",
+      "PHÁ KHÓA": "LOCK BROKEN",
+      "BẪY ĐÃ SẬP!": "IT'S A TRAP!",
+      "Trang Xé Rời": "Torn Page",
+      "Giọng Còn Sót": "Faint Voice",
+      "Lối Xuống": "The Way Down",
+      "Đáy Hố": "Pit Bottom",
+      "Giao Kèo": "The Deal",
+      "Khe Nứt Đỏ": "The Red Crack",
+      "Vòng Thép": "Iron Rings",
+      "Hàm Răng Khoá": "Locked Jaw",
+      "Lối Thoát Cuối": "The Last Exit",
+      "Chìa Khóa Đỏ": "Red Key",
+
+      "CHÌA KHOÁ VÀNG TRÔI TỚI!": "THE GOLDEN KEY DRIFTS IN!",
+      "ĐÃ NHẶT CHÌA KHOÁ!": "GOT THE KEY!",
+      "CHÌA KHOÁ TAN BIẾN!": "THE KEY FADED AWAY!",
+      "MANG CHÌA ĐẾN Ổ KHÓA!": "BRING THE KEY TO A KEYHOLE!",
+      "CHÌA KHOÁ VÀNG": "GOLDEN KEY",
+      "PHANH": "BRAKE",
+
+      "Ánh đỏ chảy ra từ một khe nứt trên vách.": "Red light pours from a crack in the wall.",
+      "Joe đặt tay lên đó như vuốt ve.": "Joe rests his hand on it, almost tenderly.",
+      "\"Nó chỉ cần thêm một giọng nói nữa.\"": "\"It only needs one more voice.\"",
+      "Khe nứt mở ra như một con mắt.": "The crack opens like an eye.",
+      "Bụi nhìn thấy nó: một chiếc chìa khóa đỏ khổng lồ.": "Bui sees it: a red key, enormous.",
+      "Nó không ngủ. Nó đang chờ.": "It is not asleep. It is waiting.",
+      "Thứ dưới đáy hố không phải cỗ máy. Nó là một chiếc khóa.": "The thing at the bottom is no machine. It is a lock.",
+
+      "Những vòng thép xoay quanh chiếc khóa đỏ.": "Steel rings spin around the red key.",
+      "Chúng không chặn đường. Chúng nghiền nát.": "They do not block the way. They grind.",
+      "Bụi phải luồn qua tâm vòng.": "Bui must slip through the heart of each ring.",
+      "Một lần chạm là đủ để mất một nhịp.": "One touch is enough to lose a beat.",
+      "Một lần chạm là đủ để mất tất cả.": "One touch is enough to lose everything.",
+      "Vòng thép nứt ra từng mảnh.": "The steel rings crack apart one by one.",
+      "Chiếc khóa đỏ thở mạnh hơn.": "The red key breathes harder.",
+      "Người gác cổng đầu tiên đã gục.": "The first gatekeeper has fallen.",
+
+      "Một hàm răng sắt há ra trong bóng tối.": "An iron jaw yawns open in the dark.",
+      "Nó đớp theo nhịp thở của chiếc khóa.": "It snaps to the rhythm of the key's breath.",
+      "Bụi nghe tiếng nghiến kim loại.": "Bui hears metal grinding on metal.",
+      "Đừng đứng yên khi nó sáng lên.": "Do not stand still when it lights up.",
+      "Giữ PHANH để đứng lại khi nó sáng lên.": "Hold BRAKE to hover in place when it lights up.",
+      "Hàm răng gãy rời khỏi bản lề.": "The jaw breaks free of its hinge.",
+      "Phía sau nó là cánh cửa cuối cùng.": "Behind it waits the final door.",
+      "Chiếc khóa đỏ đã lộ toàn bộ thân mình.": "The red key now shows its whole body.",
+
+      "O Algo giữ cánh cửa mở.": "O Algo holds the door open.",
+      "\"Tôi đã ở đây quá lâu. Cậu phải đi.\"": "\"I have been here too long. You must go.\"",
+      "Chiếc khóa đỏ tràn qua mọi khe nứt.": "The red key floods through every crack.",
+      "Bụi bay về phía lỗ khóa.": "Bui flies toward the keyhole.",
+      "Bụi chạm vào lỗ khóa lạnh buốt.": "Bui touches the freezing keyhole.",
+      "Cánh cửa mở ra. Chiếc khóa đỏ thức giấc.": "The door opens. The red key wakes.",
+      "O Algo ở lại. Bụi bay vào.": "O Algo stays. Bui flies in.",
+
+      "Chiếc chìa khóa đỏ vỡ tan.": "The red key shatters.",
+      "Bụi nghe thấy tiếng thở cuối cùng.": "Bui hears the last breath.",
+
+      "Bụi lần theo mùi giấy cháy trong khoang khoa học.": "Bui follows the smell of burnt paper through the science bay.",
+      "Dưới tấm bảng điều khiển là một trang giấy bị xé.": "Beneath the console lies a torn page.",
+      "Nét chữ của Joe, run rẩy.": "Joe's handwriting, shaking.",
+      "\"Nó hứa tha cho chúng ta. Chỉ xin một thứ.\"": "\"It promised to let us live. It asked for only one thing.\"",
+      "Bụi giữ mảnh giấy trong túi.": "Bui keeps the scrap in its pocket.",
+      "Trang còn thiếu nằm dưới hố đỏ.": "The missing page lies down in the red pit.",
+      "Một nửa sự thật đã lộ ra.": "Half the truth is out.",
+      "Trang giấy bị xé": "Torn Page",
+      "Nét chữ run rẩy của Joe.": "Joe's shaking handwriting.",
+      "Trang giấy bị xé khỏi nhật ký của Joe.": "The page torn from Joe's journal.",
+      "Chỉ còn một dòng: \"Nó chỉ xin một thứ.\"": "Only one line remains: \"It asked for only one thing.\"",
+      "Mép giấy cháy sém như bị lửa liếm.": "The edge is scorched as if licked by fire.",
+      "Bụi cất nó vào túi.": "Bui tucks it away.",
+
+      "Một cuộn băng dự phòng nằm trong khoang máy.": "A backup tape lies in the engine bay.",
+      "Giọng Joe vang lên, vỡ vụn vì nhiễu.": "Joe's voice comes through, broken by static.",
+      "\"Không phải như các cậu nghĩ.\"": "\"It's not what you think.\"",
+      "\"Tôi chỉ muốn cả đoàn sống sót.\"": "\"I only wanted the crew to survive.\"",
+      "Cuối băng, Joe thì thầm một cái tên.": "At the end of the tape, Joe whispers a name.",
+      "O Algo.": "O Algo.",
+      "Joe biết nhiều hơn anh từng nói.": "Joe knew more than he ever said.",
+      "Băng của Joe": "Joe's Tape",
+      "Giọng anh vỡ vụn vì nhiễu.": "His voice, broken by static.",
+      "Cuộn băng dự phòng của Joe.": "Joe's backup tape.",
+      "Anh nói về một giao kèo.": "He talks about a deal.",
+      "Cuối băng, anh gọi tên O Algo.": "At the end, he calls O Algo's name.",
+      "Rồi một tiếng gõ. Ba lần.": "Then a knock. Three times.",
+
+      "Đàn Keys tách ra, mở một lối xuống.": "The Keys part and open a way down.",
+      "Chúng không tấn công. Chúng cúi đầu.": "They do not attack. They bow.",
+      "Bụi tin chúng.": "Bui trusts them.",
+      "Đó là sai lầm đầu tiên.": "That is the first mistake.",
+      "Keys khép vòng vây.": "The Keys close the circle.",
+      "Chúng không trốn nữa. Chúng săn.": "They are not hiding anymore. They hunt.",
+      "Cái bẫy đã sập.": "The trap has sprung.",
+
+      "Đáy hố tối hơn Bụi tưởng.": "The pit bottom is darker than Bui imagined.",
+      "Ba tiếng gõ vang lên từ vách đá.": "Three knocks echo from the rock wall.",
+      "Bụi bay theo nhịp, né từng đợt đá vụn.": "Bui flies to the rhythm, dodging each wave of debris.",
+      "Phía dưới, một khối đỏ khổng lồ đang thở.": "Below, an enormous red mass is breathing.",
+      "Bụi chạm đáy.": "Bui touches the bottom.",
+      "Trước mặt là Joe, đứng cạnh một ổ khóa đỏ.": "Joe stands ahead, beside a red keyhole.",
+      "Joe không bị giam. Anh đứng đó, tự nguyện.": "Joe is not imprisoned. He stands there, willing.",
+
+      "Joe quay lại, mỉm cười.": "Joe turns around and smiles.",
+      "\"Cậu đến muộn quá, Bụi.\"": "\"You're late, Bui.\"",
+      "\"Nó chỉ cần tiếng nói. Tôi cho nó tiếng của chúng ta.\"": "\"It only needs voices. I gave it ours.\"",
+      "\"Đổi lại, nó để tôi sống.\"": "\"In return, it lets me live.\"",
+      "O Algo bước ra từ bóng tối.": "O Algo steps out of the dark.",
+      "\"Cậu đã bán đồng đội bằng giọng nói của họ.\"": "\"You sold your crew with their own voices.\"",
+      "Joe không phản bội vì sợ. Anh phản bội vì muốn sống.": "Joe did not betray out of fear. He betrayed to survive.",
+
+      "Chìa khóa đỏ mở mắt.": "The red key opens its eyes.",
+      "Miệng răng cưa há ra, nuốt ánh sáng.": "A toothed mouth yawns open and swallows the light.",
+      "Joe lùi lại, lần đầu hoảng sợ.": "Joe backs away, afraid for the first time.",
+      "Bụi siết chặt những kỷ vật.": "Bui grips the artifacts.",
+      "Bụi ném kỷ vật vào ổ khóa.": "Bui throws the artifacts into the keyhole.",
+      "Chìa khóa đỏ nứt vỡ.": "The red key cracks apart.",
+      "Joe bị kéo vào khoảng không phía sau cánh cửa.": "Joe is pulled into the void behind the door.",
+      "Cánh cửa đóng lại. Nhưng tiếng thở vẫn còn. — CHỜ PHẦN 3.": "The door closes. But the breathing remains. — WAIT FOR PART 3.",
+
+      "Chìa khóa đỏ vỡ vụn.": "The red key shatters.",
+      "Joe bị kéo vào khoảng không.": "Joe is pulled into the void.",
+      "O Algo đứng lại dưới đáy hố.": "O Algo remains at the bottom of the pit.",
+      "Tiếng thở vẫn còn trong bóng tối.": "The breathing remains in the dark.",
+      "Bụi bay lên, mang theo sự thật.": "Bui flies up, carrying the truth.",
+
+      "Joe đã mở cánh cửa.": "Joe opened the door.",
+      "Chìa khóa đỏ vỡ vụn,": "The red key shattered,",
+      "nhưng tiếng thở vẫn còn.": "but the breathing remains.",
+      "O Algo vẫn ở dưới,": "O Algo is still below,"
+    }
+};
+
+  function tr(str) {
+    if (LANG === 'en' && typeof str === 'string' && STRINGS.en[str]) return STRINGS.en[str];
+    return str;
+  }
+
+  function setLang(code) {
+    if (code !== 'vi' && code !== 'en') return;
+    LANG = code;
+    saveLang();
+    try { document.documentElement.lang = code; } catch (e) {}
+  }
 
   var SKIN_PRICES = {
     'default': 0,
@@ -5148,31 +7204,73 @@ var skins = {
 
   function pausePanelLayout() {
     var pw = Math.min(W - 36, 296);
-    var ph = 346;
+    var ph = 398;
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     return {
       px: px, py: py, pw: pw, ph: ph,
       slider: { x: px + 44, y: py + 112, w: pw - 88, h: 24 },
-      mixer: { x: px + 30, y: py + 168, w: pw - 60, h: 40 },
-      resume: { x: px + 30, y: py + 224, w: pw - 60, h: 44 },
-      menu: { x: px + 30, y: py + 286, w: pw - 60, h: 40 }
+      lang: { x: px + 30, y: py + 160, w: pw - 60, h: 40 },
+      mixer: { x: px + 30, y: py + 212, w: pw - 60, h: 40 },
+      resume: { x: px + 30, y: py + 268, w: pw - 60, h: 44 },
+      menu: { x: px + 30, y: py + 330, w: pw - 60, h: 40 }
     };
   }
 
   function settingsPanelLayout() {
     var pw = Math.min(W - 36, 300);
-    var ph = 392;
+    var ph = 446;
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     return {
       px: px, py: py, pw: pw, ph: ph,
       slider: { x: px + 44, y: py + 108, w: pw - 88, h: 24 },
-      sounds: { x: px + 30, y: py + 170, w: pw - 60, h: 40 },
-      exit: { x: px + 30, y: py + 226, w: pw - 60, h: 44 },
-      reset: { x: px + 30, y: py + 286, w: pw - 60, h: 40 },
+      lang: { x: px + 30, y: py + 170, w: pw - 60, h: 40 },
+      sounds: { x: px + 30, y: py + 224, w: pw - 60, h: 40 },
+      exit: { x: px + 30, y: py + 280, w: pw - 60, h: 44 },
+      reset: { x: px + 30, y: py + 340, w: pw - 60, h: 40 },
       close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 }
     };
+  }
+
+  function languagePanelLayout() {
+    var pw = Math.min(W - 60, 260);
+    var rowH = 52;
+    var viewRows = Math.min(LANG_OPTIONS.length, 4);
+    var viewH = viewRows * rowH;
+    var ph = 64 + viewH + 18;
+    var px = (W - pw) / 2;
+    var py = (H - ph) / 2;
+    return {
+      px: px, py: py, pw: pw, ph: ph, rowH: rowH,
+      view: { x: px + 14, y: py + 56, w: pw - 28, h: viewH },
+      close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 }
+    };
+  }
+
+  function languageRows() {
+    var L = languagePanelLayout();
+    var rows = [];
+    for (var i = 0; i < LANG_OPTIONS.length; i++) {
+      var y = L.view.y - langScroll + i * L.rowH;
+      if (y < L.view.y + L.view.h && y + L.rowH > L.view.y) {
+        rows.push({
+          code: LANG_OPTIONS[i].code,
+          name: LANG_OPTIONS[i].name,
+          x: L.view.x + 4, y: y + 4, w: L.view.w - 8, h: L.rowH - 8
+        });
+      }
+    }
+    return rows;
+  }
+
+  function languageMaxScroll() {
+    var L = languagePanelLayout();
+    return Math.max(0, LANG_OPTIONS.length * L.rowH - L.view.h);
+  }
+
+  function setLanguageScroll(v) {
+    langScroll = clamp(v, 0, languageMaxScroll());
   }
 
   function drawPanelCard(L) {
@@ -5217,6 +7315,53 @@ var skins = {
     drawText(label, b.x + b.w / 2, b.y + b.h / 2, size || 13, '#ffffff', edge);
   }
 
+  function drawFlag(code, x, y, w, h) {
+    ctx.save();
+    ctx.beginPath();
+    rr(x, y, w, h, 2);
+    ctx.clip();
+    if (code === 'vi') {
+      ctx.fillStyle = '#da251d';
+      ctx.fillRect(x, y, w, h);
+      starPath(x + w / 2, y + h / 2, h * 0.34, h * 0.14, 5);
+      ctx.fillStyle = '#ffdf3a';
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#b22234';
+      var stripe = h / 7;
+      for (var i = 0; i < 7; i += 2) ctx.fillRect(x, y + i * stripe, w, stripe);
+      ctx.fillStyle = '#3c3b6e';
+      ctx.fillRect(x, y, w * 0.42, h * 0.54);
+      ctx.fillStyle = '#ffffff';
+      for (var r = 0; r < 2; r++) {
+        for (var c = 0; c < 3; c++) {
+          ctx.beginPath();
+          ctx.arc(x + w * 0.1 + c * w * 0.11, y + h * 0.16 + r * h * 0.22, Math.max(0.8, h * 0.055), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(60,30,10,0.5)';
+    ctx.lineWidth = 1;
+    rr(x, y, w, h, 2);
+    ctx.stroke();
+  }
+
+  function drawLangButton(b, color, edge) {
+    ctx.fillStyle = color;
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 3;
+    rr(b.x, b.y, b.w, b.h, b.h / 2);
+    ctx.fill();
+    ctx.stroke();
+    drawFlag(LANG, b.x + 12, b.y + b.h / 2 - 8, 24, 16);
+    drawText('NGÔN NGỮ', b.x + 44, b.y + b.h / 2, 11, '#ffffff', edge, 'left');
+    drawText(LANG === 'vi' ? 'VI' : 'EN', b.x + b.w - 14, b.y + b.h / 2, 12, '#ffffff', edge, 'right');
+  }
+
   function drawSlider(s) {
     drawText('ÂM LƯỢNG', W / 2, s.y - 26, 12, '#8a6a2f');
     ctx.fillStyle = 'rgba(120,100,60,0.25)';
@@ -5240,6 +7385,7 @@ var skins = {
     drawPanelCard(L);
     drawText('TẠM DỪNG', W / 2, L.py + 36, 24, '#f6a13a', '#7a4a12');
     drawSlider(L.slider);
+    drawLangButton(L.lang, '#5a86b8', '#2f4f72');
     drawPanelButton(L.mixer, 'MIXER ÂM THANH', '#f6a13a', '#7a4a12', 12);
     drawPanelButton(L.resume, 'TIẾP TỤC', '#6bbf4a', '#3f7a2a');
     drawPanelButton(L.menu, 'VỀ MENU CHÍNH', '#f6a13a', '#7a4a12');
@@ -5252,11 +7398,64 @@ var skins = {
     drawPanelClose(L.close);
     drawSlider(L.slider);
 
+    drawLangButton(L.lang, '#5a86b8', '#2f4f72');
     drawPanelButton(L.sounds, 'MIXER ÂM THANH', '#f6a13a', '#7a4a12', 12);
     var exitLabel = exitArmedAt > 0 && time - exitArmedAt < 2.5 ? 'BẤM LẠI ĐỂ THOÁT' : 'THOÁT GAME';
     drawPanelButton(L.exit, exitLabel, '#d64545', '#7a1f1f');
     var resetLabel = resetArmedAt > 0 && time - resetArmedAt < 2.5 ? 'BẤM LẠI ĐỂ XOÁ' : 'XOÁ TIẾN TRÌNH';
     drawPanelButton(L.reset, resetLabel, '#8a6a3a', '#5a3f1a', 12);
+  }
+
+  function drawLanguagePanel() {
+    var L = languagePanelLayout();
+    drawPanelCard(L);
+    drawText('NGÔN NGỮ', W / 2, L.py + 32, 19, '#f6a13a', '#7a4a12');
+    drawPanelClose(L.close);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.view.x, L.view.y, L.view.w, L.view.h);
+    ctx.clip();
+    var rows = languageRows();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var on = LANG === r.code;
+      ctx.fillStyle = on ? '#ffe9a8' : 'rgba(255,255,255,0.72)';
+      ctx.strokeStyle = on ? '#e09b2d' : 'rgba(160,135,75,0.45)';
+      ctx.lineWidth = on ? 2.5 : 1.5;
+      rr(r.x, r.y, r.w, r.h, 10);
+      ctx.fill();
+      ctx.stroke();
+      drawFlag(r.code, r.x + 10, r.y + r.h / 2 - 9, 27, 18);
+      drawText(r.name, r.x + 48, r.y + r.h / 2, 13, '#5a3a1a', null, 'left');
+      if (on) drawText('✓', r.x + r.w - 20, r.y + r.h / 2, 15, '#c07a12');
+    }
+    ctx.restore();
+
+    var maxScroll = languageMaxScroll();
+    if (maxScroll > 0) {
+      var trackH = L.view.h - 12;
+      var thumbH = Math.max(18, trackH * L.view.h / (LANG_OPTIONS.length * L.rowH));
+      var thumbY = L.view.y + 6 + (trackH - thumbH) * (langScroll / maxScroll);
+      ctx.fillStyle = 'rgba(120,100,60,0.16)';
+      rr(L.view.x + L.view.w - 3, L.view.y + 6, 3, trackH, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120,100,60,0.5)';
+      rr(L.view.x + L.view.w - 3, thumbY, 3, thumbH, 2);
+      ctx.fill();
+    }
+  }
+
+  function dailyPanelLayout() {
+    var pw = Math.min(W - 36, 300);
+    var ph = 340;
+    var px = (W - pw) / 2;
+    var py = (H - ph) / 2;
+    return {
+      px: px, py: py, pw: pw, ph: ph,
+      close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 },
+      start: { x: px + 26, y: py + ph - 86, w: pw - 52, h: 46 }
+    };
   }
 
   function mixerPanelLayout() {
@@ -5297,6 +7496,42 @@ var skins = {
     ctx.arc(s.x + s.w * t, s.y + 4, 9, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+
+  function drawDailyPanel() {
+    syncDaily();
+    var L = dailyPanelLayout();
+    drawPanelCard(L);
+    drawText('THỬ THÁCH NGÀY', W / 2, L.py + 36, 21, '#f6a13a', '#7a4a12');
+    drawPanelClose(L.close);
+
+    var d = new Date();
+    drawText(pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear(),
+      W / 2, L.py + 66, 11, '#8a6a2f');
+
+    var rowY = L.py + 112;
+    var labels = ['KỶ LỤC HÔM NAY', 'CHUỖI NGÀY', 'LƯỢT CÒN LẠI'];
+    var left = Math.max(0, DAILY_PLAYS - daily.plays);
+    var values = [daily.best + ' ★', String(daily.streak), left + '/' + DAILY_PLAYS];
+    for (var i = 0; i < 3; i++) {
+      var y = rowY + i * 38;
+      drawText(labels[i], L.px + 28, y, 10, '#8a6a2f', null, 'left');
+      drawText(values[i], L.px + L.pw - 28, y, 13, '#5a3a1a', null, 'right');
+      ctx.strokeStyle = 'rgba(160,135,75,0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.px + 24, y + 15);
+      ctx.lineTo(L.px + L.pw - 24, y + 15);
+      ctx.stroke();
+    }
+
+    if (daily.plays >= DAILY_PLAYS) {
+      drawText('HẸN NGÀY MAI', W / 2, L.start.y - 24, 13, '#c07a12');
+      drawPanelButton(L.start, 'ĐÃ HẾT LƯỢT', '#9a8a6a', '#6a5a3a', 13);
+    } else {
+      drawText('Ván đầu mỗi ngày: +30 xu', W / 2, L.start.y - 24, 8.5, '#a08a5a');
+      drawPanelButton(L.start, 'CHƠI NGAY', '#6bbf4a', '#3f7a2a', 15);
+    }
   }
 
   function drawMixerPanel() {
@@ -5484,6 +7719,8 @@ var skins = {
     storyDiff = 'normal';
     storyStars = {};
     storyEnded = false;
+    daily = { date: '', best: 0, plays: 0, streak: 0, last: '' };
+    dailyRng = null;
     saveBest();
     saveCoins();
     saveOwned();
@@ -5491,6 +7728,7 @@ var skins = {
     saveStory();
     saveStars();
     saveStoryEnd();
+    saveDaily();
     rebuildBirdLayers();
     exitArmedAt = 0;
     resetArmedAt = 0;
@@ -5536,20 +7774,65 @@ var skins = {
     if (mode === 'story' && level) {
       var d = DIFFICULTIES[level.diff] || DIFFICULTIES.normal;
       drawText(level.chapter, W / 2, 46, 9, 'rgba(255,233,176,0.8)', 'rgba(60,30,20,0.6)');
-      drawText('MÀN ' + (storyPlayIdx + 1) + '/' + STORY_LEVELS.length + '  •  ' + d.label,
+      drawText(tr('MÀN') + ' ' + (storyPlayIdx + 1) + '/' + STORY_LEVELS.length + '  •  ' + tr(d.label),
         W / 2, 68, 14, '#ffe9b0', '#4c6b3a');
       if (level.time) {
         var secs = Math.max(0, Math.ceil(levelTimer));
         drawText('00:' + (secs < 10 ? '0' : '') + secs, W / 2, 106, 34, '#ffffff', '#7a2a1a');
-      } else {
-        drawText(Math.min(score, level.goal) + '/' + level.goal + (level.noPipes ? '  HIỂM HỌA' : ' ỐNG'),
+      } else if (level.boss !== 'key') {
+        drawText(Math.min(score, level.goal) + '/' + level.goal + (level.noPipes ? '  ' + tr('HIỂM HỌA') : ' ' + tr('ỐNG')),
           W / 2, 106, 26, '#ffffff', '#4c6b3a');
+      }
+      if (level.boss === 'key' && !bossDefeated) {
+        // A wide boss health bar with one notch per HP.
+        var bw = Math.min(W - 92, 236);
+        var bx = (W - bw) / 2;
+        var by = 96;
+        var bh = 22;
+        drawText(tr('CHÌA KHÓA ĐỎ'), W / 2, by - 12, 12, '#ffb3a0', 'rgba(60,10,10,0.7)');
+        ctx.fillStyle = 'rgba(24,4,8,0.8)';
+        rr(bx - 3, by - 3, bw + 6, bh + 6, 9);
+        ctx.fill();
+        ctx.strokeStyle = '#2a0608';
+        ctx.lineWidth = 2;
+        rr(bx - 3, by - 3, bw + 6, bh + 6, 9);
+        ctx.stroke();
+        if (bossHP > 0) {
+          var hpG = ctx.createLinearGradient(0, by, 0, by + bh);
+          hpG.addColorStop(0, '#ff8a6b');
+          hpG.addColorStop(0.5, '#d6182c');
+          hpG.addColorStop(1, '#7a0d1a');
+          ctx.fillStyle = hpG;
+          rr(bx, by, Math.max(3, bw * bossHP / bossMaxHP), bh, 7);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,240,210,0.28)';
+          rr(bx + 3, by + 3, Math.max(2, bw * bossHP / bossMaxHP - 6), 4, 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(30,2,6,0.65)';
+        ctx.lineWidth = 1.5;
+        for (var notch = 1; notch < bossMaxHP; notch++) {
+          var nx = bx + bw * notch / bossMaxHP;
+          ctx.beginPath();
+          ctx.moveTo(nx, by + 1);
+          ctx.lineTo(nx, by + bh - 1);
+          ctx.stroke();
+        }
+        drawText(bossHP + '/' + bossMaxHP, W / 2, by + bh / 2, 12, '#fff3d2', 'rgba(60,10,10,0.8)');
+        if (bossKey && bossKey.state === 'held') {
+          drawText(tr('MANG CHÌA ĐẾN Ổ KHÓA!'), W / 2, by + bh + 18, 11, '#ffd75e', 'rgba(60,10,10,0.6)');
+        } else if (!bossKeyholes.length && bossDeathT === 0) {
+          drawText(tr('CHÌA KHOÁ VÀNG') + ': ' + Math.max(0, Math.ceil(bossKeyWait)) + 's',
+            W / 2, by + bh + 18, 11, '#e8b53f', 'rgba(60,10,10,0.6)');
+        }
       }
       if (keysActive()) {
         if (outroT === 0 && introDone()) drawChaseMeter();
       } else {
         drawStaminaBar();
       }
+      drawRhythmPips();
+      drawBrakeButton();
       ctx.fillStyle = 'rgba(20,10,20,0.30)';
       rr(12, 10, 74, 28, 14);
       ctx.fill();
@@ -5605,8 +7888,9 @@ var skins = {
     rr(px + 5, py + 5, pw - 10, ph - 10, 12);
     ctx.stroke();
 
-    drawText(mode === 'story' ? 'MÀN ' + (storyPlayIdx + 1) + ' THẤT BẠI' : 'GAME OVER',
-      W / 2, py + 38, mode === 'story' ? 22 : 28, '#f6a13a', '#7a4a12');
+    drawText(mode === 'story' ? tr('MÀN') + ' ' + (storyPlayIdx + 1) + ' ' + tr('THẤT BẠI')
+      : (mode === 'daily' ? tr('THỬ THÁCH NGÀY') : 'GAME OVER'),
+      W / 2, py + 38, mode === 'story' ? 22 : (mode === 'daily' ? 22 : 28), '#f6a13a', '#7a4a12');
     drawText(deathReason === 'faint' ? 'Chim ngất xỉu vì kiệt sức!'
       : (deathReason === 'ground' ? 'Chim rơi vào mây bão!' : 'Bầy khoá đã bắt được chim!'),
       W / 2, py + 63, 11, '#8a6a2f');
@@ -5633,8 +7917,15 @@ var skins = {
         drawText(Math.min(score, level.goal || 0) + '/' + (level.goal || 0), rx2, py + 128, 24, '#ffffff', '#5a4a2a');
       }
       drawText(level.name, W / 2, py + 196, 10, '#8a6a2f');
-    } else {
+    } else if (mode === 'daily') {
       drawMedal(mcx, mcy, mr, score);
+
+      var dx2 = px + pw - 76;
+      drawText('SCORE', dx2, py + 100, 12, '#9a7a3f');
+      drawText(String(score), dx2, py + 128, 30, '#ffffff', '#5a4a2a');
+      drawText(tr('KỶ LỤC NGÀY'), dx2, py + 170, 10, '#9a7a3f');
+      drawText(String(daily.best), dx2, py + 198, 24, '#ffffff', '#5a4a2a');
+    } else {
 
       var rx = px + pw - 76;
       drawText('SCORE', rx, py + 100, 12, '#9a7a3f');
@@ -5645,7 +7936,11 @@ var skins = {
 
     var a = 0.55 + 0.45 * Math.sin(time * 5);
     ctx.globalAlpha = k * a;
-    drawText(mode === 'story' ? 'THỬ LẠI MÀN NÀY' : 'TAP TO RETRY', W / 2, py + ph - 25, 14, '#ffffff', '#5a4a2a');
+    var retryText = mode === 'story' ? 'THỬ LẠI MÀN NÀY'
+      : (mode === 'daily'
+        ? (daily.plays < DAILY_PLAYS ? 'CHƠI LẠI' : 'HẾT LƯỢT HÔM NAY')
+        : 'TAP TO RETRY');
+    drawText(retryText, W / 2, py + ph - 25, 14, '#ffffff', '#5a4a2a');
 
     ctx.globalAlpha = k;
     var mb = deadMenuRect();
@@ -5689,14 +7984,19 @@ var skins = {
 
   function levelSelectLayout() {
     var cols = 2;
-    var gap = 6;
-    var cellH = 45;
+    var compact = STORY_LEVELS.length > 20;
+    var gap = compact ? 5 : 6;
+    var cellH = compact ? 38 : 45;
     var rows = Math.ceil(STORY_LEVELS.length / cols);
     var pw = Math.min(W - 20, 344);
-    var ph = Math.min(H - 24, 74 + rows * (cellH + gap) + 24);
+    var ph = Math.min(H - 24, 640);
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     var cw = (pw - 26 - gap) / cols;
+    var view = { x: px + 6, y: py + 74, w: pw - 12, h: ph - 92 };
+    var contentH = rows * (cellH + gap) - gap;
+    var maxScroll = Math.max(0, contentH - view.h);
+    var scroll = clamp(levelScroll, 0, maxScroll);
     var cells = [];
     for (var i = 0; i < STORY_LEVELS.length; i++) {
       var col = i % cols;
@@ -5704,15 +8004,21 @@ var skins = {
       cells.push({
         idx: i,
         x: px + 13 + col * (cw + gap),
-        y: py + 68 + row * (cellH + gap),
+        y: view.y + row * (cellH + gap) - scroll,
         w: cw,
         h: cellH
       });
     }
     return {
       px: px, py: py, pw: pw, ph: ph, cells: cells,
+      view: view, maxScroll: maxScroll, rowH: cellH + gap,
       close: { x: px + pw - 38, y: py + 8, w: 30, h: 30 }
     };
+  }
+
+  function setLevelScroll(v) {
+    var L = levelSelectLayout();
+    levelScroll = clamp(v, 0, L.maxScroll);
   }
 
   function drawLockIcon(cx, cy, s) {
@@ -5728,6 +8034,7 @@ var skins = {
 
   function chapterColor(i) {
     var ch = STORY_LEVELS[i].chapter;
+    if (ch.indexOf('IV') !== -1) return '#ff6b6b';
     if (ch.indexOf('III') !== -1) return '#a98aff';
     if (ch.indexOf('II') !== -1) return '#d6b05a';
     return '#e08a5a';
@@ -5753,10 +8060,14 @@ var skins = {
 
     var earned = 0;
     for (var s = 0; s < STORY_LEVELS.length; s++) earned += storyStars[s] || 0;
-    drawText(earned + '/' + (STORY_LEVELS.length * 3) + ' SAO', W / 2, L.py + 63, 8, 'rgba(255,233,176,0.7)');
+    drawText(earned + '/' + (STORY_LEVELS.length * 3) + ' ' + tr('SAO'), W / 2, L.py + 63, 8, 'rgba(255,233,176,0.7)');
 
     drawPanelClose(L.close);
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.view.x, L.view.y, L.view.w, L.view.h);
+    ctx.clip();
     for (var i = 0; i < L.cells.length; i++) {
       var c = L.cells[i];
       var unlocked = i <= storyLevelIdx;
@@ -5773,7 +8084,7 @@ var skins = {
 
       drawText(String(i + 1), c.x + 16, c.y + c.h / 2, 14,
         unlocked ? '#ffe9b0' : 'rgba(230,214,170,0.35)');
-      drawText(truncName(STORY_LEVELS[i].name, 16), c.x + 27, c.y + c.h / 2 - 6, 7.5,
+      drawText(truncName(tr(STORY_LEVELS[i].name), 16), c.x + 27, c.y + c.h / 2 - 6, 7.5,
         unlocked ? '#efe2c4' : 'rgba(230,214,170,0.3)', null, 'left');
 
       if (unlocked) {
@@ -5787,6 +8098,21 @@ var skins = {
       } else {
         drawLockIcon(c.x + c.w - 18, c.y + c.h / 2, 8);
       }
+    }
+    ctx.restore();
+
+    if (L.maxScroll > 0) {
+      var trackX = L.px + L.pw - 12;
+      var trackY = L.view.y + 6;
+      var trackH = L.view.h - 12;
+      var thumbH = Math.max(28, trackH * L.view.h / (L.view.h + L.maxScroll));
+      var thumbY = trackY + (trackH - thumbH) * clamp(levelScroll / L.maxScroll, 0, 1);
+      ctx.fillStyle = 'rgba(255,241,206,0.10)';
+      rr(trackX, trackY, 4, trackH, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,233,176,0.45)';
+      rr(trackX, thumbY, 4, thumbH, 2);
+      ctx.fill();
     }
   }
 
@@ -5803,12 +8129,12 @@ var skins = {
 
     if (c.kind === 'end') {
       lines = [
-        'Bụi mang bốn kỷ vật về Trái Đất.',
-        'CaseOh dựng một đài tưởng niệm.',
-        'Keys không phải kẻ thù.',
-        'Chúng đang chạy trốn Thứ Đỏ.',
-        'O Algo vẫn ở dưới hố sâu.',
-        'Hành trình tiếp theo bắt đầu.'
+        'Chìa khóa đỏ vỡ vụn.',
+        'Joe bị kéo vào khoảng không.',
+        'O Algo đứng lại dưới đáy hố.',
+        'Tiếng thở vẫn còn trong bóng tối.',
+        'Bụi bay lên, mang theo sự thật.',
+        '— CHỜ PHẦN 3 —'
       ];
       bh = 128 + lines.length * 17 + 78;
       L.by = (H - bh) / 2;
@@ -5888,7 +8214,7 @@ var skins = {
     var subColor = paper ? '#a07a3a' : '#c99a4a';
 
     if (clear) {
-      drawText('MÀN ' + (L.idx + 1) + ' HOÀN THÀNH', W / 2, L.by + 26, 18, titleColor);
+      drawText(tr('MÀN') + ' ' + (L.idx + 1) + ' ' + tr('HOÀN THÀNH'), W / 2, L.by + 26, 18, titleColor);
       drawText(L.cfg.name, W / 2, L.by + 46, 11, '#8a6a2f');
 
       var stars = storyStars[L.idx] || 1;
@@ -5903,8 +8229,8 @@ var skins = {
       ctx.lineTo(L.bx + L.bw - 24, L.by + 96);
       ctx.stroke();
     } else if (end) {
-      drawText('SỰ CỐ JUPITER 2011', W / 2, L.by + 28, 19, titleColor);
-      drawText('PHẦN 1 — HẾT', W / 2, L.by + 50, 10, subColor);
+      drawText('KẾT THÚC?', W / 2, L.by + 28, 19, titleColor);
+      drawText('PHẦN 2 — HẾT', W / 2, L.by + 50, 10, subColor);
       ctx.strokeStyle = 'rgba(201,154,74,0.4)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -5913,7 +8239,7 @@ var skins = {
       ctx.stroke();
     } else {
       drawText(L.cfg.chapter, W / 2, L.by + 20, 9, subColor);
-      drawText((L.idx + 1) + '. ' + L.cfg.name, W / 2, L.by + 42, 16, titleColor);
+      drawText((L.idx + 1) + '. ' + tr(L.cfg.name), W / 2, L.by + 42, 16, titleColor);
       ctx.strokeStyle = 'rgba(201,154,74,0.4)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -6089,13 +8415,13 @@ var skins = {
         } else {
           for (var i = 0; i < items.length && i < 8; i++) {
             var iy = r.y + 54 + i * 24;
-            drawText(truncName(items[i].name, 20), r.x + 30, iy, 8, '#6b4a1a', null, 'left');
+            drawText(truncName(tr(items[i].name), 20), r.x + 30, iy, 8, '#6b4a1a', null, 'left');
             drawText(String(i + 3), r.x + r.w - 16, iy, 8, '#8a6a2f', null, 'right');
           }
         }
       } else if (page.type === 'artifact') {
         var it = page.item;
-        drawText('KỶ VẬT ' + page.n, r.x + r.w / 2, r.y + 24, 8, '#a07a3a');
+        drawText(tr('KỶ VẬT') + ' ' + page.n, r.x + r.w / 2, r.y + 24, 8, '#a07a3a');
         drawText(it.name, r.x + r.w / 2, r.y + 42, 10.5, '#7a4a12');
         ctx.strokeStyle = 'rgba(160,120,60,0.4)';
         ctx.beginPath();
@@ -6105,7 +8431,7 @@ var skins = {
         var jlines = it.journal || [it.line];
         var row = 0;
         for (var j = 0; j < jlines.length; j++) {
-          var wrapped = wrapText(jlines[j], r.w - 34, 8.2);
+          var wrapped = wrapText(tr(jlines[j]), r.w - 34, 8.2);
           for (var wl = 0; wl < wrapped.length; wl++) {
             drawText(wrapped[wl], r.x + r.w / 2, r.y + 76 + row * 16, 8.2, '#5a3a1a');
             row++;
@@ -6121,13 +8447,13 @@ var skins = {
         drawText('— TRANG CUỐI —', r.x + r.w / 2, r.y + 30, 9, '#a07a3a');
         var elines = [
           'Bụi ghi lại tất cả.',
-          'Keys không phải kẻ thù.',
-          'Dưới lớp mây đỏ,',
-          'Thứ Đỏ vẫn ngủ.',
-          'O Algo vẫn ở đó,',
+          'Joe đã mở cánh cửa.',
+          'Chìa khóa đỏ vỡ vụn,',
+          'nhưng tiếng thở vẫn còn.',
+          'O Algo vẫn ở dưới,',
           'chờ Bụi quay lại.',
           '',
-          '— HẾT PHẦN 1 —'
+          '— CHỜ PHẦN 3 —'
         ];
         for (var e = 0; e < elines.length; e++) {
           drawText(elines[e], r.x + r.w / 2, r.y + 66 + e * 18, 8.5, '#5a3a1a');
@@ -6224,6 +8550,10 @@ var skins = {
     ctx.save();
     ctx.translate(sx, sy);
 
+    if (mode === 'story' && level && level.redThing) {
+      drawRedThing(level.redThing);
+    }
+
     if (sceneTheme === 'default') {
       for (var i = 0; i < clouds.length; i++) drawCloud(clouds[i]);
       drawHills();
@@ -6260,12 +8590,22 @@ var skins = {
       drawTrail();
       drawWhaleJet();
 
-      ctx.save();
-      if (state === 'play' && outroT === 0 && time < invincibleUntil && Math.floor(time * 14) % 2 === 0) {
-        ctx.globalAlpha = 0.38;
+      if (level && level.boss === 'key') {
+        drawBossKeyholes();
+        drawBossStrikeFx();
+        drawBossShatterFx();
       }
-      drawBird(bird.x, bird.y, bird.rot, wing, stunned > 0);
-      ctx.restore();
+      // The key is drawn near the bird; skip the bird during the strike hit flash.
+      if (!level || level.boss !== 'key' || !(bossStrike && bossStrike.hit && time - bossStrike.t0 >= 0.55)) {
+        ctx.save();
+        if (state === 'play' && outroT === 0 && time < invincibleUntil && Math.floor(time * 14) % 2 === 0) {
+          ctx.globalAlpha = 0.38;
+        }
+        drawBird(bird.x, bird.y, bird.rot, wing, stunned > 0);
+        ctx.restore();
+      }
+      if (level && level.boss === 'key') drawGoldenKey();
+      if (level && level.boss === 'key') drawBossAttacks();
 
       // Keys stay off screen until the intro speed ramp finishes.
       if (monstersVisible()) drawMonsters(bird.x, chaseShown);
@@ -6301,6 +8641,8 @@ var skins = {
     if (panel === 'skins') drawSkinPanel();
     else if (panel === 'pause') drawPausePanel();
     else if (panel === 'settings') drawSettingsPanel();
+    else if (panel === 'language') drawLanguagePanel();
+    else if (panel === 'daily') drawDailyPanel();
     else if (panel === 'mixer') drawMixerPanel();
     else if (panel === 'levels') drawLevelSelect();
     else if (panel === 'story') drawStoryCard();
@@ -6437,10 +8779,34 @@ var skins = {
     var lx = typeof cssX === 'number' ? cssX / S : null;
     var ly = typeof cssY === 'number' ? cssY / S : null;
 
+    if (panel === 'language') {
+      if (lx === null) return;
+      var LL = languagePanelLayout();
+      if (inRect(lx, ly, LL.close)) { panel = langReturn; return; }
+      var rows = languageRows();
+      for (var lri = 0; lri < rows.length; lri++) {
+        if (inRect(lx, ly, rows[lri])) {
+          setLang(rows[lri].code);
+          panel = langReturn;
+          return;
+        }
+      }
+      return;
+    }
+
+    if (panel === 'daily') {
+      if (lx === null) return;
+      var DL = dailyPanelLayout();
+      if (inRect(lx, ly, DL.close)) { panel = null; return; }
+      if (inRect(lx, ly, DL.start)) startDaily();
+      return;
+    }
+
     if (panel === 'pause') {
       if (lx === null) return;
       var PL = pausePanelLayout();
       if (sliderHit(lx, ly)) return;
+      if (inRect(lx, ly, PL.lang)) { langReturn = 'pause'; langScroll = 0; panel = 'language'; return; }
       if (inRect(lx, ly, PL.mixer)) { prePausePanel = true; panel = 'mixer'; return; }
       if (inRect(lx, ly, PL.resume)) { prePausePanel = null; panel = null; return; }
       if (inRect(lx, ly, PL.menu)) { prePausePanel = null; mode = 'endless'; resetToReady(); return; }
@@ -6451,6 +8817,7 @@ var skins = {
       if (lx === null) return;
       var LL = levelSelectLayout();
       if (inRect(lx, ly, LL.close)) { panel = null; return; }
+      if (!inRect(lx, ly, LL.view)) return;
       for (var li = 0; li < LL.cells.length; li++) {
         var lc = LL.cells[li];
         if (!inRect(lx, ly, lc)) continue;
@@ -6540,6 +8907,7 @@ var skins = {
       var SL = settingsPanelLayout();
       if (sliderHit(lx, ly)) return;
       if (inRect(lx, ly, SL.close)) { prePausePanel = null; panel = null; return; }
+      if (inRect(lx, ly, SL.lang)) { langReturn = 'settings'; langScroll = 0; panel = 'language'; return; }
       if (inRect(lx, ly, SL.sounds)) { if (panel === 'pause') prePausePanel = true; else prePausePanel = false; panel = 'mixer'; return; }
       if (inRect(lx, ly, SL.exit)) {
         if (time - exitArmedAt < 2.5) { exitGame(); return; }
@@ -6620,6 +8988,15 @@ var skins = {
           storyPlayIdx = Math.min(storyPlayIdx, storyLevelIdx);
           panel = 'levels';
           storyCard = null;
+          // Open on the furthest level so the list never starts above it.
+          var LV = levelSelectLayout();
+          levelScroll = clamp(Math.floor(storyPlayIdx / 2) * LV.rowH - LV.view.h * 0.4,
+            0, LV.maxScroll);
+          return;
+        }
+        if (inRect(lx, ly, MR.daily)) {
+          syncDaily();
+          panel = 'daily';
           return;
         }
         if (inRect(lx, ly, MR.journal)) {
@@ -6631,6 +9008,11 @@ var skins = {
         if (inRect(lx, ly, pauseRect())) {
           panel = 'pause';
           sliderActive = false;
+          return;
+        }
+        if (level && level.boss === 'jaw' && inRect(lx, ly, brakeRect())) {
+          brakeHeld = true;
+          brakePulseUntil = time + 0.25;
           return;
         }
       }
@@ -6650,7 +9032,12 @@ var skins = {
       var mb = deadMenuRect();
       if (lx !== null && inRect(lx, ly, mb)) {
         mode = 'endless';
+        dailyRng = null;
         resetToReady();
+        return;
+      }
+      if (mode === 'daily') {
+        startDaily();
         return;
       }
       resetToReady();
@@ -6664,28 +9051,72 @@ var skins = {
     e.preventDefault();
     lastTouch = Date.now();
     var t = e.changedTouches[0];
+    if (panel === 'language') {
+      langDrag = { x: t.clientX, y: t.clientY, start: langScroll, moved: false };
+      return;
+    }
+    if (panel === 'levels') {
+      levelDrag = { x: t.clientX, y: t.clientY, start: levelScroll, moved: false };
+      return;
+    }
     handleTap(t.clientX, t.clientY);
   }, { passive: false });
 
   canvas.addEventListener('touchmove', function (e) {
     e.preventDefault();
+    var t = e.changedTouches[0];
+    if (panel === 'language' && langDrag) {
+      var dy = t.clientY - langDrag.y;
+      if (Math.abs(dy) > 6) langDrag.moved = true;
+      setLanguageScroll(langDrag.start - dy / S);
+      return;
+    }
+    if (panel === 'levels' && levelDrag) {
+      var ldy = t.clientY - levelDrag.y;
+      if (Math.abs(ldy) > 6) levelDrag.moved = true;
+      setLevelScroll(levelDrag.start - ldy / S);
+      return;
+    }
     if (!sliderActive) return;
     if (panel === 'mixer' && mixerSliderRow >= 0) {
-      setMixerVolFromX(e.changedTouches[0].clientX / S);
+      setMixerVolFromX(t.clientX / S);
       return;
     }
     var s = sliderPanelRect();
     if (!s) return;
-    var t = e.changedTouches[0];
     setVolumeFromX(t.clientX / S, s);
   }, { passive: false });
 
   canvas.addEventListener('touchend', function () {
+    brakeHeld = false;
+    if (panel === 'language' && langDrag) {
+      var d = langDrag;
+      langDrag = null;
+      if (!d.moved) handleTap(d.x, d.y);
+      return;
+    }
+    if (panel === 'levels' && levelDrag) {
+      var ld = levelDrag;
+      levelDrag = null;
+      if (!ld.moved) handleTap(ld.x, ld.y);
+      return;
+    }
     if (sliderActive) {
       sliderActive = false;
       saveVolume();
     }
   });
+
+  canvas.addEventListener('wheel', function (e) {
+    if (panel === 'levels') {
+      e.preventDefault();
+      setLevelScroll(levelScroll + e.deltaY / S);
+      return;
+    }
+    if (panel !== 'language') return;
+    e.preventDefault();
+    setLanguageScroll(langScroll + e.deltaY / S);
+  }, { passive: false });
 
   canvas.addEventListener('mousedown', function (e) {
     e.preventDefault();
@@ -6705,6 +9136,7 @@ var skins = {
   });
 
   canvas.addEventListener('mouseup', function () {
+    brakeHeld = false;
     if (sliderActive) {
       sliderActive = false;
       saveVolume();
@@ -6712,6 +9144,11 @@ var skins = {
   });
 
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // A cancelled touch (call, notification) must not leave the brake stuck on.
+  canvas.addEventListener('touchcancel', function () {
+    brakeHeld = false;
+  });
 
   window.addEventListener('keydown', function (e) {
     if (e.repeat) return;
@@ -6724,6 +9161,7 @@ var skins = {
   document.addEventListener('visibilitychange', function () {
     paused = document.hidden;
     last = 0;
+    brakeHeld = false;
     // Leaving the app mid-run freezes the game and shows the pause menu,
     // so the bird is not lost while the player is away.
     if (document.hidden && state === 'play' && panel === null) {
@@ -6743,7 +9181,7 @@ var skins = {
     if (dt > 0.1) dt = 0.1;
     if (dt < 0) dt = 0;
 
-    if (panel === 'pause' || panel === 'levels' || panel === 'story' || panel === 'journal') {
+    if (panel === 'pause' || panel === 'levels' || panel === 'story' || panel === 'journal' || panel === 'language' || panel === 'daily') {
       render();
       return;
     }
@@ -6760,7 +9198,7 @@ var skins = {
     render();
   }
 
-  var CURRENT_VERSION = '1.1';
+  var CURRENT_VERSION = '1.2';
   var REPO = 'Dat-12/JupiterBird';
 
   function compareVer(a, b) {
@@ -6778,7 +9216,11 @@ var skins = {
     el.style = 'position:fixed;bottom:16px;right:16px;max-width:300px;background:linear-gradient(135deg,#f6a13a,#ff8c00);color:#fff;padding:12px 16px;border-radius:12px;font:13px sans-serif;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,0.3);cursor:pointer;';
     var ver = url.split('/tag/')[1];
     if (ver) ver = ver.replace('v',''); else ver = 'moi';
-    el.innerHTML = String.fromCharCode(0xD83D,0xDCE6) + ' C\u1EADp nh\u1EADt m\u1EDBi: <b>v' + ver + '</b><br><span style="font-size:11px;">click \u0111\u1EC3 t\u1EA3i</span>';
+    if (LANG === 'en') {
+      el.innerHTML = String.fromCharCode(0xD83D,0xDCE6) + ' New update: <b>v' + ver + '</b><br><span style="font-size:11px;">tap to download</span>';
+    } else {
+      el.innerHTML = String.fromCharCode(0xD83D,0xDCE6) + ' C\u1EADp nh\u1EADt m\u1EDBi: <b>v' + ver + '</b><br><span style="font-size:11px;">click \u0111\u1EC3 t\u1EA3i</span>';
+    }
     el.onclick = function() {
       if (window.Android && typeof window.Android.openUrl === 'function') {
         window.Android.openUrl(url);

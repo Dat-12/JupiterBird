@@ -40,8 +40,8 @@ AAPT2 link \
   --java build/gen \
   --min-sdk-version 23 \
   --target-sdk-version 33 \
-  --version-code 2 \
-  --version-name 1.1 \
+  --version-code 3 \
+  --version-name 1.2 \
   --auto-add-overlay \
   -o build/base.apk \
   build/res.zip

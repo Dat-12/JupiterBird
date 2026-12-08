@@ -79,6 +79,8 @@ js = js.slice(0, cut) +
   ' get storyDiff(){return storyDiff;},' +
   ' get storyStars(){return storyStars;},' +
   ' get storyEnded(){return storyEnded;},' +
+  ' setStoryEnd: function(v){storyEnded = v;},' +
+  ' migrateStoryEnd: migrateStoryEnd,' +
   ' get level(){return level;},' +
   ' get levelTimer(){return levelTimer;},' +
   ' get storyCard(){return storyCard;},' +
@@ -95,6 +97,34 @@ js = js.slice(0, cut) +
   ' get stamina(){return stamina;},' +
   ' stepUpdate: function(dt){ update(dt); },' +
   ' setLevelTimer: function(v){levelTimer = v;},' +
+  ' get daily(){return daily;},' +
+  ' get dailySeed(){return dailySeed;},' +
+  ' get dailyPanelLayout(){return dailyPanelLayout();},' +
+  ' get bossPhase(){return bossPhase;},' +
+  ' get bossHP(){return bossHP;},' +
+  ' get bossMaxHP(){return bossMaxHP;},' +
+  ' get bossKey(){return bossKey;},' +
+  ' get bossKeyholes(){return bossKeyholes;},' +
+  ' get bossKeyWait(){return bossKeyWait;},' +
+  ' get bossStrike(){return bossStrike;},' +
+  ' get bossFx(){return bossFx;},' +
+  ' get bossSkill(){return bossSkill;},' +
+  ' get bossDefeated(){return bossDefeated;},' +
+  ' get staminaMax(){return staminaMax;},' +
+  ' get brakeHeld(){return brakeHeld;},' +
+  ' get brakeRect(){return brakeRect();},' +
+  ' get bossKeyholesLeft(){return bossKeyholesLeft;},' +
+  ' setBossKeyWait: function(v){bossKeyWait = v;},' +
+  ' setBossSkillAt: function(v){bossSkillAt = v;},' +
+  ' setBossSkillCycle: function(v){bossSkillCycle = v;},' +
+  ' beginBossSkill: beginBossSkill,' +
+  ' fireBossSkill: fireBossSkill,' +
+  ' bossTick: bossTick,' +
+  ' startDaily: startDaily,' +
+  ' syncDaily: syncDaily,' +
+  ' todayKey: todayKey,' +
+  ' yesterdayKey: yesterdayKey,' +
+  ' die: die,' +
   ' get modeRects(){return modeRects();},' +
   ' get levelSelectLayout(){return levelSelectLayout();},' +
   ' get storyCardLayout(){return storyCardLayout();},' +
@@ -270,6 +300,38 @@ function tapJournalNext() {
   tapRect(dbg.journalLayout.next);
 }
 
+// From a running story level: pause → menu → reopen level idx and start.
+function storyRestart(idx) {
+  tapRect(dbg.pauseRect);
+  frame();
+  tapRect(dbg.pauseLayout.menu);
+  frame();
+  dbg.setStoryLevel(idx);
+  tapMode('story');
+  frame();
+  tapLevel(idx);
+  frame();
+  tapStoryStart();
+  frame();
+}
+
+// From a non-playing state: open the level select and start level idx.
+function storyFresh(idx) {
+  dbg.setStoryLevel(idx);
+  tapMode('story');
+  frame();
+  tapLevel(idx);
+  frame();
+  tapStoryStart();
+  frame();
+}
+
+function recoverDead() {
+  for (let i = 0; i < 130; i++) frame();
+  tapRect(dbg.deadMenuRect);
+  frame();
+}
+
 function assert(ok, message) {
   if (!ok) {
     console.error('FAIL: ' + message);
@@ -368,6 +430,8 @@ for (let i = 0; i < 220 && !dbg.introDone; i++) {
 }
 assert(dbg.introDone, 'the intro ramp finishes');
 for (let i = 0; i < 120; i++) {
+  // A random powerup (boost/slow) would push the keys back; drop them all.
+  dbg.powerups.length = 0;
   frame();
   if (dbg.bird.y > 400) tap();
 }
@@ -1150,8 +1214,8 @@ assert(dbg.level.diff === 'easy', 'the selected difficulty is applied');
 assert(Math.abs(dbg.level.speed - 0.9) < 0.001 && dbg.level.gap === 174,
   'easy difficulty scales speed and gap');
 assert(dbg.level.keys === false, 'level one has no keys chase');
-assert(drawn.some(s => s.indexOf('MÀN 1/20') !== -1), 'story HUD shows level progress');
-assert(dbg.storyLevelCount === 20, 'story has twenty levels');
+assert(drawn.some(s => s.indexOf('MÀN 1/30') !== -1), 'story HUD shows level progress');
+assert(dbg.storyLevelCount === 30, 'story has thirty levels');
 assert(html.indexOf('drawStoryCameo') === -1, 'crew are entities, not painted into the story background');
 
 const liftX = dbg.bird.x;
@@ -1360,6 +1424,12 @@ assert(dbg.storyGoal(18, 'easy') === 34 && dbg.storyGoal(18, 'normal') === 50 &&
   dbg.storyGoal(18, 'hard') === 87, 'level 19 goals scale with difficulty');
 assert(dbg.storyGoal(19, 'easy') === 40 && dbg.storyGoal(19, 'normal') === 70 &&
   dbg.storyGoal(19, 'hard') === 109, 'level 20 goals scale with difficulty');
+assert(dbg.storyGoal(26, 'easy') === 22 && dbg.storyGoal(26, 'normal') === 30 &&
+  dbg.storyGoal(26, 'hard') === 48, 'level 27 goals scale with difficulty');
+assert(dbg.storyGoal(27, 'easy') === 24 && dbg.storyGoal(27, 'normal') === 32 &&
+  dbg.storyGoal(27, 'hard') === 52, 'level 28 goals scale with difficulty');
+assert(dbg.storyGoal(29, 'easy') === 0 && dbg.storyGoal(29, 'normal') === 0 &&
+  dbg.storyGoal(29, 'hard') === 0, 'the boss level has no score goal');
 assert(dbg.level.goal === dbg.storyGoal(16, dbg.storyDiff),
   'the active level uses its difficulty goal');
 dbg.powerups.length = 0;
@@ -1406,23 +1476,292 @@ assert(!drawn.some(s => s.indexOf('Khăn quàng của O Algo') !== -1),
 tapRect(dbg.journalLayout.close);
 frame();
 
-// Clearing the last level pays the one-time reward and shows the ending.
-dbg.setStoryLevel(19);
-const coinsBeforeEnd = dbg.coins;
+// Level 27: rare steel rings kill in one touch; the phoenix survives one.
+dbg.setSkin('default');
+dbg.setStoryDiff('normal');
+storyFresh(26);
+assert(dbg.level.boss === 'rings' && dbg.level.hazards.length >= 8 &&
+  dbg.level.hazards.filter(t => t === 'ring').length === 1,
+  'level 27 keeps steel rings rare');
+dbg.hazards.length = 0;
+drawn.length = 0;
+frame();
+assert(!drawn.some(s => s.indexOf('KHÓA') !== -1),
+  'levels 27-28 hide the unrelated KHÓA counter');
+dbg.hazards.length = 0;
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x + 40, y: dbg.bird.y, r: 40, spin: 0, t: 0 });
+frame();
+assert(dbg.state === 'dead' && dbg.deathReason === 'caught', 'a steel ring kills in one touch');
+recoverDead();
+assert(dbg.state === 'ready', 'the death menu returns to the title');
+storyFresh(26);
+dbg.grantPower('shield');
+dbg.hazards.length = 0;
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x + 40, y: dbg.bird.y, r: 40, spin: 0, t: 0 });
+frame();
+assert(dbg.state === 'play' && dbg.shield === false,
+  'the magnetic shield soaks one steel ring hit');
+dbg.hazards.length = 0;
+dbg.setSkin('phoenix');
+dbg.setPerkFlags();
+storyRestart(26);
+dbg.hazards.length = 0;
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x + 40, y: dbg.bird.y, r: 40, spin: 0, t: 0 });
+frame();
+assert(dbg.state === 'play' && dbg.phoenixRevived, 'the phoenix skin survives one ring hit');
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.hazards.length = 0;
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x + 40, y: dbg.bird.y, r: 40, spin: 0, t: 0 });
+frame();
+assert(dbg.state === 'dead', 'a second ring hit kills the phoenix');
+recoverDead();
+dbg.setSkin('default');
+
+// Level 28: bigger, rarer jaws kill in one bite; PHANH hovers the bird.
+storyFresh(27);
+assert(dbg.level.boss === 'jaw', 'level 28 loads the jaw boss');
+assert(dbg.level.speed < 1.12 * 1.3, 'the jaw level slows the world below level 27');
+assert(dbg.level.hazards.length >= 8 &&
+  dbg.level.hazards.filter(t => t === 'jaw').length === 1,
+  'iron jaws are rare');
+dbg.hazards.length = 0;
+dbg.setInvincible(1e9);
+for (let i = 0; i < 400 && !dbg.introDone && dbg.state === 'play'; i++) {
+  dbg.hazards.length = 0;
+  if (dbg.bird.y > 300) tap();
+  frame();
+}
+assert(dbg.introDone, 'the jaw level intro finishes');
+dbg.bird.y = 320;
+dbg.bird.vy = 600;
+const bRect = dbg.brakeRect;
+listeners.touchstart({ preventDefault() {}, changedTouches: [{ clientX: (bRect.x + bRect.w / 2) * dbg.S, clientY: (bRect.y + bRect.h / 2) * dbg.S }] });
+assert(dbg.brakeHeld, 'holding the PHANH button engages the brake');
+const brakeY = dbg.bird.y;
+dbg.hazards.push({ type: 'vortex', x: 300, y: 200, phase: 0, t: 0, spin: 0, r: 46, passed: false });
+const hx0 = dbg.hazards[0].x;
+for (let i = 0; i < 20; i++) frame();
+assert(Math.abs(dbg.bird.y - brakeY) < 1 && Math.abs(dbg.bird.vy) < 1,
+  'the bird stands perfectly still while braking');
+assert(Math.abs(dbg.hazards[0].x - hx0) < 0.01,
+  'braking freezes the scrolling world');
+dbg.hazards.length = 0;
+listeners.touchend({ preventDefault() {} });
+assert(!dbg.brakeHeld, 'releasing PHANH lets the bird fly on');
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.hazards.push({ type: 'jaw', x: dbg.bird.x, y: dbg.bird.y, r: 58, spin: 0, t: 1.0 });
+frame();
+assert(dbg.state === 'dead' && dbg.deathReason === 'caught', 'a big iron jaw kills in one bite');
+recoverDead();
+
+// Level select: 30 levels overflow the panel, so the grid scrolls.
+dbg.setStoryLevel(29);
 tapMode('story');
 frame();
-tapLevel(19);
+assert(dbg.levelSelectLayout.maxScroll > 0, 'the level list scrolls when it overflows');
+const topCellY = dbg.levelSelectLayout.cells[29].y;
+listeners.touchstart({ preventDefault() {}, changedTouches: [{ clientX: 180 * dbg.S, clientY: 300 * dbg.S }] });
+listeners.touchmove({ preventDefault() {}, changedTouches: [{ clientX: 180 * dbg.S, clientY: 420 * dbg.S }] });
+listeners.touchend({ preventDefault() {} });
+frame();
+assert(dbg.levelSelectLayout.cells[29].y > topCellY, 'dragging scrolls the level list');
+tapRect(dbg.levelSelectLayout.close);
+frame();
+assert(dbg.panel === null, 'the level list closes after scrolling');
+
+// Clearing the last level pays the one-time reward and shows the ending.
+dbg.setStoryLevel(29);
+dbg.setStoryDiff('normal');
+tapMode('story');
+frame();
+tapLevel(29);
 frame();
 tapStoryStart();
 frame();
-for (let i = 0; i < 80; i++) dbg.spawnHazard(500, 300);
-assert(!dbg.hazards.some(h => h.type === 'storm'), 'pipeless packs never roll a harmless storm');
-dbg.setScore(dbg.level.goal);
+assert(dbg.level.name === 'Chìa Khóa Đỏ' && dbg.level.boss === 'key' && dbg.level.redThing === 1,
+  'the final level loads the Red Key boss');
+assert(dbg.bossMaxHP === 8 && dbg.bossHP === 8, 'the boss starts with 8 HP on normal');
+assert(dbg.staminaMax === 15, 'the final boss gives 15 stamina on normal');
+assert(Math.abs(dbg.bossKeyWait - 40) < 0.5, 'the golden key drops after 40s on normal');
+dbg.setStoryDiff('easy');
+storyRestart(29);
+assert(dbg.bossMaxHP === 5 && Math.abs(dbg.bossKeyWait - 30) < 0.5,
+  'easy drops the key sooner and needs fewer hits');
+assert(dbg.staminaMax === 10, 'the final boss gives 10 stamina on easy');
+dbg.setStoryDiff('hard');
+storyRestart(29);
+assert(dbg.bossMaxHP === 10 && Math.abs(dbg.bossKeyWait - 55) < 0.5,
+  'hard has the most HP and the longest key wait');
+assert(dbg.staminaMax === 20, 'the final boss gives 20 stamina on hard');
+dbg.setStoryDiff('normal');
+storyRestart(29);
+// The boss level never ends by score alone.
+dbg.setScore(50);
 frame();
-assert(dbg.outro > 0, 'the final level starts its outro');
+assert(dbg.outro === 0, 'the final level never ends by score');
+const endHazards = dbg.level.hazards;
+for (let i = 0; i < 80; i++) dbg.spawnHazard(500, 300);
+assert(dbg.hazards.every(h => endHazards.includes(h.type)),
+  'the final level rolls only its configured hazards');
+dbg.setInvincible(1e9);
+for (let i = 0; i < 400 && !dbg.introDone && dbg.state === 'play'; i++) {
+  if (dbg.bird.y > 300) tap();
+  frame();
+}
+assert(dbg.introDone, 'the boss level intro finishes');
+assert(dbg.hazards.length === 0, 'the final level spawns no background hazards');
+assert(dbg.level.hazards.length === 0 && dbg.level.speed < 1.2,
+  'the final level is slow and carries no hazards');
+drawn.length = 0;
+frame();
+assert(drawn.indexOf('CHÌA KHÓA ĐỎ') !== -1, 'the boss health bar is drawn');
+assert(!drawn.some(s => s.indexOf('HIỂM HỌA') !== -1),
+  'the hazard counter is hidden on the boss level');
+// The boss opens with a telegraphed skill of its own, cycling all six.
+const skillKinds = new Set();
+for (let i = 0; i < 3000 && skillKinds.size < 6; i++) {
+  dbg.bird.y = 200;
+  dbg.setInvincible(1e9);
+  frame();
+  if (dbg.bossSkill) skillKinds.add(dbg.bossSkill.kind);
+}
+assert(skillKinds.size === 6, 'the boss cycles all six skills (got ' +
+  Array.from(skillKinds).join(',') + ')');
+dbg.setBossSkillAt(0);
+// Skill fairness: rain keeps a corridor, the beam locks its aim, and the
+// shockwave gap crosses the bird's column at a reachable height.
+const bossMouth = { x: dbg.W - 54, y: dbg.FLOOR - 168 };
+dbg.bird.x = dbg.W * 0.42;
+dbg.bird.y = 240;
+dbg.setBossSkillCycle(1);
+dbg.beginBossSkill();
+assert(dbg.bossSkill.kind === 'rain' &&
+  dbg.bossSkill.cols.every(c => Math.abs(c - dbg.bird.x) >= 50),
+  'the fire rain always leaves a corridor around the bird');
+dbg.setBossSkillCycle(3);
+dbg.beginBossSkill();
+const lockedAimY = dbg.bossSkill.aim.y;
+assert(dbg.bossSkill.kind === 'beam' && lockedAimY === dbg.bird.y,
+  'the eye beam locks its aim when the telegraph starts');
+dbg.bird.y = 120;
+assert(dbg.bossSkill.aim.y === lockedAimY, 'moving after the telegraph dodges the beam');
+dbg.setBossSkillCycle(5);
+dbg.beginBossSkill();
+assert(dbg.bossSkill.kind === 'wave' && dbg.bossSkill.aimY >= 110 &&
+  Math.abs(dbg.bossSkill.gap - Math.atan2(dbg.bossSkill.aimY - bossMouth.y, dbg.bird.x - bossMouth.x)) < 1e-6,
+  'the shockwave gap crosses the bird column at a reachable height');
+dbg.setBossSkillAt(0);
+// Arms of the same volley still arrive one at a time, never as a wall.
+dbg.setBossSkillCycle(2);
+dbg.beginBossSkill();
+dbg.fireBossSkill();
+const arms = dbg.bossFx.filter(f => f.kind === 'tentacle');
+assert(arms.length === 2 && arms[1].delay > 0,
+  'tentacles sweep one after another');
+dbg.bossFx.length = 0;
+// Key drop, pickup, keyholes, strike.
+dbg.bird.x = 80;
+dbg.bird.y = 200;
+dbg.setBossKeyWait(0.01);
+for (let i = 0; i < 12; i++) frame();
+assert(dbg.bossKey && dbg.bossKey.state !== 'held', 'the boss drops the golden key');
+assert(dbg.bossKey.x > dbg.W * 0.75, 'the golden key drifts in from the right');
+dbg.bird.x = dbg.bossKey.x;
+dbg.bird.y = dbg.bossKey.y;
+frame();
+assert(dbg.bossKey && dbg.bossKey.state === 'held', 'picking up the key');
+assert(dbg.bossKeyholesLeft === 3, 'three keyholes are queued');
+for (let i = 0; i < 500 && dbg.bossKeyholes.length < 3; i++) {
+  dbg.bird.x = 120;
+  dbg.bird.y = 70;
+  dbg.setInvincible(1e9);
+  frame();
+}
+assert(dbg.bossKeyholes.length === 3, 'keyholes drift in one at a time');
+assert(dbg.bossKeyholes.every(h => h.vx < 0), 'keyholes drift from right to left');
+dbg.bird.x = dbg.bossKeyholes[0].x;
+dbg.bird.y = dbg.bossKeyholes[0].y;
+for (let i = 0; i < 4 && !(dbg.bossStrike); i++) frame();
+assert(dbg.bossStrike && !dbg.bossKey && !dbg.bossKeyholes.length,
+  'reaching a keyhole starts the boss strike');
+for (let i = 0; i < 60; i++) frame();
+assert(dbg.bossHP === 7, 'the strike costs the boss 1 HP');
+for (let i = 0; i < 80 && dbg.bossStrike; i++) frame();
+assert(!dbg.bossStrike, 'the strike ends and the bird respawns');
+dbg.setInvincible(1e9);
+// Drifting keyholes that leave the screen make the held key vanish.
+dbg.setBossKeyWait(0.01);
+dbg.bird.x = 80;
+dbg.bird.y = 200;
+for (let i = 0; i < 8 && !(dbg.bossKey && dbg.bossKey.state !== 'held'); i++) frame();
+dbg.bird.x = dbg.bossKey.x;
+dbg.bird.y = dbg.bossKey.y;
+frame();
+assert(dbg.bossKey && dbg.bossKey.state === 'held', 'the second key is picked up');
+for (let i = 0; i < 1400 && dbg.bossKey; i++) {
+  dbg.bird.x = 120;
+  dbg.bird.y = 70;
+  dbg.setInvincible(1e9);
+  frame();
+}
+assert(!dbg.bossKey && !dbg.bossKeyholes.length,
+  'keyholes drifting off screen make the held key vanish');
+dbg.setInvincible(1e9);
+// Fly the loop until the boss is out of HP, then the shatter leads to the outro.
+let guard = 0;
+while (dbg.bossHP > 0 && guard < 60) {
+  guard++;
+  if (dbg.bossStrike) {
+    for (let i = 0; i < 80 && dbg.bossStrike; i++) frame();
+    dbg.setInvincible(1e9);
+    continue;
+  }
+  if (!dbg.bossKey) {
+    dbg.setBossKeyWait(0.01);
+    for (let i = 0; i < 8 && !dbg.bossKey && !dbg.bossStrike; i++) {
+      if (dbg.bird.y > 300) tap();
+      frame();
+    }
+    dbg.setInvincible(1e9);
+    if (!dbg.bossKey) continue;
+  }
+  dbg.bird.x = dbg.bossKey.x;
+  dbg.bird.y = dbg.bossKey.y;
+  frame();
+  if (!(dbg.bossKey && dbg.bossKey.state === 'held')) {
+    dbg.setInvincible(1e9);
+    continue;
+  }
+  for (let i = 0; i < 140 && !dbg.bossKeyholes.length && dbg.bossKey; i++) {
+    dbg.bird.x = 120;
+    dbg.bird.y = 70;
+    dbg.setInvincible(1e9);
+    frame();
+  }
+  if (!dbg.bossKeyholes.length) continue;
+  dbg.bird.x = dbg.bossKeyholes[0].x;
+  dbg.bird.y = dbg.bossKeyholes[0].y;
+  frame();
+  for (let i = 0; i < 80 && dbg.bossStrike; i++) frame();
+  dbg.setInvincible(1e9);
+}
+assert(dbg.bossHP === 0, 'the boss loses all its HP');
+// The shatter and outro skip the coin logic, so nothing else is collected.
+const coinsBeforeEnd = dbg.coins;
+for (let i = 0; i < 260 && dbg.outro === 0; i++) frame();
+assert(dbg.outro > 0, 'the shatter leads into the outro');
+assert(dbg.bossDefeated, 'the boss stays gone after the shatter');
 for (let i = 0; i < 330; i++) frame();
 assert(dbg.storyCard.kind === 'clear', 'final clear card appears');
-assert(dbg.storyStars[19] === 1, 'final level records its star');
+assert(dbg.storyStars[29] === 2, 'final level records its star');
 assert(dbg.storyEnded, 'finishing the story marks it complete');
 assert(dbg.coins === coinsBeforeEnd + 500, 'finishing the story pays 500 coins');
 tapStoryNext();
@@ -1476,4 +1815,46 @@ dbg.hazards.length = 0;
 for (let i = 0; i < 400; i++) dbg.spawnHazard(500, 300);
 assert(dbg.hazards.some(h => h.type === 'plasma'), 'storm levels roll plasma');
 
-console.log('PASS: start, score ' + dbg.best + ', death, retry, pause, volume, hazards, coins, skins, settings, menu, story, journal, auto-pause');
+// Daily challenge: three plays, one daily reward, streak, seeded run.
+dbg.resetProgress();
+dbg.startDaily();
+assert(dbg.mode === 'daily' && dbg.daily.plays === 1, 'daily starts and spends a play');
+assert(dbg.coins === 30, 'the first daily run pays 30 coins');
+assert(dbg.daily.streak === 1, 'the first daily run starts the streak');
+const dailySeed = dbg.dailySeed;
+dbg.startDaily();
+assert(dbg.daily.plays === 2 && dbg.coins === 30, 'the second daily run pays no reward');
+assert(dbg.dailySeed === dailySeed, 'the daily seed is stable across runs');
+dbg.startDaily();
+assert(dbg.daily.plays === 3, 'the third daily run is allowed');
+dbg.startDaily();
+assert(dbg.daily.plays === 3 && dbg.panel === 'daily', 'the fourth daily run is blocked');
+tapRect(dbg.dailyPanelLayout.close);
+frame();
+assert(dbg.panel === null, 'the daily panel closes');
+
+// The record rolls over at midnight; yesterday's streak carries on.
+dbg.daily.date = '2000-01-01';
+dbg.daily.best = 99;
+dbg.daily.plays = 3;
+dbg.daily.streak = 1;
+dbg.daily.last = dbg.yesterdayKey();
+dbg.syncDaily();
+assert(dbg.daily.date === dbg.todayKey() && dbg.daily.best === 0 && dbg.daily.plays === 0,
+  'a new day clears plays and the daily best');
+dbg.startDaily();
+assert(dbg.daily.streak === 2 && dbg.daily.plays === 1, 'playing yesterday extends the streak');
+dbg.setScore(9);
+dbg.die('caught');
+assert(dbg.daily.best === 9, 'a daily run records its best score');
+assert(JSON.parse(store['flappy.daily.v1']).best === 9, 'the daily best is saved');
+
+// Old Part 1 saves reopen Part 2 without losing the unlocked checkpoint.
+dbg.resetProgress();
+dbg.setStoryEnd(true);
+dbg.setStoryLevel(19);
+dbg.migrateStoryEnd();
+assert(!dbg.storyEnded, 'a Part 1 completion reopens the extended story');
+assert(dbg.storyLevelIdx === 20, 'the migration unlocks the first Part 2 level');
+
+console.log('PASS: start, score ' + dbg.best + ', death, retry, pause, volume, hazards, coins, skins, settings, menu, story, journal, daily, auto-pause');
