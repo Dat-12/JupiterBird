@@ -333,6 +333,7 @@ var skins = {
   var BEST_KEY = 'flappy.best.v1';
   var SKIN_KEY = 'flappy.skin.v1';
   var VOLUME_KEY = 'flappy.volume.v1';
+  var BGM_KEY = 'flappy.bgm.v1';
   var MIXER_KEY = 'flappy.mixer.v1';
   var COIN_KEY = 'flappy.coins.v1';
   var OWNED_KEY = 'flappy.owned.v1';
@@ -361,11 +362,11 @@ var skins = {
   var MIXER_VOL_MAX = 1.5;
   var MIXER_GROUPS = [
     { key: 'flap', label: 'VỖ CÁNH', wave: 'square', vol: 1 },
-    { key: 'reward', label: 'THƯỞNG', wave: 'triangle', vol: 1.5 },
-    { key: 'power', label: 'POWER + KHIÊN', wave: 'sine', vol: 1.5 },
-    { key: 'hazard', label: 'HIỂM HOẠ', wave: 'sine', vol: 1.5 },
+    { key: 'reward', label: 'THƯỞNG', wave: 'triangle', vol: 1 },
+    { key: 'power', label: 'POWER + KHIÊN', wave: 'sine', vol: 1 },
+    { key: 'hazard', label: 'HIỂM HOẠ', wave: 'sine', vol: 1 },
     { key: 'crash', label: 'VA CHẠM', wave: 'sawtooth', vol: 1 },
-    { key: 'death', label: 'CHẾT/BỊ BẮT', wave: 'triangle', vol: 1.5 }
+    { key: 'death', label: 'CHẾT/BỊ BẮT', wave: 'triangle', vol: 1 }
   ];
 
   // --- Graphics settings (Phase 4) ---
@@ -735,6 +736,7 @@ var skins = {
   var bossKeyWait = 0; // seconds until the Red Key drops the next golden key
   var bossStrike = null; // {t0, x0, y0} bird diving into the keyhole
   var bossDeathT = 0; // shatter animation timer, then outro
+  var BOSS_SHATTER_DUR = 3.2;
   var bossDefeated = false; // the boss is gone for the rest of the run
   var bossShards = []; // debris for the shatter animation
   var bossShatterStages = 0;
@@ -757,6 +759,7 @@ var skins = {
   var brakeEnergy = 1;     // năng lượng PHANH 0..1 (tự hồi nhanh khi thả)
   var brakeOverheat = 0;   // > 0 thì tạm khoá PHANH ngắn sau khi cạn năng lượng
   var brakeNeedsCharge = false;
+  var lastKnockKey = -1;
   var BRAKE_DRAIN = 0.36;
   var BRAKE_COOL = 0.72;
   var BRAKE_OVERHEAT_CD = 0.75;
@@ -832,6 +835,8 @@ var skins = {
 
     var v = parseFloat(safeGet(VOLUME_KEY));
     if (isFinite(v)) volume = clamp(v, 0, 1);
+
+    if (safeGet(BGM_KEY) === '0') bgmOn = false;
 
     var mv = safeJson(MIXER_KEY, null);
     if (mv && typeof mv === 'object' && !Array.isArray(mv)) {
@@ -912,6 +917,10 @@ var skins = {
 
   function saveVolume() {
     try { localStorage.setItem(VOLUME_KEY, String(volume)); } catch (e) {}
+  }
+
+  function saveBgm() {
+    try { localStorage.setItem(BGM_KEY, bgmOn ? '1' : '0'); } catch (e) {}
   }
 
   function saveLang() {
@@ -1364,7 +1373,7 @@ var skins = {
     }
     initBossFight();
     if (level && level.boss === 'key') {
-      playKeysAlert('boss_intro', { bossMode: true, maxMs: 3500, fadeMs: 700 });
+      playKeysAlert('boss_intro', { bossMode: true, maxMs: (RAMP_HOLD + RAMP_TIME) * 1000, fadeMs: 650 });
     }
     trapShown = false;
     state = 'play';
@@ -1843,7 +1852,7 @@ var skins = {
           bossTick();
           spawnBurst(h.x, h.y, '#9eeaff', ringCombo >= 2 ? ('x' + ringCombo) : '+1');
           showToast(ringCombo >= 2 ? (tr('LUỒN TÂM') + ' x' + ringCombo + '!') : tr('LUỒN TÂM!'), '#9eeaff');
-          sfxShield();
+          sfxRingCombo(ringCombo);
         } else if (!h.threaded && h.x < bird.x - 28) {
           ringCombo = 0;
         }
@@ -2203,7 +2212,7 @@ var skins = {
     spawnBurst(bm.x, bm.y - 20, '#ffd75e', '');
     spawnBurst(bm.x, bm.y, '#ff6b6b', '');
     sfxHit();
-    playKeysAlert('boss_shatter', { bossMode: true, maxMs: 4500, fadeMs: 900 });
+    playKeysAlert('boss_shatter', { bossMode: true, maxMs: BOSS_SHATTER_DUR * 1000, fadeMs: 850 });
   }
 
   // Returns true while the dive/death animation owns the screen.
@@ -2212,7 +2221,7 @@ var skins = {
 
     if (bossDeathT > 0) {
       bossDeathT += dt;
-      if (bossDeathT >= 2.3) {
+      if (bossDeathT >= BOSS_SHATTER_DUR) {
         bossDeathT = 0;
         bossDefeated = true;
         startOutro();
@@ -2224,7 +2233,7 @@ var skins = {
       bossPhase2Announced = true;
       shakeScreen(1.0);
       showToast(tr('CHÌA KHÓA ĐỎ NỔI GIẬN!'), '#ff5c6c');
-      playKeysAlert('boss_intro', { bossMode: true, maxMs: 2200, fadeMs: 500 });
+      playKeysAlert('boss_intro', { bossMode: true, maxMs: (RAMP_HOLD + RAMP_TIME) * 1000, fadeMs: 650 });
     }
 
     if (bossStrike) {
@@ -2953,11 +2962,11 @@ var skins = {
     if (deathReason === 'ground' || deathReason === 'faint') {
       bird.vy = Math.min(bird.vy, -260);
       sfxHit();
-      setTimeout(sfxDie, 110);
+      tone(300, 0.28, 'triangle', 0.06, 60, 'death', 0.11);
     } else if (deathReason === 'lethal') {
       bird.vy = Math.min(bird.vy, -180);
       sfxHit();
-      setTimeout(sfxDie, 120);
+      tone(300, 0.28, 'triangle', 0.06, 60, 'death', 0.12);
     } else {
       bird.vy = 0;
       chaseGap = CATCH_GAP;
@@ -3042,6 +3051,16 @@ var skins = {
       return;
     }
 
+    if (mode === 'story' && level && level.rhythm && state === 'play') {
+      var beat = time % 1.2;
+      var key = Math.floor(time / 1.2) * 3;
+      for (var ki = 0; ki < 3; ki++) {
+        if (beat >= ki * 0.18 && beat < ki * 0.18 + 0.14 && lastKnockKey !== key + ki) {
+          lastKnockKey = key + ki;
+          sfxKnock();
+        }
+      }
+    }
     var worldSpeed = SPEED * (level ? level.speed : endlessSpeedMult());
     if (slowUntil > time) worldSpeed *= 0.85;
     if (brakeNeedsCharge && brakeEnergy >= 0.25) brakeNeedsCharge = false;
@@ -3056,6 +3075,7 @@ var skins = {
           brakeNeedsCharge = true;
           wantBrake = false;
           showToast(tr('PHANH QUÁ NHIỆT!'), '#ff8a6b');
+          sfxBrakeOverheat();
         }
       } else {
         brakeEnergy = Math.min(1, brakeEnergy + dt * BRAKE_COOL);
@@ -4100,24 +4120,25 @@ var skins = {
     if (bossDeathT <= 0) return;
     var k = bossDeathT;
     var m = redThingMouth();
-    if (k >= 0.15 && bossShatterStages < 1) {
+    if (k >= 0.5 && bossShatterStages < 1) {
       bossShatterStages = 1;
       spawnBurst(m.x - 26, m.y + 14, '#ff9f43', '');
       spawnCrumbs(10, ['#ffd75e', '#ff6b6b', '#ff9f43'], { x: m.x, y: m.y, shape: 'star', vx0: -200, vx1: 200, vy0: -220, vy1: 80, life: 1.1 });
     }
-    if (k >= 0.4 && bossShatterStages < 2) {
+    if (k >= 1.2 && bossShatterStages < 2) {
       bossShatterStages = 2;
       spawnBurst(m.x + 24, m.y - 10, '#ff6b6b', '');
       spawnCrumbs(12, ['#ffd75e', '#ff6b6b', '#a51b28'], { x: m.x, y: m.y - 12, shape: 'shard', vx0: -240, vx1: 240, vy0: -240, vy1: 100, life: 1.2 });
     }
-    if (k < 1.2) drawGlow('fire', m.x, m.y, 70 + k * 180, 0.55 * (1 - k / 1.2));
+    if (k < 2.4) drawGlow('fire', m.x, m.y, 70 + k * 180, 0.55 * (1 - k / 2.4));
     ctx.save();
-    if (k < 0.5) {
-      ctx.globalAlpha = 1 - k * 2;
+    if (k >= 2.4 && k < 2.85) {
+      var fk = (k - 2.4) / 0.45;
+      ctx.globalAlpha = 1 - fk;
       ctx.strokeStyle = '#fff3d2';
       ctx.lineWidth = 10;
       ctx.beginPath();
-      ctx.arc(m.x, m.y, 20 + k * 320, 0, Math.PI * 2);
+      ctx.arc(m.x, m.y, 20 + fk * 320, 0, Math.PI * 2);
       ctx.stroke();
     }
     for (var i = 0; i < bossShards.length; i++) {
@@ -4127,7 +4148,7 @@ var skins = {
       var sx = m.x + Math.cos(sd.a) * dist2;
       var sy = m.y + Math.sin(sd.a) * dist2 + 130 * t2 * t2;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - t2 / 1.9);
+      ctx.globalAlpha = Math.max(0, Math.min(1, (BOSS_SHATTER_DUR - k) / 0.8) * (1 - t2 / 2.6));
       ctx.translate(sx, sy);
       ctx.rotate(sd.rot + sd.spin * t2);
       ctx.fillStyle = i % 3 ? '#a51b28' : '#6e0d1a';
@@ -9970,7 +9991,7 @@ var skins = {
 
   function settingsPanelLayout() {
     var pw = Math.min(W - 36, 300);
-    var ph = 470;
+    var ph = 524;
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     return {
@@ -9981,6 +10002,7 @@ var skins = {
       graphics: { x: px + 30, y: py + 268, w: pw - 60, h: 40 },
       exit: { x: px + 30, y: py + 322, w: pw - 60, h: 44 },
       reset: { x: px + 30, y: py + 380, w: pw - 60, h: 40 },
+      bgm: { x: px + 30, y: py + 434, w: pw - 60, h: 44 },
       close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 }
     };
   }
@@ -10190,6 +10212,7 @@ var skins = {
     drawPanelButton(L.exit, exitLabel, P.danger, P.dangerEdge);
     var resetLabel = resetArmedAt > 0 && uiTime - resetArmedAt < 2.5 ? 'BẤM LẠI ĐỂ XOÁ' : 'XOÁ TIẾN TRÌNH';
     drawPanelButton(L.reset, resetLabel, P.muted, P.mutedEdge, 12);
+    drawPanelButton(L.bgm, tr('NHẠC NỀN') + ': ' + tr(bgmOn ? 'BẬT' : 'TẮT'), P.primary, P.primaryEdge, 12);
     drawText('v' + CURRENT_VERSION, W / 2, L.py + L.ph - 16, 9, P.textSecondary);
   }
 
@@ -10249,6 +10272,7 @@ var skins = {
     }
 
     drawPanelButton(L.reset, 'MẶC ĐỊNH', P.muted, P.mutedEdge, 12);
+    drawPanelButton(L.bgm, tr('NHẠC NỀN') + ': ' + tr(bgmOn ? 'BẬT' : 'TẮT'), P.primary, P.primaryEdge, 12);
     drawText(tr('FPS HIỆN TẠI') + ': ' + Math.round(fpsAvg || 0), L.px + L.pw - 18, L.py + L.ph - 15, 9, P.textSecondary, null, 'right');
   }
 
@@ -10310,7 +10334,7 @@ var skins = {
     var pw = Math.min(W - 36, 320);
     var rowH = 56;
     var rowsTop = 64;
-    var ph = rowsTop + MIXER_GROUPS.length * rowH + 54;
+    var ph = rowsTop + MIXER_GROUPS.length * rowH + 104;
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     var rows = [];
@@ -10326,6 +10350,7 @@ var skins = {
     return {
       px: px, py: py, pw: pw, ph: ph, rows: rows,
       reset: { x: px + 30, y: py + rowsTop + MIXER_GROUPS.length * rowH + 6, w: pw - 60, h: 40 },
+      bgm: { x: px + 30, y: py + rowsTop + MIXER_GROUPS.length * rowH + 56, w: pw - 60, h: 40 },
       close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 }
     };
   }
@@ -11756,11 +11781,34 @@ var skins = {
     ctx.restore();
   }
 
+  var masterGain = null;
+  var masterComp = null;
+  var bgmOn = true;
+  var bgmNodes = null;
+  var bgmState = '';
+  var lastToneAt = {};
+
   function ensureAudio() {
     if (!audio) {
       try {
         var AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) audio = new AC();
+        if (AC) {
+          audio = new AC();
+          if (audio.createDynamicsCompressor) {
+            masterComp = audio.createDynamicsCompressor();
+            masterComp.threshold.value = -14;
+            masterComp.knee.value = 18;
+            masterComp.ratio.value = 6;
+            masterComp.attack.value = 0.005;
+            masterComp.release.value = 0.12;
+            masterComp.connect(audio.destination);
+          }
+          masterGain = audio.createGain ? audio.createGain() : null;
+          if (masterGain) {
+            masterGain.gain.value = clamp(volume, 0, 1);
+            masterGain.connect(masterComp || audio.destination);
+          }
+        }
       } catch (e) {}
     }
     if (audio && audio.state === 'suspended') {
@@ -11768,9 +11816,11 @@ var skins = {
     }
   }
 
-  function tone(freq, dur, type, vol, slideTo, group) {
+  function tone(freq, dur, type, vol, slideTo, group, delaySec) {
     if (volume <= 0 || !audio || audio.state !== 'running') return;
     vol = vol || 0.05;
+    // reward/power/death got a base lift so the flatter 1.0 mixer stays as loud.
+    if (group === 'reward' || group === 'power' || group === 'death') vol *= 1.35;
     var m = group && mixer ? mixer[group] : null;
     if (m) {
       if (m.wave !== 'auto') type = m.wave;
@@ -11778,17 +11828,22 @@ var skins = {
       if (vol <= 0) return;
     }
     try {
-      var t = audio.currentTime;
+      var t = audio.currentTime + (delaySec || 0);
+      // Rate-limit identical tones (25ms), except rewards which may stack.
+      var tkey = (group || 'x') + ':' + freq;
+      if (group !== 'reward' && lastToneAt[tkey] !== undefined &&
+          t - lastToneAt[tkey] < 0.025) return;
+      lastToneAt[tkey] = t;
       var o = audio.createOscillator();
       var g = audio.createGain();
       o.type = type || 'square';
       o.frequency.setValueAtTime(freq, t);
       if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol * volume, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       o.connect(g);
-      g.connect(audio.destination);
+      g.connect(masterGain || masterComp || audio.destination);
       o.start(t);
       o.stop(t + dur + 0.03);
     } catch (e) {}
@@ -11799,8 +11854,8 @@ var skins = {
   }
 
   function sfxScore() {
-    tone(720, 0.06, 'triangle', 0.025, null, 'reward');
-    setTimeout(function () { tone(1080, 0.08, 'triangle', 0.025, null, 'reward'); }, 60);
+    tone(720, 0.06, 'triangle', 0.025, null, 'reward', 0);
+    tone(1080, 0.08, 'triangle', 0.025, null, 'reward', 0.06);
   }
 
   function sfxHit() {
@@ -11812,8 +11867,8 @@ var skins = {
   }
 
   function sfxStun() {
-    tone(150, 0.18, 'sawtooth', 0.05, 70, 'crash');
-    setTimeout(function () { tone(240, 0.12, 'triangle', 0.03, 120, 'crash'); }, 90);
+    tone(150, 0.18, 'sawtooth', 0.05, 70, 'crash', 0);
+    tone(240, 0.12, 'triangle', 0.03, 120, 'crash', 0.09);
   }
 
   function sfxShield() {
@@ -11821,8 +11876,8 @@ var skins = {
   }
 
   function sfxPower() {
-    tone(760, 0.08, 'sine', 0.05, null, 'power');
-    setTimeout(function () { tone(1140, 0.1, 'sine', 0.05, null, 'power'); }, 70);
+    tone(760, 0.08, 'sine', 0.05, null, 'power', 0);
+    tone(1140, 0.1, 'sine', 0.05, null, 'power', 0.07);
   }
 
   function sfxCaught() {
@@ -11834,6 +11889,9 @@ var skins = {
   var keysAudio = null;
   var keysFadeTimer = null;
   var keysStopTimer = null;
+  var keysFadeLeft = 0;   // ms remaining until the scheduled fade starts
+  var keysFadeLen = 0;    // fade duration in ms
+  var keysFadeSeq = 0;
   var keysPlaySeq = 0;
   var keysAlertCount = 0;
   var bossRoarCount = 0;
@@ -11869,6 +11927,7 @@ var skins = {
 
   function stopKeysAlert() {
     keysPlaySeq++;
+    keysFadeLeft = 0;
     if (keysFadeTimer) { clearInterval(keysFadeTimer); keysFadeTimer = null; }
     if (keysStopTimer) { clearTimeout(keysStopTimer); keysStopTimer = null; }
     if (!keysAudio) return;
@@ -11896,6 +11955,49 @@ var skins = {
       try { keysAudio.volume = startVol * k; } catch (e) {}
       if (n >= steps) stopKeysAlert();
     }, 40);
+  }
+
+  // Jupiter ambient drone: 55Hz + 82.4Hz sine through a 180Hz lowpass.
+  function updateBgm() {
+    if (!audio) return;
+    var want = bgmOn && volume > 0 && !paused && !document.hidden && audio.state === 'running';
+    var duck = want && keysAudio && !keysAudio.paused;
+    var st = (want ? '1' : '0') + (duck ? 'd' : '');
+    if (st === bgmState) return;
+    bgmState = st;
+    try {
+      if (want && !bgmNodes) {
+        var f = audio.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = 180;
+        var g = audio.createGain();
+        g.gain.value = 0;
+        var o1 = audio.createOscillator();
+        o1.type = 'sine';
+        o1.frequency.value = 55;
+        o1.connect(f);
+        var o2 = audio.createOscillator();
+        o2.type = 'sine';
+        o2.frequency.value = 82.4;
+        o2.connect(f);
+        f.connect(g);
+        g.connect(masterGain || audio.destination);
+        o1.start();
+        o2.start();
+        bgmNodes = { g: g };
+      }
+      if (!bgmNodes) return;
+      bgmNodes.g.gain.setTargetAtTime(want ? 0.018 * (duck ? 0.5 : 1) : 0.0001, audio.currentTime, 0.25);
+    } catch (e) {}
+  }
+
+  // Driven from frame() so fades stop with the game clock instead of wall time.
+  function updateKeysAudioTimers(dtMs) {
+    if (keysFadeLeft <= 0) return;
+    keysFadeLeft -= dtMs;
+    if (keysFadeLeft > 0) return;
+    keysFadeLeft = 0;
+    fadeOutKeysAlert(keysFadeLen, keysFadeSeq);
   }
 
   function syncKeysAudioVolume() {
@@ -11932,9 +12034,9 @@ var skins = {
       if (p && typeof p.catch === 'function') p.catch(function () {});
       if (opts && opts.maxMs > 0) {
         var fadeMs = opts.fadeMs || 450;
-        keysStopTimer = setTimeout(function () {
-          fadeOutKeysAlert(fadeMs, seq);
-        }, Math.max(0, opts.maxMs - fadeMs));
+        keysFadeLen = fadeMs;
+        keysFadeSeq = seq;
+        keysFadeLeft = Math.max(0, opts.maxMs - fadeMs);
       }
       return true;
     } catch (e) {
@@ -11943,8 +12045,35 @@ var skins = {
   }
 
   function sfxCoin() {
-    tone(980, 0.05, 'triangle', 0.022, null, 'reward');
-    setTimeout(function () { tone(1470, 0.07, 'triangle', 0.02, null, 'reward'); }, 50);
+    tone(980, 0.05, 'triangle', 0.022, null, 'reward', 0);
+    tone(1470, 0.07, 'triangle', 0.02, null, 'reward', 0.05);
+  }
+
+  function sfxUiTap() {
+    tone(560, 0.035, 'triangle', 0.025, 680, 'reward');
+  }
+
+  function sfxUiClose() {
+    tone(420, 0.04, 'triangle', 0.02, 310, 'flap');
+  }
+
+  function sfxBuy() {
+    tone(523, 0.07, 'triangle', 0.03, null, 'reward', 0);
+    tone(659, 0.07, 'triangle', 0.03, null, 'reward', 0.07);
+    tone(784, 0.1, 'triangle', 0.03, null, 'reward', 0.14);
+  }
+
+  function sfxRingCombo(combo) {
+    var base = 660 + Math.min(combo, 6) * 90;
+    tone(base, 0.1, 'sine', 0.045, base * 1.25, 'reward');
+  }
+
+  function sfxBrakeOverheat() {
+    tone(280, 0.22, 'sawtooth', 0.04, 95, 'crash');
+  }
+
+  function sfxKnock() {
+    tone(150, 0.09, 'triangle', 0.05, 95, 'crash');
   }
 
   // One soft cue per hazard: sine only, quiet, short gentle slides.
@@ -11980,6 +12109,9 @@ var skins = {
     volume = clamp((lx - s.x) / s.w, 0, 1);
     saveVolume();
     syncKeysAudioVolume();
+    try {
+      if (masterGain && audio) masterGain.gain.setValueAtTime(volume, audio.currentTime);
+    } catch (e) {}
   }
 
   function sliderHit(lx, ly) {
@@ -11996,6 +12128,7 @@ var skins = {
   function handleTap(cssX, cssY) {
     ensureAudio();
     ensureKeysAudio();
+    if (panel) sfxUiTap();
 
     var lx = typeof cssX === 'number' ? toLogicalX(cssX) : null;
     var ly = typeof cssY === 'number' ? cssY / S : null;
@@ -12132,6 +12265,7 @@ var skins = {
       if (inRect(lx, ly, SL.close)) { prePausePanel = null; panel = null; return; }
       if (inRect(lx, ly, SL.lang)) { langReturn = 'settings'; langScroll = 0; panel = 'language'; return; }
       if (inRect(lx, ly, SL.sounds)) { prePausePanel = false; panel = 'mixer'; return; }
+      if (inRect(lx, ly, SL.bgm)) { bgmOn = !bgmOn; saveBgm(); bgmState = ''; updateBgm(); return; }
       if (inRect(lx, ly, SL.graphics)) { gfxReturn = 'settings'; gfxScroll = 0; panel = 'graphics'; return; }
       if (inRect(lx, ly, SL.exit)) {
         if (exitArmedAt > 0 && uiTime - exitArmedAt < 2.5) { exitGame(); return; }
@@ -12178,6 +12312,7 @@ var skins = {
         return;
       }
       if (inRect(lx, ly, ML.reset)) { resetMixer(); return; }
+      if (inRect(lx, ly, ML.bgm)) { bgmOn = !bgmOn; saveBgm(); bgmState = ''; updateBgm(); return; }
       return;
     }
 
@@ -12198,6 +12333,7 @@ var skins = {
             return;
           }
           if (buySkin(target)) {
+            sfxBuy();
             panel = 'skins';
             showToast(tr('ĐÃ MỞ KHÓA:') + ' ' + tr(SKIN_NAMES[target] || target), '#ffd75e');
           }
@@ -12722,6 +12858,8 @@ var skins = {
 
     uiTime += dt;
     if (hitstopTimer > 0) hitstopTimer = Math.max(0, hitstopTimer - dt);
+    updateKeysAudioTimers(dt * 1000);
+    updateBgm();
 
     // Track rolling FPS during active gameplay (used by Auto-FPS Guard in Phase 4).
     if (state === 'play' && !panel && dt > 0) {
