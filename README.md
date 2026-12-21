@@ -1,54 +1,54 @@
 # Jupiter Bird 2011
 
-Một bản Flappy Bird lấy bối cảnh Sao Mộc: chú chim phi hành gia bay giữa các dải mây và cột bão, bị bầy chìa khoá quỷ đuổi phía sau. Viết bằng HTML5 Canvas, đóng gói trong WebView. Chơi offline, không cần quyền mạng.
+Flappy Bird bối cảnh Sao Mộc: chú chim phi hành gia bay qua cột bão, nghe nhịp gõ ở màn nhịp điệu, và bị bầy Chìa Khoá Đỏ quỷ dữ truy đuổi. Viết bằng HTML5 Canvas, đóng gói trong WebView Android. **Chơi offline 100%, không thu thập dữ liệu.**
+
+## Nội dung game
+
+- **Story 30 màn** qua 4 chương, mỗi màn 3 độ khó (Easy / Normal / Hard) → 1–3 sao.
+- **Boss Chìa Khoá Đỏ**: phá khoá bằng hitbox khoá lỗ (keyhole), có **Phase 2** (luồng plasma, vòi/tốc độ mạnh hơn) khi HP ≤ 50%.
+- **Màn 27** luồn tâm vòng thép (combo +xu), **Màn 28** jaw/khớp nhảy, **Màn 24** nhịp điệu 3 chấm sáng.
+- **Endless** vô tận (cột lệch dần, speed mult) + **Daily Challenge** theo ngày (streak, best).
+- **Journal** ghi chú truyện, **16 skin** có nội tại riêng (robot, UFO, whale, galileo, phoenix hồi sinh, jupiter...).
+- **Mixer âm thanh** 6 nhóm + sóng khoá + nhạc nền ambient drone (toggle `NHẠC NỀN`).
+- **Cài đặt đồ hoạ**: 4 preset (ultra_low → high) + 9 toggle (particles, glow, trail, Auto-FPS Guard...).
+- **Song ngữ** Tiếng Việt / English.
+
+## Quyền `INTERNET`
+
+Quyền mạng **chỉ dùng để kiểm tra cập nhật** (`GET version.json` trên GitHub sau khi vào menu ~2 giây, không tự tải/cài gì). Game không gửi dữ liệu gì đi, chơi offline hoàn toàn. Xoá quyền vẫn chơi được, chỉ mất thông báo bản mới.
 
 ## Cài đặt
 
-APK nằm ở `../JupiterBird2011.apk` (từ thư mục này), khoảng 200 KB.
+APK nằm ở `../JupiterBird2011.apk` (so với thư mục này), ~200 KB. Yêu cầu Android 6.0+.
 
-1. Chuyển `JupiterBird2011.apk` sang điện thoại (hoặc mở trực tiếp bằng trình quản lý file).
-2. Mở file APK, cho phép "Cài đặt ứng dụng không rõ nguồn gốc" nếu được hỏi.
+1. Chuyển APK sang điện thoại, mở bằng trình quản lý file.
+2. Cho phép "cài ứng dụng không rõ nguồn" nếu được hỏi.
 3. Mở **Jupiter Bird 2011**.
-
-Yêu cầu: Android 6.0 trở lên. Không cần Internet.
 
 ## Điều khiển
 
-- Chạm màn hình để vỗ cánh.
-- Trên máy có bàn phím: Space / Enter / phím lên.
-- Nút loa ở góc dưới bên phải để bật/tắt âm thanh.
-- Điểm cao nhất được lưu trên máy.
+- Chạm màn hình để vỗ cánh; giữ nút **PHANH** (hoặc Shift / phím xuống) để ép tốc.
+- Bàn phím: Space / Enter / phím lên để bay.
+- Nút Back Android: đóng panel → pause → thoát an toàn.
+- Điểm, xu, skin, sao lưu trên máy (localStorage).
 
-## Luật chơi
+## Kiểm thử
 
-- Ba con quái chìa khoá dọc, có mặt quỷ và xúc tua, lơ lửng đuổi phía sau chim. Thanh **CHÌA KHOÁ** cho biết khoảng cách.
-- Đụng cột bão không chết ngay: chim bị choáng 0,75 giây và bầy khoá áp sát thêm. Rơi xuống mây vẫn chết ngay.
-- Khoá chạm được chim trước khi thanh khoảng cách cạn hẳn.
-- Nhặt trợ giúp trong lòng cột bão: **từ trường** (đỡ một cú đụng), **phản lực** (đẩy lùi bầy khoá), **bão đỏ** (khoá chậm lại 5 giây). Trợ giúp xuất hiện khá thưa.
+```bash
+node tests/smoke.js   # smoke test headless toàn luồng chính
+node tests/i18n.js    # quét literal tiếng Việt + độ phủ STRINGS.en
+```
 
 ## Build lại
 
 ```bash
 cd flappy
-./build.sh
+./build.sh            # build thường (tái dùng icon nếu không đổi)
+./build.sh --icons    # ép sinh lại icon từ icon.py
 ```
 
-Cần các gói Termux: `aapt2`, `d8`, `apksigner`, JDK 21, Python + Pillow. `sdk/android.jar` (API 33) đã có sẵn trong repo.
+Cần: `aapt2`, `d8`/`apksigner` (build-tools 35), JDK, Python + Pillow. `sdk/android.jar` (API 33) có sẵn trong repo — **không nâng target SDK vượt 33** nếu chưa thay `android.jar`; lên Play Store API 35 thì cần cập nhật `android.jar` và dùng `OnBackInvokedCallback` thay `onBackPressed`.
 
-APK được ký bằng khóa tự tạo `keys/flappy.keystore` (mật khẩu `flappy123`, alias `flappy`). Giữ file này nếu muốn cập nhật APK mà không phải gỡ bản cũ.
+APK ký bằng `keys/flappy.keystore` (mật khẩu mặc định `flappy123`, alias `flappy`; override được qua env `JB_KS_PASS` / `JB_KEY_PASS`). Giữ keystore để cập nhật APK mà không phải gỡ bản cũ.
 
-## Kiểm thử
-
-```bash
-node tests/smoke.js
-```
-
-Test chạy game trong Node với canvas giả: kiểm tra màn hình bắt đầu, tính điểm, chết, lưu điểm cao, chơi lại, nút tắt tiếng, choáng khi đụng cột bão, từ trường, trợ giúp và khoá bắt chim.
-
-## Cấu trúc
-
-- `assets/index.html` – toàn bộ game (logic, đồ họa, âm thanh)
-- `android/` – manifest, theme, icon, `MainActivity` (WebView toàn màn hình)
-- `icon.py` – sinh icon PNG cho các mật độ màn hình
-- `add_dex.py` – thêm `classes.dex` vào APK do aapt2 tạo
-- `build.sh` – build + ký APK
+`version.json` trong repo là nguồn phiên bản; `build.sh` đọc nó để gắn `versionCode`/`versionName` vào APK.

@@ -27,7 +27,10 @@ command -v java >/dev/null || { echo "java missing"; exit 1; }
 [ -f "$BT/lib/apksigner.jar" ] || { echo "apksigner.jar missing"; exit 1; }
 [ -f sdk/android.jar ] || { echo "sdk/android.jar missing"; exit 1; }
 
-python3 icon.py
+# Regenerate icons only when missing, stale, or explicitly requested.
+if [ "${1:-}" = "--icons" ] || [ ! -f android/res/mipmap-xxxhdpi/ic_launcher.png ] || [ icon.py -nt android/res/mipmap-xxxhdpi/ic_launcher.png ]; then
+  python3 icon.py
+fi
 
 # Đồng bộ toàn bộ assets/ sang android/android_asset/ mỗi lần build
 rm -rf android/android_asset
@@ -78,22 +81,44 @@ with zipfile.ZipFile('build/unsigned.apk', 'a') as z:
       z.write(full, arc, ctype)
 "
 
+KS_PASS="${JB_KS_PASS:-flappy123}"
+KEY_PASS="${JB_KEY_PASS:-$KS_PASS}"
+
 APKSIGNER sign \
   --ks keys/flappy.keystore \
   --ks-key-alias flappy \
-  --ks-pass pass:flappy123 \
-  --key-pass pass:flappy123 \
+  --ks-pass pass:"$KS_PASS" \
+  --key-pass pass:"$KEY_PASS" \
   --out ../JupiterBird2011.apk \
   build/unsigned.apk
 
+APKSIGNER verify --print-certs ../JupiterBird2011.apk | head -n 4
+
 python3 -c "
-import zipfile, sys
+import zipfile, sys, struct
+blob = open('../JupiterBird2011.apk','rb').read()
 with zipfile.ZipFile('../JupiterBird2011.apk') as z:
-  names = set(z.namelist())
+  names = z.namelist()
+  if len(set(names)) != len(names):
+    sys.exit('DUPLICATE APK ENTRIES')
+  nset = set(names)
   for req in ('assets/index.html', 'assets/keys_alert.mp3', 'classes.dex', 'resources.arsc'):
-    if req not in names:
+    if req not in nset:
       sys.exit('MISSING IN APK: ' + req)
-print('APK asset check OK:', len(names), 'entries')
+  for info in z.infolist():
+    if info.filename in ('resources.arsc', 'classes.dex'):
+      off = info.header_offset
+      fields = struct.unpack_from('<IHHHHHIIIHH', blob, off)
+      data_off = off + 30 + fields[9] + fields[10]
+      if info.compress_type != zipfile.ZIP_STORED:
+        sys.exit(info.filename + ' is compressed')
+      if data_off % 4 != 0:
+        sys.exit(info.filename + ' is not 4-byte aligned')
+print('APK asset check OK:', len(nset), 'entries')
+print('APK size:', len(blob), 'bytes')
+print('APK assets:')
+for n in sorted(n for n in nset if n.startswith('assets/')):
+  print('  ', n)
 "
 
 AAPT2 dump badging ../JupiterBird2011.apk | head -3

@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dtd.jupiterbird">
 
+    <!-- Used only for optional GitHub update check (version.json); game is fully offline. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application

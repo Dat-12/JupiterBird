@@ -105,7 +105,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 - [x] **PHASE 6:** [x] `P6.1` · [x] `P6.2` · [x] `P6.3` · [x] `P6.4` · [x] `P6.5` · [x] `P6.6` · [x] `P6.7`
 - [x] **PHASE 7:** [x] `P7.1` · [x] `P7.2` · [x] `P7.3` · [x] `P7.4` · [x] `P7.5` · [x] `P7.6` · [x] `P7.7` · [x] `P7.8`
 - [x] **PHASE 8:** [x] `P8.1` · [x] `P8.2` · [x] `P8.3` · [x] `P8.4` · [x] `P8.5`
-- [ ] **PHASE 9:** `P9.1` · `P9.2` · `P9.3` · `P9.4` · `P9.5`
+- [x] **PHASE 9:** [x] `P9.1` · [x] `P9.2` · [x] `P9.3` · [x] `P9.4` · [x] `P9.5`
 - [ ] **PHASE 10:** `P10.1` · `P10.2` · `P10.3` · `P10.4` · `P10.5`
 - [ ] **PHASE 11:** `P11.1` · `P11.2` · `P11.3` · `P11.4`
 
@@ -1669,7 +1669,7 @@ flappy/assets/
      - Chặn WebView điều hướng lạc sang URL ngoài trong `WebViewClient.shouldOverrideUrlLoading`: nếu URL bắt đầu `file:///android_asset/` thì cho nạp, còn `https://`/`http://` mở qua `openUrl()`.
   6. **Audio Focus / Pin:** chỉ giữ `FLAG_KEEP_SCREEN_ON` khi đang foreground (`onResume` add, `onPause` clear), và yêu cầu/nhả `AudioManager.AUDIOFOCUS_GAIN` trong `onPause()`/`onResume()`. (Cũng gọi `web.evaluateJavascript("if(window.jbOnNativePause)window.jbOnNativePause();", null)` trong `onPause()` để chắc chắn dừng nhạc/SFX/brake ngay cả khi `visibilitychange` bắn trễ!)
 - **Bẫy:** Giữ `class ExitAction` hoặc chuyển sang lambda sạch; kiểm `javac --release 8` biên dịch 0 lỗi với `sdk/android.jar` (API 33 — đừng gọi API 34+ chưa có trong `sdk/android.jar`!).
-- **Checklist:** `[ ]` `#0e0720` background · `[ ]` `openUrl` allowlist + try/catch · `[ ]` `onBackPressed` · `[ ]` `getInsetTop`/`Bottom` · `[ ]` Compile 0 lỗi với `sdk/android.jar`
+- **Checklist:** `[x]` `#0e0720` background · `[x]` `openUrl` allowlist + try/catch · `[x]` `onBackPressed` · `[x]` `getInsetTop`/`Bottom` · `[x]` Compile 0 lỗi với `sdk/android.jar`
 
 #### Task P9.2 — Cập nhật `styles.xml` & `AndroidManifest.xml` (`P2`)
 - **File:** `flappy/android/res/values/styles.xml`, `flappy/android/AndroidManifest.xml`
@@ -1677,7 +1677,7 @@ flappy/assets/
   - `styles.xml`: đổi `android:windowBackground` từ `#4ec0ca` → `#0e0720`, parent sang `@android:style/Theme.Material.NoActionBar` (dark theme chuẩn!).
   - `AndroidManifest.xml`: giữ `INTERNET` (cần cho `checkUpdate()`), thêm comment rõ `<!-- Used only for optional GitHub update check -->`, giữ `allowBackup="false"`, `hardwareAccelerated="true"`, `screenOrientation="portrait"`.
   - **Không** nâng `--target-sdk-version` vượt `33` nếu `sdk/android.jar` vẫn là API 33 (tránh lỗi `aapt2`/`javac`!). Ghi chú trong `README.md` nếu muốn lên Play Store API 35 cần cập nhật `android.jar` và đăng ký `OnBackInvokedCallback`.
-- **Checklist:** `[ ]` `styles.xml` màu `#0e0720` · `[ ]` `AndroidManifest` có comment lý do quyền mạng
+- **Checklist:** `[x]` `styles.xml` màu `#0e0720` · `[x]` `AndroidManifest` có comment lý do quyền mạng
 
 #### Task P9.3 — Tối ưu `build.sh` (Cache `icon.py`, Verify APK Signature & Zipalign) (`P2`)
 - **File:** `flappy/build.sh`
@@ -1695,7 +1695,7 @@ flappy/assets/
      ```
   3. Sau `APKSIGNER sign`, chạy: `APKSIGNER verify --print-certs ../JupiterBird2011.apk | head -n 4` để đảm bảo chữ ký hợp lệ 100%!
   4. In kích thước APK cuối + danh sách mọi file trong `assets/`!
-- **Checklist:** `[ ]` Skip `icon.py` khi chưa đổi · `[ ]` Verify chữ ký APK · `[ ]` Đọc `version.json`
+- **Checklist:** `[x]` Skip `icon.py` khi chưa đổi · `[x]` Verify chữ ký APK · `[x]` Đọc `version.json`
 
 #### Task P9.4 — Kiểm tra `add_dex.py` với `assets/*` (giữ invariant 4-byte alignment) (`P2`)
 - Giữ nguyên logic `ZIP_STORED` + `EXTRA_ID = 0xD935` alignment cho `resources.arsc` & `classes.dex` trong `add_dex.py`. Chạy test xác nhận không có entry trùng tên (vì `build.sh` xoá `build/` sạch trước mỗi build).
