@@ -598,9 +598,13 @@ var skins = {
     try { localStorage.setItem(SKIN_KEY, skin); } catch (e) {}
   }
 
+  var coinsDirty = false;
   function saveCoins() {
+    coinsDirty = false;
     try { localStorage.setItem(COIN_KEY, String(coins)); } catch (e) {}
   }
+  function markCoinsDirty() { coinsDirty = true; }
+  function flushCoins() { if (coinsDirty) saveCoins(); }
 
   function saveOwned() {
     try {
@@ -818,6 +822,55 @@ var skins = {
     makeClouds();
   }
 
+  var glowSprites = {};
+  var cachedBossHpGrad = null;
+  var cachedBossHpY = null;
+  var cachedDangerDarkGrad = null;
+  var cachedDangerRedGrad = null;
+  var cachedDangerKey = '';
+  var cachedJournalCoverGrad = null;
+  var cachedJournalPageGrad = null;
+
+  function makeGlowSprite(stops) {
+    var sz = 64;
+    var c = document.createElement('canvas');
+    c.width = sz;
+    c.height = sz;
+    var g = c.getContext('2d');
+    var gr = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+    for (var i = 0; i < stops.length; i++) gr.addColorStop(stops[i][0], stops[i][1]);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, sz, sz);
+    return c;
+  }
+
+  function buildGlowSprites() {
+    glowSprites = {
+      fire: makeGlowSprite([[0, 'rgba(255,245,200,1)'], [0.38, 'rgba(255,155,70,0.68)'], [1, 'rgba(255,60,20,0)']]),
+      ember: makeGlowSprite([[0, 'rgba(255,235,170,1)'], [0.45, 'rgba(255,120,40,0.65)'], [1, 'rgba(255,40,10,0)']]),
+      cyan: makeGlowSprite([[0, 'rgba(200,245,255,0.95)'], [0.4, 'rgba(90,190,255,0.55)'], [1, 'rgba(60,120,220,0)']]),
+      green: makeGlowSprite([[0, 'rgba(235,255,210,1)'], [0.4, 'rgba(120,255,150,0.75)'], [1, 'rgba(60,255,120,0)']]),
+      dangerRed: makeGlowSprite([[0, 'rgba(255,90,60,0.85)'], [0.55, 'rgba(190,20,20,0.35)'], [1, 'rgba(80,10,10,0)']])
+    };
+    cachedBossHpGrad = null;
+    cachedBossHpY = null;
+    cachedDangerDarkGrad = null;
+    cachedDangerRedGrad = null;
+    cachedDangerKey = '';
+    cachedJournalCoverGrad = null;
+    cachedJournalPageGrad = null;
+  }
+
+  function drawGlow(name, x, y, r, alpha) {
+    if (typeof gfx !== 'undefined' && gfx.glow === 0) return;
+    var sp = glowSprites[name];
+    if (!sp || alpha <= 0.01 || r <= 0) return;
+    var prev = ctx.globalAlpha;
+    ctx.globalAlpha = prev * alpha;
+    ctx.drawImage(sp, x - r, y - r, r * 2, r * 2);
+    ctx.globalAlpha = prev;
+  }
+
   function makeLayer(w, h, draw, ox, oy) {
     var k = DPR * S;
     var c = document.createElement('canvas');
@@ -837,33 +890,46 @@ var skins = {
     return c;
   }
 
+  var THEME_CACHE_MAX = 2;
+  var themeCacheOrder = [];
+  var skinPreviewsReady = false;
+
+  function ensureThemeLayers(th) {
+    if (!PIPE_THEMES[th]) th = 'default';
+    if (!pipeLayers) pipeLayers = {};
+    if (!capLayers) capLayers = {};
+    if (!groundLayers) groundLayers = {};
+    if (pipeLayers[th] && capLayers[th] && groundLayers[th]) return;
+    pipeLayers[th] = makeLayer(PIPE_W, FLOOR, function () { drawPipeBody(0, 0, PIPE_W, FLOOR, th); });
+    capLayers[th] = makeLayer(PIPE_W + 10, PIPE_CAP, function () { drawPipeCap(0, 0, PIPE_W + 10, PIPE_CAP, th); });
+    var savedW = W;
+    W = savedW + 180;
+    try {
+      groundLayers[th] = makeLayer(W, GROUND_H, function () { drawGroundArt(th); }, 0, -FLOOR);
+    } finally {
+      W = savedW;
+    }
+    themeCacheOrder.push(th);
+    while (themeCacheOrder.length > THEME_CACHE_MAX) {
+      var old = themeCacheOrder.shift();
+      if (old !== th) {
+        delete pipeLayers[old];
+        delete capLayers[old];
+        delete groundLayers[old];
+      }
+    }
+  }
+
   function buildLayers() {
     var savedTime = time;
     var savedScroll = groundScroll;
-    var savedW = W;
     time = 0;
     groundScroll = 0;
     skyLayer = makeLayer(W, H, drawSky);
     pipeLayers = {};
     capLayers = {};
     groundLayers = {};
-    for (var th in PIPE_THEMES) {
-      if (!PIPE_THEMES.hasOwnProperty(th)) continue;
-      pipeLayers[th] = makeLayer(PIPE_W, FLOOR, (function (theme) {
-        return function () { drawPipeBody(0, 0, PIPE_W, FLOOR, theme); };
-      })(th));
-      capLayers[th] = makeLayer(PIPE_W + 10, PIPE_CAP, (function (theme) {
-        return function () { drawPipeCap(0, 0, PIPE_W + 10, PIPE_CAP, theme); };
-      })(th));
-      W = savedW + 180;
-      try {
-        groundLayers[th] = makeLayer(W, GROUND_H, (function (theme) {
-          return function () { drawGroundArt(theme); };
-        })(th), 0, -FLOOR);
-      } finally {
-        W = savedW;
-      }
-    }
+    themeCacheOrder = [];
     monsterLayer = makeLayer(96, 112, function () {
       drawKeyMonster(0, 0, 0, 1, false);
     }, 48, 66);
@@ -876,7 +942,10 @@ var skins = {
     birdDizzyLayer = makeLayer(96, 96, function () {
       drawBirdBody(true);
     }, 48, 48);
-    buildSkinPreviews();
+    skinPreviewsReady = false;
+    skinPreviewLayers = {};
+    buildGlowSprites();
+    ensureThemeLayers(currentTheme());
     groundScroll = savedScroll;
     time = savedTime;
   }
@@ -897,6 +966,11 @@ var skins = {
     } finally {
       skin = saved;
     }
+    skinPreviewsReady = true;
+  }
+
+  function ensureSkinPreviews() {
+    if (!skinPreviewsReady) buildSkinPreviews();
   }
 
   function rebuildBirdLayers() {
@@ -1377,7 +1451,7 @@ var skins = {
       if (dx * dx + dy * dy < 22 * 22) {
         var gain = x2 ? 2 : 1;
         coins += gain;
-        saveCoins();
+        markCoinsDirty();
         spawnBurst(c.x, c.y, '#ffd75e', '+' + gain);
         sfxCoin();
         coinPickups.splice(i, 1);
@@ -2452,6 +2526,7 @@ var skins = {
       storyLevelIdx = Math.max(storyLevelIdx, idx + 1);
       saveStory();
     }
+    flushCoins();
     sfxPower();
   }
 
@@ -2492,6 +2567,7 @@ var skins = {
       playKeysAlert('caught');
     }
 
+    flushCoins();
     if (mode === 'endless' && score > best) {
       best = score;
       newBest = true;
@@ -3948,14 +4024,7 @@ var skins = {
       } else if (bossSkill.kind === 'beam') {
         drawBossBeamSight(bossSkill.aim || bird, k, pulse);
       } else if (bossSkill.kind === 'wave') {
-        var wg = ctx.createRadialGradient(m.x - 14, m.y - 8, 2, m.x - 14, m.y - 8, 58 + k * 34);
-        wg.addColorStop(0, 'rgba(255,240,190,0.85)');
-        wg.addColorStop(0.4, 'rgba(255,120,70,0.45)');
-        wg.addColorStop(1, 'rgba(255,50,30,0)');
-        ctx.fillStyle = wg;
-        ctx.beginPath();
-        ctx.arc(m.x - 14, m.y - 8, 58 + k * 34, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow('fire', m.x - 14, m.y - 8, 58 + k * 34, 0.85);
         ctx.strokeStyle = 'rgba(255,170,120,' + (0.5 + 0.4 * pulse).toFixed(3) + ')';
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -3963,14 +4032,7 @@ var skins = {
         ctx.stroke();
         var gx = bird.x;
         var gy = bossSkill.aimY;
-        var gg = ctx.createRadialGradient(gx, gy, 1, gx, gy, 30);
-        gg.addColorStop(0, 'rgba(225,255,205,0.9)');
-        gg.addColorStop(0.5, 'rgba(110,255,150,0.4)');
-        gg.addColorStop(1, 'rgba(60,255,120,0)');
-        ctx.fillStyle = gg;
-        ctx.beginPath();
-        ctx.arc(gx, gy, 30, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow('green', gx, gy, 30, 0.9);
         ctx.setLineDash([6, 6]);
         ctx.lineDashOffset = time * 30;
         ctx.strokeStyle = 'rgba(190,255,170,0.9)';
@@ -4002,25 +4064,12 @@ var skins = {
           ctx.arc(m.x - 22 + Math.cos(pa2) * pr0, m.y - 12 + Math.sin(pa2) * pr0, 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
-        var pcg = ctx.createRadialGradient(m.x - 22, m.y - 12, 1, m.x - 22, m.y - 12, 44);
-        pcg.addColorStop(0, 'rgba(255,225,180,' + (0.4 + 0.4 * k).toFixed(3) + ')');
-        pcg.addColorStop(1, 'rgba(255,70,50,0)');
         ctx.globalAlpha = 1;
-        ctx.fillStyle = pcg;
-        ctx.beginPath();
-        ctx.arc(m.x - 22, m.y - 12, 44, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow('fire', m.x - 22, m.y - 12, 44, 0.4 + 0.4 * k);
       } else {
         // Ember barrage: the mouth charges a churning fire funnel.
         var charge = 20 + k * 38;
-        var glow = ctx.createRadialGradient(m.x - 12, m.y - 4, 2, m.x - 12, m.y - 4, charge);
-        glow.addColorStop(0, 'rgba(255,250,220,' + (0.55 + 0.4 * pulse).toFixed(3) + ')');
-        glow.addColorStop(0.35, 'rgba(255,180,80,' + (0.5 + 0.3 * pulse).toFixed(3) + ')');
-        glow.addColorStop(1, 'rgba(255,60,20,0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(m.x - 12, m.y - 4, charge, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow('fire', m.x - 12, m.y - 4, charge, 0.55 + 0.45 * pulse);
         ctx.strokeStyle = 'rgba(255,220,150,' + (0.4 + 0.4 * pulse).toFixed(3) + ')';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -4074,14 +4123,7 @@ var skins = {
         ctx.fill();
         if (sinceShot < 0.12) {
           var fk = 1 - sinceShot / 0.12;
-          var flare = ctx.createRadialGradient(m.x - 12, m.y - 4, 2, m.x - 12, m.y - 4, 42 + 20 * fk);
-          flare.addColorStop(0, 'rgba(255,250,220,' + (0.9 * fk).toFixed(3) + ')');
-          flare.addColorStop(0.35, 'rgba(255,170,70,' + (0.6 * fk).toFixed(3) + ')');
-          flare.addColorStop(1, 'rgba(255,60,20,0)');
-          ctx.fillStyle = flare;
-          ctx.beginPath();
-          ctx.arc(m.x - 12, m.y - 4, 42 + 20 * fk, 0, Math.PI * 2);
-          ctx.fill();
+          drawGlow('fire', m.x - 12, m.y - 4, 42 + 20 * fk, 0.9 * fk);
         }
         ctx.restore();
       }
@@ -4095,14 +4137,7 @@ var skins = {
         var ik = clamp(f.t / (f.maxT || 0.24), 0, 1);
         var ir = (f.big ? 20 : 12) + ik * (f.big ? 44 : 26);
         ctx.globalAlpha = Math.max(0, 1 - ik);
-        var ig = ctx.createRadialGradient(f.x, f.y - 4, 1, f.x, f.y - 4, ir);
-        ig.addColorStop(0, 'rgba(255,245,200,0.95)');
-        ig.addColorStop(0.4, 'rgba(255,150,70,0.65)');
-        ig.addColorStop(1, 'rgba(255,60,20,0)');
-        ctx.fillStyle = ig;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y - 4, ir, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow('fire', f.x, f.y - 4, ir, 1);
         ctx.strokeStyle = 'rgba(255,200,120,' + (0.8 * (1 - ik)).toFixed(3) + ')';
         ctx.lineWidth = 2.5;
         ctx.lineCap = 'round';
@@ -4137,14 +4172,7 @@ var skins = {
         ctx.moveTo(f.x - ux * etail * 0.55, f.y - uy * etail * 0.55);
         ctx.lineTo(f.x, f.y);
         ctx.stroke();
-        var eglow = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, er * 2.6);
-        eglow.addColorStop(0, 'rgba(255,245,200,0.95)');
-        eglow.addColorStop(0.35, 'rgba(255,170,70,0.55)');
-        eglow.addColorStop(1, 'rgba(255,60,20,0)');
-        ctx.fillStyle = eglow;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, er * 2.6, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow('ember', f.x, f.y, er * 2.6, 1);
         for (var ek = 0; ek < 2; ek++) {
           var eph = ((time * 3.1 + (f.seed || 0) + ek * 0.5) % 1);
           var ex = f.x - ux * (etail * (0.35 + eph * 0.75)) + Math.sin((f.seed || 0) + ek * 3 + time * 19) * 5;
@@ -4185,14 +4213,7 @@ var skins = {
         ctx.moveTo(f.x - rux * rtail * 0.6, f.y - ruy * rtail * 0.6);
         ctx.lineTo(f.x, f.y);
         ctx.stroke();
-        var rglow = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, rr0 * 2.7);
-        rglow.addColorStop(0, 'rgba(255,250,220,1)');
-        rglow.addColorStop(0.35, 'rgba(255,175,70,0.6)');
-        rglow.addColorStop(1, 'rgba(255,60,20,0)');
-        ctx.fillStyle = rglow;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, rr0 * 2.7, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow('fire', f.x, f.y, rr0 * 2.7, 1);
         var rAng = Math.atan2(rvy, rvx);
         ctx.save();
         ctx.translate(f.x, f.y);
@@ -4274,14 +4295,7 @@ var skins = {
         ctx.moveTo(f.x1, f.y1);
         ctx.lineTo(bx2, by2);
         ctx.stroke();
-        var burst = ctx.createRadialGradient(f.x1, f.y1, 1, f.x1, f.y1, 30);
-        burst.addColorStop(0, 'rgba(255,255,230,0.95)');
-        burst.addColorStop(0.35, 'rgba(255,160,80,0.7)');
-        burst.addColorStop(1, 'rgba(255,60,30,0)');
-        ctx.fillStyle = burst;
-        ctx.beginPath();
-        ctx.arc(f.x1, f.y1, 30, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow('fire', f.x1, f.y1, 30, 0.95);
       } else if (f.kind === 'wave') {
         var gapA = f.gap, gw = f.gapW;
         var aStart = gapA + gw / 2;
@@ -4315,14 +4329,7 @@ var skins = {
           var ga2 = gAng[gi];
           var gxp = f.x + Math.cos(ga2) * f.r;
           var gyp = f.y + Math.sin(ga2) * f.r;
-          var gs = ctx.createRadialGradient(gxp, gyp, 1, gxp, gyp, 20);
-          gs.addColorStop(0, 'rgba(235,255,210,1)');
-          gs.addColorStop(0.4, 'rgba(120,255,150,0.75)');
-          gs.addColorStop(1, 'rgba(60,255,120,0)');
-          ctx.fillStyle = gs;
-          ctx.beginPath();
-          ctx.arc(gxp, gyp, 20, 0, Math.PI * 2);
-          ctx.fill();
+          drawGlow('green', gxp, gyp, 20, 1);
           ctx.fillStyle = '#f4ffe0';
           ctx.beginPath();
           ctx.arc(gxp, gyp, 4, 0, Math.PI * 2);
@@ -5243,6 +5250,7 @@ var skins = {
 
   function drawPipes() {
     var th = currentTheme();
+    ensureThemeLayers(th);
     var pl = pipeLayers[th] || pipeLayers.default;
     var cl = capLayers[th] || capLayers.default;
     var k = DPR * S;
@@ -5349,6 +5357,7 @@ var skins = {
 
   function drawGround() {
     var th = currentTheme();
+    ensureThemeLayers(th);
     var layer = groundLayers[th] || groundLayers.default;
     if (!layer) {
       drawGroundArt(th);
@@ -5812,13 +5821,10 @@ var skins = {
         ctx.stroke();
         ctx.restore();
       }
-      var ringGlow = ctx.createRadialGradient(0, 0, h.r * 0.4, 0, 0, h.r + 18);
-      ringGlow.addColorStop(0, h.threaded ? 'rgba(158,234,255,0.28)' : 'rgba(140,190,255,0.06)');
-      ringGlow.addColorStop(1, 'rgba(90,140,220,0)');
-      ctx.fillStyle = ringGlow;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx + 18, h.r + 18, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.scale((rx + 18) / (h.r + 18), 1);
+      drawGlow('cyan', 0, 0, h.r + 18, h.threaded ? 0.85 : 0.2);
+      ctx.restore();
       for (var rb = 0; rb < 3; rb++) {
         ctx.beginPath();
         ctx.lineWidth = 11 - rb * 3.5;
@@ -5844,13 +5850,7 @@ var skins = {
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      var jawGlow = ctx.createRadialGradient(0, 0, 4, 0, 0, h.r + 22);
-      jawGlow.addColorStop(0, warn ? 'rgba(255,90,60,0.4)' : 'rgba(255,150,80,0.22)');
-      jawGlow.addColorStop(1, 'rgba(80,10,10,0)');
-      ctx.fillStyle = jawGlow;
-      ctx.beginPath();
-      ctx.arc(0, 0, h.r + 22, 0, Math.PI * 2);
-      ctx.fill();
+      drawGlow('dangerRed', 0, 0, h.r + 22, warn ? 1 : 0.55);
 
       var hingeX = h.r * 0.5;
       var tipX = -h.r * 1.5;
@@ -6308,6 +6308,9 @@ var skins = {
     ctx.restore();
   }
 
+  var crumbPool = [];
+  var CRUMB_HARD_MAX = 64;
+
   function updateCrumbs(dt) {
     for (var i = crumbs.length - 1; i >= 0; i--) {
       var c = crumbs[i];
@@ -6315,28 +6318,42 @@ var skins = {
       c.vy += 380 * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
-      if (c.t > c.life || c.y > FLOOR - 2) crumbs.splice(i, 1);
+      if (c.t > c.life || c.y > FLOOR - 2) {
+        crumbPool.push(c);
+        crumbs[i] = crumbs[crumbs.length - 1];
+        crumbs.pop();
+      }
     }
   }
 
   function spawnCrumbs(count, colors, opt, skinOnly) {
     if (skinOnly && skin !== 'banhmi') return;
+    if (typeof gfx !== 'undefined' && gfx.particles === 0) return;
+    var scale = (typeof gfx !== 'undefined' && gfx.particles === 1) ? 0.5 : 1;
+    var cap = (typeof gfx !== 'undefined' && gfx.particles === 1) ? 24 : CRUMB_HARD_MAX;
+    var n = Math.max(scale < 1 ? 1 : count, Math.round(count * scale));
     var pal = colors || ['#e8b872', '#d99a3a', '#fdf3dc'];
     var o = opt || {};
-    for (var i = 0; i < count; i++) {
-      crumbs.push({
-        x: bird.x + rand(-6, 6),
-        y: bird.y + rand(-6, 6),
-        vx: rand(o.vx0 != null ? o.vx0 : -90, o.vx1 != null ? o.vx1 : 90),
-        vy: rand(o.vy0 != null ? o.vy0 : -120, o.vy1 != null ? o.vy1 : 30),
-        t: 0,
-        life: o.life || 0.9,
-        s: o.s || 1,
-        c: pal[Math.floor(Math.random() * pal.length)],
-        shape: o.shape || 'ellipse'
-      });
+    for (var i = 0; i < n; i++) {
+      var c;
+      if (crumbs.length >= cap) {
+        c = crumbs[0]; // reuse oldest slot in-place when saturated (zero alloc)
+        crumbs[0] = crumbs[crumbs.length - 1];
+        crumbs[crumbs.length - 1] = c;
+      } else {
+        c = crumbPool.length ? crumbPool.pop() : {};
+        crumbs.push(c);
+      }
+      c.x = bird.x + rand(-6, 6);
+      c.y = bird.y + rand(-6, 6);
+      c.vx = rand(o.vx0 != null ? o.vx0 : -90, o.vx1 != null ? o.vx1 : 90);
+      c.vy = rand(o.vy0 != null ? o.vy0 : -120, o.vy1 != null ? o.vy1 : 30);
+      c.t = 0;
+      c.life = o.life || 0.9;
+      c.s = o.s || 1;
+      c.c = pal[Math.floor(Math.random() * pal.length)];
+      c.shape = o.shape || 'ellipse';
     }
-    if (crumbs.length > 64) crumbs.splice(0, crumbs.length - 64);
   }
 
   // Premium-skin effects: one shared particle pool, sparse spawns, no gradients.
@@ -6374,11 +6391,21 @@ var skins = {
   var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1, jupiter: 1, neon: 1, robot: 1, nonla: 1 };
   var TRAIL_LEN = 10;
   var trailPts = [];
+  var trailPool = [];
   var trailTimer = 0;
+  var TRAIL_COLORS = {
+    phoenix: [['#ff7a4a', 7], ['#ffd36b', 3.4]],
+    galileo: [['#7ad4ff', 5], ['#ff9a5a', 2.2]],
+    jupiter: [['#f3c98a', 6], ['#e2785a', 3]],
+    neon: [['#3df2ff', 5], ['#ff4fd8', 2.8]],
+    robot: [['#7ab8ff', 4.5], ['#c8e0ff', 2]],
+    nonla: [['#7ec46a', 4], ['#d8e8a8', 1.8]],
+    ring: [['#b9a8ff', 5]]
+  };
 
   function updateTrailPts(dt, worldSpeed) {
     if (state !== 'play' || !TRAIL_SKINS[skin]) {
-      trailPts.length = 0;
+      while (trailPts.length) trailPool.push(trailPts.pop());
       trailTimer = 0;
       return;
     }
@@ -6389,8 +6416,11 @@ var skins = {
     trailTimer += dt;
     if (trailPts.length > 0 && trailTimer < 0.016) return;
     trailTimer = 0;
-    trailPts.push({ x: bird.x - 10, y: bird.y + 2, t: 0 });
-    if (trailPts.length > TRAIL_LEN) trailPts.shift();
+    var p = trailPts.length >= TRAIL_LEN ? trailPts.shift() : (trailPool.length ? trailPool.pop() : {});
+    p.x = bird.x - 10;
+    p.y = bird.y + 2;
+    p.t = 0;
+    trailPts.push(p);
   }
 
   function drawTrail() {
@@ -6426,19 +6456,7 @@ var skins = {
       }
     } else {
       // Solid ribbon, one short stroke per segment so width and alpha taper.
-      var cols = skin === 'phoenix'
-        ? [['#ff7a4a', 7], ['#ffd36b', 3.4]]
-        : skin === 'galileo'
-          ? [['#7ad4ff', 5], ['#ff9a5a', 2.2]]
-          : skin === 'jupiter'
-            ? [['#f3c98a', 6], ['#e2785a', 3]]
-            : skin === 'neon'
-              ? [['#3df2ff', 5], ['#ff4fd8', 2.8]]
-              : skin === 'robot'
-                ? [['#7ab8ff', 4.5], ['#c8e0ff', 2]]
-                : skin === 'nonla'
-                  ? [['#7ec46a', 4], ['#d8e8a8', 1.8]]
-                  : [['#b9a8ff', 5]];
+      var cols = TRAIL_COLORS[skin] || TRAIL_COLORS.ring;
       for (var c = 0; c < cols.length; c++) {
         ctx.strokeStyle = cols[c][0];
         for (i = 0; i < n - 1; i++) {
@@ -6609,22 +6627,34 @@ var skins = {
     }
   }
 
+  var burstPool = [];
+  var BURST_MAX = 8;
+
   function spawnBurst(x, y, color, label) {
-    bursts.push({
-      x: x,
-      y: y,
-      t: 0,
-      a: rand(0, Math.PI * 2),
-      color: color || '#ffe08a',
-      label: label || ''
-    });
-    if (bursts.length > 8) bursts.shift();
+    var e;
+    if (bursts.length >= BURST_MAX) {
+      e = bursts.shift();
+    } else {
+      e = burstPool.length ? burstPool.pop() : {};
+    }
+    e.x = x;
+    e.y = y;
+    e.t = 0;
+    e.a = rand(0, Math.PI * 2);
+    e.color = color || '#ffe08a';
+    e.label = label || '';
+    bursts.push(e);
   }
 
   function updateBursts(dt) {
     for (var i = bursts.length - 1; i >= 0; i--) {
-      bursts[i].t += dt;
-      if (bursts[i].t > 0.3) bursts.splice(i, 1);
+      var e = bursts[i];
+      e.t += dt;
+      if (e.t > 0.3) {
+        burstPool.push(e);
+        bursts[i] = bursts[bursts.length - 1];
+        bursts.pop();
+      }
     }
   }
 
@@ -6792,18 +6822,26 @@ var skins = {
     if (!keysActive() || state !== 'play' || chaseGap > CATCH_GAP + 34) return;
     var a = (1 - (chaseGap - CATCH_GAP) / 34) * 0.30 * (0.85 + 0.15 * Math.sin(time * 10));
     // Dark vignette tightening at the edges as the keys close in.
-    var dv = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3,
-      W / 2, H / 2, Math.max(W, H) * 0.7);
-    dv.addColorStop(0, 'rgba(8,0,12,0)');
-    dv.addColorStop(1, 'rgba(8,0,12,' + (a * 1.6).toFixed(3) + ')');
-    ctx.fillStyle = dv;
+    var dkey = W + 'x' + H;
+    if (!cachedDangerDarkGrad || cachedDangerKey !== dkey) {
+      cachedDangerKey = dkey;
+      cachedDangerDarkGrad = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3,
+        W / 2, H / 2, Math.max(W, H) * 0.7);
+      cachedDangerDarkGrad.addColorStop(0, 'rgba(8,0,12,0)');
+      cachedDangerDarkGrad.addColorStop(1, 'rgba(8,0,12,1)');
+      cachedDangerRedGrad = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25,
+        W / 2, H / 2, Math.max(W, H) * 0.72);
+      cachedDangerRedGrad.addColorStop(0, 'rgba(255,20,20,0)');
+      cachedDangerRedGrad.addColorStop(1, 'rgba(220,20,20,1)');
+    }
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, a * 1.6);
+    ctx.fillStyle = cachedDangerDarkGrad;
     ctx.fillRect(0, 0, W, H);
-    var g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25,
-      W / 2, H / 2, Math.max(W, H) * 0.72);
-    g.addColorStop(0, 'rgba(255,20,20,0)');
-    g.addColorStop(1, 'rgba(220,20,20,' + a.toFixed(3) + ')');
-    ctx.fillStyle = g;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = cachedDangerRedGrad;
     ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
   // Đĩa Bay scan: pulse outline shaped like the hazard's real hit box.
@@ -8100,13 +8138,20 @@ var skins = {
       return;
     }
     ctx.save();
-    ctx.shadowColor = m.edge;
-    ctx.shadowBlur = 10;
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = m.edge;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = m.color;
     ctx.fill();
-    ctx.restore();
 
     ctx.lineWidth = 3;
     ctx.strokeStyle = m.edge;
@@ -9103,6 +9148,7 @@ var skins = {
   function setLang(code) {
     if (code !== 'vi' && code !== 'en') return;
     LANG = code;
+    fontFitCache = {};
     saveLang();
     try { document.documentElement.lang = code; } catch (e) {}
   }
@@ -9167,13 +9213,21 @@ var skins = {
     };
   }
 
+  var fontFitCache = {};
   function fitFontSize(str, maxW, size, minSize) {
+    var text = tr(str);
+    var key = LANG + '|' + text + '|' + Math.round(maxW) + '|' + size + '|' + minSize;
+    if (fontFitCache[key] !== undefined) return fontFitCache[key];
     var s = size;
+    var prevFont = ctx.font;
     while (s > minSize) {
       ctx.font = '900 ' + s + 'px "Arial Black", "Trebuchet MS", Arial, sans-serif';
-      if (ctx.measureText(tr(str)).width <= maxW) break;
+      if (ctx.measureText(text).width <= maxW) break;
       s -= 0.5;
     }
+    ctx.font = prevFont;
+    if (Object.keys(fontFitCache).length > 300) fontFitCache = {};
+    fontFitCache[key] = s;
     return s;
   }
 
@@ -9599,6 +9653,7 @@ var skins = {
   }
 
   function drawSkinConfirm(L) {
+    ensureSkinPreviews();
     var key = confirmSkin;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(-20, -20, W + 40, H + 40);
@@ -9651,6 +9706,7 @@ var skins = {
   }
 
   function drawSkinPanel() {
+    ensureSkinPreviews();
     var L = skinPanelLayout();
     drawPanelCard(L);
     drawText('CHỌN SKIN', W / 2, L.py + 30, 19, '#f6a13a', '#7a4a12');
@@ -9863,11 +9919,14 @@ var skins = {
         rr(bx - 3, by - 3, bw + 6, bh + 6, 9);
         ctx.stroke();
         if (bossHP > 0) {
-          var hpG = ctx.createLinearGradient(0, by, 0, by + bh);
-          hpG.addColorStop(0, '#ff8a6b');
-          hpG.addColorStop(0.5, '#d6182c');
-          hpG.addColorStop(1, '#7a0d1a');
-          ctx.fillStyle = hpG;
+          if (!cachedBossHpGrad || cachedBossHpY !== by) {
+            cachedBossHpY = by;
+            cachedBossHpGrad = ctx.createLinearGradient(0, by, 0, by + bh);
+            cachedBossHpGrad.addColorStop(0, '#ff8a6b');
+            cachedBossHpGrad.addColorStop(0.5, '#d6182c');
+            cachedBossHpGrad.addColorStop(1, '#7a0d1a');
+          }
+          ctx.fillStyle = cachedBossHpGrad;
           rr(bx, by, Math.max(3, bw * bossHP / bossMaxHP), bh, 7);
           ctx.fill();
           ctx.fillStyle = 'rgba(255,240,210,0.28)';
@@ -10422,10 +10481,12 @@ var skins = {
     ctx.clip();
 
     if (page.type === 'cover') {
-      var lg = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
-      lg.addColorStop(0, '#3b2418');
-      lg.addColorStop(1, '#1c100a');
-      ctx.fillStyle = lg;
+      if (!cachedJournalCoverGrad) {
+        cachedJournalCoverGrad = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
+        cachedJournalCoverGrad.addColorStop(0, '#3b2418');
+        cachedJournalCoverGrad.addColorStop(1, '#1c100a');
+      }
+      ctx.fillStyle = cachedJournalCoverGrad;
       ctx.fillRect(r.x, r.y, r.w, r.h);
       ctx.strokeStyle = 'rgba(214,176,90,0.65)';
       ctx.lineWidth = 2;
@@ -10466,11 +10527,13 @@ var skins = {
 
       drawText('Odyssey 9 — 2011', r.x + r.w / 2, r.y + r.h - 34, 8, '#a8865a');
     } else {
-      var pg = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y);
-      pg.addColorStop(0, '#efe2bf');
-      pg.addColorStop(0.5, '#f8edd0');
-      pg.addColorStop(1, '#e9d9b2');
-      ctx.fillStyle = pg;
+      if (!cachedJournalPageGrad) {
+        cachedJournalPageGrad = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y);
+        cachedJournalPageGrad.addColorStop(0, '#efe2bf');
+        cachedJournalPageGrad.addColorStop(0.5, '#f8edd0');
+        cachedJournalPageGrad.addColorStop(1, '#e9d9b2');
+      }
+      ctx.fillStyle = cachedJournalPageGrad;
       ctx.fillRect(r.x, r.y, r.w, r.h);
 
       // Ruled lines and red margin.
@@ -11579,7 +11642,7 @@ var skins = {
       panel = 'pause';
       sliderActive = false;
     }
-    if (document.hidden) stopKeysAlert();
+    if (document.hidden) { flushCoins(); stopKeysAlert(); }
     else syncDaily();
   });
 
@@ -11617,6 +11680,7 @@ var skins = {
       }
     }
 
+    flushCoins();
     if (panel) {
       render();
       return;
@@ -11634,6 +11698,7 @@ var skins = {
       // A panel opening inside update() (story clear) ends the frame's steps.
       if (panel) break;
     }
+    flushCoins();
     render();
   }
 
