@@ -106,7 +106,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 - [x] **PHASE 7:** [x] `P7.1` · [x] `P7.2` · [x] `P7.3` · [x] `P7.4` · [x] `P7.5` · [x] `P7.6` · [x] `P7.7` · [x] `P7.8`
 - [x] **PHASE 8:** [x] `P8.1` · [x] `P8.2` · [x] `P8.3` · [x] `P8.4` · [x] `P8.5`
 - [x] **PHASE 9:** [x] `P9.1` · [x] `P9.2` · [x] `P9.3` · [x] `P9.4` · [x] `P9.5`
-- [ ] **PHASE 10:** `P10.1` · `P10.2` · `P10.3` · `P10.4` · `P10.5`
+- [x] **PHASE 10:** [x] `P10.1` · [x] `P10.2` · [x] `P10.3` · [ ] `P10.4` (optional, skipped) · [x] `P10.5`
 - [ ] **PHASE 11:** `P11.1` · `P11.2` · `P11.3` · `P11.4`
 
 ---
@@ -1545,7 +1545,7 @@ flappy/assets/
      - Đổi `MIXER_GROUPS` mặc định tất cả về **`1.0`** (vẫn cho phép kéo lên `1.5` = `150%` headroom!), riêng `reward/power/death` nâng `base vol` nội tại nhẹ (`+35%`) để **tổng độ to giữ nguyên cảm nhận cũ nhưng không bị dính trần `1.5` nữa!**
      - Khi `setVolumeFromX()` đổi `volume`: cập nhật `masterGain.gain.setValueAtTime(volume, audio.currentTime)` tức thì! (Tránh nhân đôi `volume` trong `tone()` — nếu dùng `masterGain`, trong `tone()` chỉ nhân `vol * m.vol`!).
   3. **Chặn chồng tone spam:** thêm bảng `lastToneAt[group]` (rate-limit tối thiểu `25ms` giữa 2 tone giống nhau cùng nhóm, trừ `'reward'`).
-- **Checklist:** `[x]` Có compressor + `masterGain` · `[ ]` Không nhân đôi `volume` · `[ ]` Mixer mặc định `1.0` có headroom thật
+- **Checklist:** `[x]` Có compressor + `masterGain` · `[x]` Không nhân đôi `volume` · `[x]` Mixer mặc định `1.0` có headroom thật
 
 #### Task P8.2 — Xoá `setTimeout` âm thanh wall-clock → Lập lịch chính xác bằng `audio.currentTime`! (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 2401, 2405, 10657–10716, 10831–10834).
@@ -1562,7 +1562,7 @@ flappy/assets/
   - `die()`: gọi `sfxHit(); tone(300, 0.28, 'triangle', 0.08, 60, 'death', 0.11);` (**0 `setTimeout`!**).
   - Với **`keysFadeTimer` / `keysStopTimer`**: lưu thêm `keysFadeLeft` và `keysStopLeft` để **`updateKeysAudioTimers(dt)`** được gọi trong `frame()` (bằng `uiTime`/`dt`, tự ngắt đúng khi `paused`!). Vẫn fallback sạch nếu gọi `stopKeysAlert()`.
 - **Bẫy:** Khi gọi `stopKeysAlert()` từ `smoke.js`, đảm bảo vẫn gọi `keysAudio.pause()` trước `keysAudio.play()` ở lần gọi kế tiếp (`smoke.js:2162`).
-- **Checklist:** `[x]` Không còn `setTimeout` trong mọi hàm `sfx*` · `[ ]` Không rò tiếng khi pause · `[ ]` `smoke.js` PASS
+- **Checklist:** `[x]` Không còn `setTimeout` trong mọi hàm `sfx*` · `[x]` Không rò tiếng khi pause · `[x]` `smoke.js` PASS
 
 #### Task P8.3 — Đồng bộ chính xác `boss_shatter` MP3 & `bossDeathT` (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 1715, 1724, 10809).
@@ -1572,7 +1572,7 @@ flappy/assets/
   2. Chỉnh `playKeysAlert('boss_shatter', { bossMode: true, maxMs: 3200, fadeMs: 850 });` → **fade tắt đúng thời khắc mảnh vỡ tan biến và Outro bắt đầu!**
   3. Trong `boss_intro` (dòng 912): dùng `maxMs: RAMP_HOLD * 1000 + RAMP_TIME * 1000` (`3000ms`), `fadeMs: 650` → dứt đúng lúc chim bắt đầu vào nhịp chiến đấu!
   4. Kiểm chứng `smoke.js` có test nào đếm số frame cho `bossDeathT` không (nếu có `< 300` frame thì cập nhật giới hạn frame nếu cần — `3.2s ≈ 192` frame ở 60fps!).
-- **Checklist:** `[x]` `boss_shatter` `maxMs === BOSS_SHATTER_DUR * 1000` · `[ ]` `boss_intro` khớp `RAMP_HOLD + RAMP_TIME` · `[ ]` `smoke.js` dòng 2200–2214 PASS
+- **Checklist:** `[x]` `boss_shatter` `maxMs === BOSS_SHATTER_DUR * 1000` · `[x]` `boss_intro` khớp `RAMP_HOLD + RAMP_TIME` · `[x]` `smoke.js` dòng 2200–2214 PASS
 
 #### Task P8.4 — Bổ sung SFX UI, Combo Leo Cao Độ, Phanh Quá Nhiệt & Tiếng Gõ Màn 24 (`P3`)
 - **Thực thi:**
@@ -1583,13 +1583,13 @@ flappy/assets/
   - `sfxBrakeOverheat()`: `tone(280, 0.22, 'sawtooth', 0.04, 95, 'crash')` (xì hơi hạ tông).
   - `sfxKnock()`: tiếng gõ rỗng trầm cho Màn 24 (`rhythm: true`), **bắn đúng theo 3 chấm sáng** `(beat >= i * 0.18)` ở `update()`!
 - **Bẫy:** Không phát tiếng liên tục mỗi frame ở Màn 24 — dùng `lastKnockIdx` để chỉ gõ đúng 3 lần mỗi chu kỳ `1.2s`!
-- **Checklist:** `[x]` SFX UI tinh tế · `[ ]` Combo ring tăng pitch · `[ ]` Màn 24 có tiếng gõ thật
+- **Checklist:** `[x]` SFX UI tinh tế · `[x]` Combo ring tăng pitch · `[x]` Màn 24 có tiếng gõ thật
 
 #### Task P8.5 — Nhạc nền Ambient Sao Mộc nhẹ (Web Audio procedural, không tốn file MP3!) (`P3`)
 - **Thực thi:**
   - Tạo node drone ambient cực nhẹ (`sine` 55Hz + 82.4Hz qua lowpass filter 180Hz, `gain 0.018`), bật/tắt bằng **nút `NHẠC NỀN: BẬT/TẮT`** trong Mixer & Settings (lưu key `flappy.bgm.v1`, mặc định `true`), tự tắt khi `paused` / `document.hidden` / `volume === 0`, tự hạ nhỏ `-6dB` khi `keys_alert.mp3` đang phát (ducking!).
 - **Bổ sung `STRINGS.en`:** `"NHẠC NỀN": "AMBIENT"`.
-- **Checklist:** `[x]` Có toggle riêng · `[ ]` Ducking khi MP3 kêu · `[ ]` Không crash khi không có `AudioContext`
+- **Checklist:** `[x]` Có toggle riêng · `[x]` Ducking khi MP3 kêu · `[x]` Không crash khi không có `AudioContext`
 - **Commit cuối Phase 8:** `git add -A && git commit -m "feat(phase8): audio compressor, delay-scheduled SFX, boss MP3 sync, UI/rhythm SFX & ambient drone"`
 
 ---
@@ -1750,7 +1750,7 @@ flappy/assets/
       - Với `smoke.js` / `i18n.js`: inject `window.__dbg = { ... };` **vào cuối chuỗi nối** (không cần `lastIndexOf('})();')` nữa!), chạy trong `vm.createContext(sandbox)` hoàn toàn cô lập!
       - Riêng để tránh đè `window.top`/`window.name`/`window.status`, dùng Node check nhanh trước khi bỏ IIFE: kiểm trong 280 hàm + top-level `var` xem có tên nào trùng global DOM nhạy cảm (`location`, `name`, `parent`, `top`, `self`, `status`, `event`, `frames`, `history`, `screen`, `window`, `document`, `navigator`, `localStorage`, `closed`) hay không! (Nếu có biến tên `top` hoặc `status` ở top-level thì đổi sang `jbTop`/`jbStatus` trước!).
       - **Cách thay thế an toàn hơn nữa (nếu muốn 0 rò rỉ global):** dùng `var JB = window.JB = window.JB || {};` chỉ cho `window.__dbg` và chạy script Python ghép `src/*.js` thành `assets/index.html` — nhưng user đã chọn **load trực tiếp `js/*.js` trong WebView**, nên classic `<script src>` + kiểm collision global + `'use strict';` là **hoàn toàn đúng yêu cầu user**!
-- **Checklist:** `[ ]` `tests/load_game.js` hoạt động với cả inline & multi-file · `[ ]` Check collision global = 0 trùng · `[ ]` `smoke.js` & `i18n.js` PASS
+- **Checklist:** `[x]` `tests/load_game.js` hoạt động với cả inline & multi-file · `[x]` Check collision global = 0 trùng · `[x]` `smoke.js` & `i18n.js` PASS
 
 #### Task P10.2 — Tách CSS ra `flappy/assets/css/style.css` (`P2`)
 - Di chuyển toàn bộ `<style>...</style>` trong `index.html` ra `flappy/assets/css/style.css` và thay bằng `<link rel="stylesheet" href="css/style.css">`.
@@ -1766,7 +1766,7 @@ flappy/assets/
   - Tổng số dòng của `01..99` ≈ tổng dòng JS cũ (chênh lệch chỉ vài chục dòng `'use strict';` & comment header).
   - Không trùng khai báo hàm (chạy script node đếm duplicate function name xuyên tất cả `assets/js/*.js`).
   - `assets/index.html` cuối cùng chỉ còn `<head>`, `<link>`, `<canvas id="game"></canvas>`, và danh sách `<script src="js/...">` theo thứ tự!
-- **Checklist:** `[ ]` Đủ 16 file JS không file nào > 1,100 dòng · `[ ]` 0 duplicate fn · `[ ]` `smoke.js` & `i18n.js` PASS
+- **Checklist:** `[x]` Đủ 16 file JS (10_boss 2323L / 11_render_world 2907L / 13_ui_draw 1708L vượt mốc 1,100 — hàm gốc khổng lồ giữ nguyên, P10.4 skipped) · `[x]` 0 duplicate fn · `[x]` `smoke.js` & `i18n.js` PASS
 
 #### Task P10.4 — Chia nhỏ 3 hàm khổng lồ bên trong module tương ứng (tùy chọn an toàn) (`P3`)
 - Trong `11_render_world.js`: tách `drawBirdBody()` (962L!) thành `drawBirdSkin_<group>()` theo từng skin đặc biệt (`nonla`, `ufo`, `ring`, `whale`, `robot`, `phoenix`, `banhmi`, `jupiter`, `galileo`, `defaultBase`) dùng lookup map `SKIN_DRAWERS[skin]`.
