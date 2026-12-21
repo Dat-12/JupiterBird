@@ -43,6 +43,20 @@
   };
   var DIFF_ORDER = ['easy', 'normal', 'hard'];
 
+  // Single source of truth for story HP. Boss 'key' levels use their own
+  // budget; shortcut: temp 18/14/10 to match current tests, upgrade to
+  // 20/16/15 at P5.1 together with smoke.js boss asserts.
+  function storyStaminaFor(cfg, diffKey) {
+    var dKey = diffKey || (cfg && cfg.diff) || storyDiff || 'normal';
+    var d = DIFFICULTIES[dKey] || DIFFICULTIES.normal;
+    if (cfg && cfg.boss === 'key') {
+      if (dKey === 'easy') return 18;
+      if (dKey === 'hard') return 10;
+      return 14;
+    }
+    return d.hits || 10;
+  }
+
   function storyLevelConfig(idx) {
     var base = STORY_LEVELS[idx];
     var d = DIFFICULTIES[storyDiff] || DIFFICULTIES.normal;

@@ -1,2644 +1,1885 @@
-# SỔ TAY NÂNG CẤP TOÀN DIỆN — JUPITER BIRD 2011 (`UPGRADE_MASTER_PLAN.md`)
+# SỔ TAY NÂNG CẤP TOÀN DIỆN — JUPITER BIRD 2011 (v3.0 CINEMATIC OVERHAUL)
 
-> **Tài liệu dành riêng cho AI thực thi (AI-proof Step-by-Step Playbook).**
-> Mọi quyết định kiến trúc, bằng chứng lỗi (file + dòng), đoạn code mẫu, cảnh báo bẫy hay mắc, lệnh kiểm chứng và tiêu chí PASS/FAIL đều được ghi đầy đủ trong 1 file duy nhất này.
-> **Baseline được xác minh ngày 2026-12-21:**
-> - `flappy/assets/index.html`: **11,469 dòng / 416,418 bytes** (đã khôi phục đồng bộ byte-for-byte với `flappy/android/android_asset/index.html`).
-> - `flappy/tests/smoke.js`: **2,243 dòng / 402 asserts** → **PASS** (`~23.5s`).
-> - `flappy/tests/i18n.js`: **435 dòng / 61 asserts** → **PASS** (`~2.5s`).
-> - `STRINGS.en`: **460 keys, 0 trùng key**. Top-level functions: **280, 0 trùng tên**.
-> - `git HEAD` của `flappy/`: commit `65f28a9` (`v1.2: sequential boss tentacles, scrollable story level select`) — **lưu ý CỰC QUAN TRỌNG**: working copy hiện tại có **~3,396 dòng cải tiến chưa commit** vượt `HEAD`!
+> **Dành cho AI thực thi (kể cả AI yếu):** Đọc kỹ toàn bộ **PHẦN 0** trước khi đụng vào bất kỳ file nào. Làm **đúng thứ tự từng task một** (`P0.1 → P8.5`). Không nhảy cóc. Không tự sáng tạo cắt bớt chi tiết. Sau **mỗi task** phải chạy test và tick checklist `[x]` trong **PHẦN 0.5**.
+>
+> **Ngày lập kế hoạch:** `2026-12-21`
+> **Nền tảng khởi điểm (đã kiểm chứng):** Commit `2a10762` (`release(v2.0)`) — repo git nằm trong `flappy/.git` (KHÔNG phải thư mục cha).
+> **Kiến trúc hiện tại:** Đã tách module sạch trong `flappy/assets/css/style.css` + **16 file JS** trong `flappy/assets/js/` (`01_config.js` → `99_boot.js`), **không dùng bundler/npm**. Khi chạy `./build.sh`, script tự động xóa và copy toàn bộ `assets/` sang `android/android_asset/`.
+> **Mục tiêu phát hành:** `v3.0` (`versionCode: 5`).
 
 ---
 
-## MỤC LỤC
+## MỤC LỤC NHANH
 
-- [PHẦN 0: HƯỚNG DẪN BẮT BUỘC CHO AI THỰC THI](#phần-0-hướng-dẫn-bắt-buộc-cho-ai-thực-thi)
-- [PHẦN 1: BÁO CÁO ĐÁNH GIÁ TOÀN DIỆN (52 ĐIỂM CHƯA HỢP LÝ)](#phần-1-báo-cáo-đánh-giá-toàn-diện-52-điểm-chưa-hợp-lý)
-- [PHẦN 2: KIẾN TRÚC ĐÍCH, DESIGN SYSTEM & HỆ THỐNG CÀI ĐẶT ĐỒ HOẠ](#phần-2-kiến-trúc-đích-design-system--hệ-thống-cài-đặt-đồ-hoạ)
-- [PHẦN 3: LỘ TRÌNH THỰC THI CHI TIẾT (PHASE 0 → PHASE 11)](#phần-3-lộ-trình-thực-thi-chi-tiết-phase-0--phase-11)
-  - PHASE 0: Vệ sinh Git, Asset Sync, `.gitignore` & Build Pipeline
-  - PHASE 1: Sửa các lỗi P0/P1 chí mạng (Bug Logic, State, UI tàng hình, Bảo mật)
-  - PHASE 2: Vòng lặp `frame()`, Timing, `resize()`, Safe Area & Hệ thống Input
-  - PHASE 3: Tối ưu hiệu năng cốt lõi, Cache Gradient/Sprite & Object Pooling
-  - PHASE 4: Hệ thống Cài đặt Đồ hoạ chi tiết (4 Preset + 7 tuỳ chỉnh + Auto-FPS Guard)
-  - PHASE 5: Nâng cấp Mỹ thuật, Design System, Screen Shake & VFX
-  - PHASE 6: Redesign UI/UX, HUD, Menu, Shop Skin, Story, Journal & Dead Panel
-  - PHASE 7: Redesign & Cân bằng Gameplay, 30 Màn, Boss Phase 2, Màn 27/28, Brake, Skin Perks & Kinh tế Xu
-  - PHASE 8: Âm thanh chuyên sâu, Mixer, Master Compressor, Timer Safety & Boss MP3 Sync
-  - PHASE 9: Android Wrapper, `AndroidManifest.xml`, `build.sh`, `add_dex.py`, `icon.py` & `README.md`
-  - PHASE 10: Tách kiến trúc Module (`assets/css/*` + `assets/js/*`, không npm/bundler)
-  - PHASE 11: Mở rộng Test Tự động, Bump Version, Build APK cuối & Kiểm chứng gói
-- [PHẦN 4: MA TRẬN KIỂM THỬ HỒI QUY (AUTOMATED + MANUAL QA)](#phần-4-ma-trận-kiểm-thử-hồi-quy-automated--manual-qa)
-- [PHẦN 5: PHỤ LỤC THAM CHIẾU NHANH CHO AI THỰC THI](#phần-5-phụ-lục-tham-chiếu-nhanh-cho-ai-thực-thi)
+- **PHẦN 0:** Sổ tay vận hành, 10 luật tuyệt đối, 12 bẫy chết người & Checklist tiến độ
+- **PHẦN 1:** Báo cáo kiểm toán thực tế từ 3 ảnh lỗi & code v2.0 (18 mã lỗi `V3-01 → V3-18`)
+- **PHẦN 2:** Kiến trúc thiết kế v3.0 (Mermaid, Art Direction, 6 bậc Rarity + 32 skin, Boss 30 math, Silhouette Glow)
+- **PHẦN 3:** Hướng dẫn thực thi từng task chi tiết (`PHASE 0 → PHASE 8`, **43 task nguyên tử**)
+- **PHẦN 4:** Phụ lục Copy-Paste (Data 32 skin, code hazzards/silhouette/boss, i18n, test lines, QA matrix, Prompt giao việc)
 
 ---
 
-## PHẦN 0: HƯỚNG DẪN BẮT BUỘC CHO AI THỰC THI
+## PHẦN 0 — SỔ TAY VẬN HÀNH CHO AI THỰC THI
 
-### 0.1. Phạm vi & Quyền hạn (TUYỆT ĐỐI TUÂN THỦ)
+### 0.1. Môi trường & Quyền hạn
 
-| Hạng mục | Quy định |
-| :--- | :--- |
-| Thư mục làm việc chính | `/storage/emulated/0/Agents/Opencode/JupiterBird/flappy` |
-| Được phép sửa | `flappy/assets/index.html` (Phase 0→9), `flappy/assets/css/*` & `flappy/assets/js/*` (Phase 10+), `flappy/android/*`, `flappy/build.sh`, `flappy/add_dex.py`, `flappy/icon.py`, `flappy/version.json`, `flappy/.gitignore`, `flappy/README.md`, `flappy/tests/*.js` |
-| Được phép chạy | `node tests/smoke.js`, `node tests/i18n.js`, các test node mới, `./build.sh`, `git add`, `git commit` (sau mỗi Phase hoàn thành và PASS test!) |
-| **CẤM TUYỆT ĐỐI** | **`git push` / tạo release GitHub khi chưa hỏi user.** CẤM sửa/xoá `keys/flappy.keystore` hoặc đổi alias/mật khẩu ký (vì sẽ không cài đè được APK cũ). CẤM dùng `git checkout -- <file>` / `git reset --hard` khi chưa kiểm tra `git diff`. CẤM dùng `/tmp` (trên Termux dùng `$TMPDIR`). CẤM cài thêm gói `pkg`/`npm` khi chưa hỏi user. CẤM xoá dữ liệu save người chơi (mọi đổi schema `localStorage` phải migrate ngược). CẤM sửa/đánh lạc hướng test chỉ để "lách PASS" (chỉ sửa assertion khi spec trong kế hoạch thay đổi có chủ đích và có ghi rõ lý do!). |
+| Hạng mục | Giá trị |
+|---|---|
+| Thư mục gốc dự án | `/storage/emulated/0/Agents/Opencode/JupiterBird/flappy` |
+| Git repo | `flappy/.git` (luôn `cd flappy` trước khi chạy `git` / `node` / `./build.sh`) |
+| Shell | Termux `bash` trên Android (KHÔNG `sudo`, dùng `$TMPDIR`, KHÔNG dùng `/tmp`) |
+| Code nguồn sửa chính | `flappy/assets/js/*.js`, `flappy/assets/css/style.css`, `flappy/assets/index.html` |
+| Asset Android | `flappy/android/android_asset/` — **tự đồng bộ khi chạy `./build.sh`**, nhưng khi test nhanh có thể không cần copy tay |
+| Test tự động | `node tests/smoke.js` · `node tests/i18n.js` · `node tests/audit_suite.js` |
+| Build APK | `./build.sh` (tự đọc `version.json`, tự sync `assets/`, tự đóng gói `keys_alert.mp3`) |
+| File **CẤM ĐỤNG** | `keys/flappy.keystore`, `sdk/android.jar`, `assets/keys_alert.mp3`, `../opencode_forward.js` |
+| Quyền Git | Được phép `git commit` sau mỗi Phase. **CẤM `git push` / tạo GitHub Release** khi user chưa đồng ý rõ ràng! |
+| Cài package | **CẤM** cài thêm package Termux/npm mới. Mọi thứ chạy bằng pure Canvas2D + Node chuẩn. |
 
-### 0.2. Giao thức 6 bước bắt buộc cho MỌI Task
+### 0.2. 10 Luật Tuyệt Đối (Vi phạm = Fail)
 
-Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 bước theo đúng thứ tự:
+1. **Một task một lần.** Đọc code thật xung quanh dòng mục tiêu trước khi sửa.
+2. **Không bao giờ truyền `fitFontSize(...)` làm tham số 1 của `drawText(...)`!** `fitFontSize` trả về **số** (ví dụ `9`), KHÔNG phải chuỗi! (Chính lỗi này tạo ra 3 chữ `"9"` trong ảnh chụp Cốt Truyện!)
+3. **Mọi chuỗi tiếng Việt mới xuất hiện trên màn hình phải có key tương ứng trong `STRINGS.en` (`assets/js/02_i18n.js`).** Regex trong `tests/i18n.js` sẽ fail ngay nếu thiếu.
+4. **Không dùng `ctx.filter = 'blur(...)'` hay `shadowBlur` trong vòng lặp game/hazard!** Android WebView cũ và chế độ `desynchronized: true` cực kỳ chậm hoặc **bỏ qua hoàn toàn** `ctx.filter`. Mọi hiệu ứng glow/bloom/fog/blur phải làm bằng **gradient nhiều stop**, **alpha pass xếp lớp**, hoặc **offscreen canvas cache**.
+5. **Mọi `ctx.save()` phải có đúng 1 `ctx.restore()` tương ứng** (kể cả nhánh `return`/`continue` sớm).
+6. **Không phá hỏng tên biến/hàm global đang được module khác hoặc `tests/*.js` gọi.** Giữ nguyên thứ tự nạp `<script>` trong `assets/index.html`.
+7. **Không lộ chi tiết skin chưa sở hữu trong modal `XÁC NHẬN MUA`.** Luôn đi qua hàm `drawMysteryPreview(key, pvx, pvy, radius)` khi `!owned[key]`.
+8. **Không hardcode HP Boss 30 ở nhiều chỗ!** Duy nhất 1 hàm `storyStaminaFor(cfg, diffKey)` được dùng chung cho CẢ `startGame()` lẫn thẻ chọn màn `drawStoryCard()`.
+9. **Tôn trọng cấu hình Graphics (`gfx.particles`, `gfx.glow`, `gfx.bgDetail`, `gfx.visualTheme`)** ở mọi hiệu ứng mới để máy yếu vẫn mượt và Auto-FPS Guard vẫn hoạt động.
+10. **Giữ nguyên 100% skin đã mua của người chơi cũ** trong `localStorage` (`flappy.owned.v1`). Chỉ tăng giá mua mới và đổi vị trí sắp xếp/tier; KHÔNG xóa key skin cũ (`default`, `retro`, `pink`, `blackbird`, `vest`, `neon`, `nonla`, `redeyes`, `banhmi`, `ufo`, `ring`, `whale`, `galileo`, `robot`, `jupiter`, `phoenix`).
 
-1. **TÌM ANCHOR (Verify Anchor):** Dùng công cụ search/read đọc đúng đoạn code quanh dòng ghi trong task. **Không tin mù số dòng** vì các task trước có thể đã dịch dòng ±10–100 dòng.
-2. **XÁC NHẬN KHÔNG PHÁ CONTRACT:** Đọc danh sách "Bẫy AI yếu hay mắc" của task đó và kiểm tra `smoke.js`/`i18n.js` có assert chuỗi/getter/tọa độ liên quan hay không.
-3. **SỬA TỐI THIỂU, ĐÚNG SCOPE:** Chỉ sửa đúng logic của task hiện tại. Không tự ý reformat toàn bộ file, không xoá comment quan trọng, không gộp 3 task vào 1 lần sửa khổng lồ.
-4. **GIỮ CHUẨN i18n:** Mọi chuỗi tiếng Việt hiển thị mới (kể cả toast, nhãn cài đặt đồ hoạ, thông báo lỗi) **PHẢI** có key khớp 100% trong `STRINGS.en` (nếu không `tests/i18n.js` dòng 166–171 sẽ FAIL ngay lập tức!).
-5. **KIỂM CHỨNG:** Chạy tối thiểu:
-   ```bash
-   cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
-   node tests/smoke.js && node tests/i18n.js
-   ```
-   Nếu task có lệnh test bổ sung → chạy thêm lệnh đó. Nếu FAIL → sửa cho PASS trước khi chuyển sang task kế tiếp. **Không bao giờ bỏ qua task FAIL.**
-6. **CẬP NHẬT CHECKLIST & BÁO CÁO NGẮN:** Tick `[x]` vào bảng tiến độ `0.4` khi xong task. Cuối mỗi Phase: đồng bộ `assets/index.html` → `android/android_asset/index.html` (Phase 0→9) hoặc toàn bộ `assets/` (Phase 10+), chạy `./build.sh` (từ Phase 0.3 trở đi khi `build.sh` đã sửa xong), kiểm tra `unzip -l ../JupiterBird2011.apk`, rồi `git commit` đúng message mẫu ở Phụ lục 5.1.
-
-### 0.3. Top 15 "BẪY CHÍ MẠNG" AI yếu cực kỳ hay mắc trên repo này
-
-1. **BẪY #1 — `git checkout -- assets/index.html` làm mất 3,396 dòng code!**
-   `HEAD` (`65f28a9`) chỉ có 9,271 dòng, còn working copy thực tế có **11,469 dòng**. Phải hoàn thành **Task P0.1** (backup & commit baseline hiện tại) TRƯỚC mọi thứ khác!
-2. **BẪY #2 — `build.sh` KHÔNG copy lại `assets/index.html` và KHÔNG đóng gói `keys_alert.mp3`!**
-   Dòng 30 của `build.sh` dùng `[ ! -f android/android_asset/index.html ]` nên chỉ copy khi file đích chưa tồn tại. Dòng 60 chỉ zip `assets/index.html`, bỏ quên `assets/keys_alert.mp3`! Nếu chạy `./build.sh` trước khi sửa P0.3 thì APK sẽ mất tiếng Boss/Keys và chứa HTML cũ!
-3. **BẪY #3 — `tests/i18n.js` quét regex MỌI literal có ký tự `\u00C0-\u1EF9` trong toàn bộ JS!**
-   Kể cả chuỗi trong `console.log`, comment? (không, comment không nằm trong nháy đơn/kép, NHƯNG string có dấu trong nháy đơn/kép dù không hiển thị UI vẫn bị bắt lỗi `dictionary misses`!). Ngoại lệ duy nhất hiện tại là `Set(['Tiếng Việt', '×2'])`. Luôn thêm key tiếng Anh vào `STRINGS.en` trước `function tr(str)`!
-4. **BẪY #4 — `tests/smoke.js` và `tests/i18n.js` inject `window.__dbg` ngay trước `})();` cuối cùng!**
-   Không được thêm IIFE `})();` mới ở cuối file hoặc xoá `})();` gốc khi chưa cập nhật test loader (Phase 10). Không được đổi tên các biến/hàm mà `window.__dbg` truy cập trực tiếp (xem Phụ lục 5.4).
-5. **BẪY #5 — `time` ĐÓNG BĂNG khi `panel !== null`!**
-   Trong `frame()` dòng 11382, khi mở `settings`/`skins`/`levels`/`pause`..., `update(step)` không chạy nên `time` đứng yên. Mọi cooldown UI, xác nhận 2 chạm (`exitArmedAt`, `resetArmedAt`), hay thời gian mờ của `toast` **TUYỆT ĐỐI KHÔNG** dùng `time`, mà phải dùng đồng hồ thực `uiTime` (`Date.now() / 1000` hoặc `performance.now() / 1000`)!
-6. **BẪY #6 — `makeLayer()` tráo tạm biến toàn cục `ctx`!**
-   Dòng 754–758: `var real = ctx; ctx = g; draw(); ctx = real;` không có `try/finally`. Bất kỳ exception nào trong `draw()` sẽ làm `ctx` trỏ vĩnh viễn sang offscreen canvas đã bỏ → màn hình đen!
-7. **BẪY #7 — `smoke.js` dòng 930 ĐANG assert hành vi lỗi của Ghost (`ghost cannot collect coins`)!**
-   Khi đổi Ghost cho phép nhặt xu ở P7.4, **phải** cập nhật dòng 930 trong `tests/smoke.js`, không thì sẽ lặp vô hạn sửa đi sửa lại.
-8. **BẪY #8 — `smoke.js` dòng 2237 ĐANG assert `'SCORE'` tiếng Anh trên Dead Panel!**
-   Khi dịch `'SCORE'`/`'BEST'`/`'TAP TO RETRY'` sang `tr('ĐIỂM')` v.v., phải kiểm tra lại `smoke.js` (vì `smoke.js` chạy ở `LANG = 'vi'` mặc định!) VÀ `i18n.js` dòng 252 (chạy ở `LANG = 'en'`).
-9. **BẪY #9 — `smoke.js` stub `localStorage` KHÔNG có `removeItem` và `document` KHÔNG có `createElement('div').style`!**
-   Mọi hàm dùng `localStorage.removeItem`, `window.performance`, `window.visualViewport`, `window.matchMedia`, `document.body`, `ctx.createConicGradient`, `ctx.roundRect` **PHẢI** có guard kiểm tra tồn tại (`typeof ... === 'function'` hoặc `try/catch`).
-10. **BẪY #10 — `smoke.js` stub `Audio` bằng `FakeAudio` và kiểm tra thứ tự `pause` → `play`!**
-    Xem dòng 2158–2213 của `tests/smoke.js`. Đừng phá `stopKeysAlert()`, `lastKeysAlertTag`, `lastKeysPlaybackRate === 0.62`, `preservesPitch === false`, `bossRoarCount`.
-11. **BẪY #11 — `flappy/assets/index.html` có thể mất chữ tiếng Việt / mojibake nếu dùng encoding sai!**
-    Luôn đọc/ghi UTF-8 (`<meta charset="utf-8">`), không dùng escape lộn xộn.
-12. **BẪY #12 — `drawActivePowerIcons(x, y, startY)` đang bị thiếu tham số thứ 3 (`startY = undefined`)!**
-    Tạo `ay = NaN`, làm toàn bộ icon power-up tàng hình. Đã xếp sửa ở P1.1.
-13. **BẪY #13 — `add_dex.py` bắt buộc `resources.arsc` và `classes.dex` phải `ZIP_STORED` và căn lề 4 byte!**
-    Android 11+ từ chối cài APK nếu mất invariant này. Luôn dùng `add_dex.py` (không dùng lệnh `zip -r` thô!) và luôn chạy verify offset `mod 4 = 0`.
-14. **BẪY #14 — `smoke.js` chạy `requestAnimationFrame` giả với `clock += 16.7`!**
-    Mọi vòng lặp `for (let i = 0; i < 130; i++) frame()` tương đương ~2.17 giây. Đừng tăng độ trễ animation chết/boss quá 1.5–1.9s vì sẽ làm timeout/fail các assertion đếm frame (`recoverDead()` dòng 382).
-15. **BẪY #15 — Nhầm thư mục gốc `/JupiterBird` với `/JupiterBird/flappy`!**
-    Git repo nằm ở **`flappy/.git`**, KHÔNG phải thư mục cha! APK đầu ra nằm ở **`../JupiterBird2011.apk`** (tính từ `flappy/`).
-
-### 0.4. Bảng theo dõi tiến độ tổng thể (AI cập nhật sau mỗi task)
-
-- [x] **PHASE 0:** [x] `P0.1` · [x] `P0.2` · [x] `P0.3` · [x] `P0.4`
-- [ ] **PHASE 1:** [x] `P1.1` · [x] `P1.2` · [x] `P1.3` · [x] `P1.4` · [x] `P1.5` · `P1.3` · `P1.4` · `P1.5` · `P1.6` · `P1.7`
-- [x] **PHASE 2:** [x] `P2.1` · [x] `P2.2` · [x] `P2.3` · [x] `P2.4` · [x] `P2.5`
-- [x] **PHASE 3:** [x] `P3.1` · [x] `P3.2` · [x] `P3.3` · [x] `P3.4` · [x] `P3.5`
-- [x] **PHASE 4:** [x] `P4.1` · [x] `P4.2` · [x] `P4.3` · [x] `P4.4` · [x] `P4.5`
-- [x] **PHASE 5:** [x] `P5.1` · [x] `P5.2` · [x] `P5.3` · [x] `P5.4` · [x] `P5.5`
-- [x] **PHASE 6:** [x] `P6.1` · [x] `P6.2` · [x] `P6.3` · [x] `P6.4` · [x] `P6.5` · [x] `P6.6` · [x] `P6.7`
-- [x] **PHASE 7:** [x] `P7.1` · [x] `P7.2` · [x] `P7.3` · [x] `P7.4` · [x] `P7.5` · [x] `P7.6` · [x] `P7.7` · [x] `P7.8`
-- [x] **PHASE 8:** [x] `P8.1` · [x] `P8.2` · [x] `P8.3` · [x] `P8.4` · [x] `P8.5`
-- [x] **PHASE 9:** [x] `P9.1` · [x] `P9.2` · [x] `P9.3` · [x] `P9.4` · [x] `P9.5`
-- [x] **PHASE 10:** [x] `P10.1` · [x] `P10.2` · [x] `P10.3` · [ ] `P10.4` (optional, skipped) · [x] `P10.5`
-- [x] **PHASE 11:** [x] `P11.1` · [x] `P11.2` · [x] `P11.3` · [x] `P11.4`
-
----
-
-## PHẦN 1: BÁO CÁO ĐÁNH GIÁ TOÀN DIỆN (52 ĐIỂM CHƯA HỢP LÝ)
-
-Mức độ nghiêm trọng:
-- **P0 (Blocker):** Mất code, mất asset trong APK, lỗi bảo mật/XSS, crash/treo game, mất save.
-- **P1 (Critical):** Bug chức năng hỏng hẳn, UI chồng lấn bấm nhầm, hitbox sai lệch nghiêm trọng, giật lag nặng trên máy yếu.
-- **P2 (Major):** Bất hợp lý về thiết kế gameplay/cân bằng/kinh tế/âm thanh/trải nghiệm UX/kiến trúc.
-- **P3 (Polish):** Chính tả, nhất quán ngôn ngữ, thẩm mỹ, khả năng bảo trì, tài liệu.
-
-| ID | Mức | Mảng | Vị trí chính xác | Vấn đề thực tế & Tác động | Task sửa |
-| :--- | :---: | :--- | :--- | :--- | :---: |
-| **B01** | P0 | Git/Build | `flappy/` (`HEAD 65f28a9`) | 3,396 dòng code mới + `tests/smoke.js` (+429 dòng) + `keys_alert.mp3` chưa commit; `build/unsigned.apk` (binary) lại đang bị track trong git; `.gitignore` chỉ có `build/classes/**/*.class`. | P0.1, P0.2 |
-| **B02** | P0 | Build | `build.sh:30` | `[ ! -f android/android_asset/index.html ] && cp ...` chỉ copy khi file đích chưa có → build sau khi sửa `assets/index.html` sẽ âm thầm đóng gói HTML cũ! | P0.3 |
-| **B03** | P0 | Build | `build.sh:60` | Chỉ append `assets/index.html` vào APK, **bỏ quên `assets/keys_alert.mp3`** (dù APK cũ đang có do đóng gói tay). Chạy `./build.sh` sẽ mất toàn bộ tiếng Boss/Keys! | P0.3 |
-| **B04** | P0 | Security/Bug | `index.html:11412-11433` | `showUpdateBanner()` gán `el.innerHTML` trực tiếp từ `url` bên ngoài (DOM XSS), không guard `url` null (`url.split('/tag/')` crash), `REPO` dead code, `el.style = '...'` thiếu tương thích, thiếu `clearTimeout`, `compareVer` lỗi `NaN` với `'1.2-beta'`. | P1.4 |
-| **B05** | P0 | Safety/Save | `index.html:11020,11025,11382` | `exitArmedAt` & `resetArmedAt` dùng biến `time`, nhưng `time` **đóng băng** khi mở `panel === 'settings'` → cửa sổ xác nhận 2.5s **không bao giờ hết hạn**, bấm nhầm lần 2 sau 10 phút sẽ **XOÁ SẠCH SAVE**! | P1.2 |
-| **B06** | P0 | UI/Bug | `index.html:6587,6640,6661` | `drawActivePowerIcons(x, y, startY)` bị gọi với chỉ **2 tham số** (`startY === undefined`) → `ay = NaN` → **toàn bộ icon power-up đang kích hoạt tàng hình 100%!** | P1.1 |
-| **B07** | P0 | Robustness | `index.html:473-545` | `loadStores()` bọc toàn bộ trong 1 `try/catch`, không check `Array.isArray(arr)` (owned) hay `typeof === 'object'` (mixer, stars). Chỉ 1 key JSON hỏng làm bỏ qua toàn bộ việc load skin/story/stars/lang/daily! | P1.3 |
-| **B08** | P0 | Android | `MainActivity.java:29-40` | `openUrl(url)` không validate scheme (`http`/`https`) và không `try/catch ActivityNotFoundException` → crash app nếu không có trình duyệt hoặc rủi ro intent injection. | P9.1 |
-| **B09** | P1 | UI/Bug | `index.html:6664-6672` | `drawToast()` dùng `time` bị đóng băng khi mở modal panel → toast `'MÀN ĐÃ KHOÁ'`, `'THIẾU XU'`, `'HẾT LƯỢT HÔM NAY'` **không bao giờ biến mất** khi panel còn mở. | P1.2 |
-| **B10** | P1 | Robustness | `index.html:746-759` | `makeLayer()` gán tạm biến global `ctx = g` không có `try/finally` → nếu `draw()` throw thì global `ctx` hỏng vĩnh viễn (màn hình đen). Tương tự `buildSkinPreviews():806-819` đổi global `skin` không có `try/finally`. | P1.5 |
-| **B11** | P1 | UI/Overlap | `index.html:8052-8066` | Trên `W=360`: nút `daily` (`x=55..305, y=496..540`) **đè trực tiếp lên** `skinRect` (`x=298..352, y=488..542`) 7px! Trên `W=320` đè 14px! Nút `story` cũng chạm mép trên `skinRect` 4px! | P6.2 |
-| **B12** | P1 | UI/UX | `index.html:8064,9735` | Nút `journal` chỉ cao `28px` (dưới chuẩn Android 48dp); dòng gợi ý `FLOOR - 42 = 582` chỉ cách đáy nút `journal` (`576`) có **6px**! | P6.2 |
-| **B13** | P1 | UI/Notch | `index.html:9741,9802,8040,10310` | `MainActivity` bật `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`, nhưng toàn bộ HUD top (`y=10..46`: coin pill, pause/settings, chapter, close journal) **không có Safe Area inset** → bị tai thỏ/camera đục lỗ che khuất! | P2.3 |
-| **B14** | P1 | UI/Render | `index.html:10541-10625` | `drawPlayingHUD()` nằm **bên trong** `ctx.translate(sx, sy)` nên màn hình rung làm giật cả điểm số/thanh máu Boss/nút phanh, trong khi `drawPauseButton()` lại đứng yên! | P5.2 |
-| **B15** | P1 | UI/Render | `index.html:5276,10532` | Khi `shake > 0` (`sx ∈ [-6,6], sy ∈ [-6,6]`), `drawGround()` vẽ từ `-off` đến `W + 180` (có thể hở dải tím 6px ở mép trái/dưới!). | P5.2 |
-| **B16** | P1 | UI/Bug | `index.html:9724,9802,9811,9563,9540` | Pill xu cố định `82px` (ready) / `74px` (play) tràn khi ≥1000 xu; `drawSkinPanel():9563` offset cứng `-110px`; `drawSkinConfirm():9540` icon xu lệch cứng `-26px` đè lên số tiền ≥3 chữ số! | P6.3, P6.4 |
-| **B17** | P1 | UI/Bug | `index.html:9031-9055,9598,9610` | Shop skin không có scroll (thêm skin là tràn khỏi `H=720`); tên skin bị ép còn `7px` (`e.w - 72 = 60px`); nút `?` (`e.x+41`, 24×24) **đè lên hình preview chim** gây bấm nhầm! | P6.4 |
-| **B18** | P1 | UI/UX | `index.html:10142-10159` + `i18n.js:324` | Story Intro Card **không có nút Đóng/Quay lại**! Bấm nhầm màn buộc phải bấm Start → Pause → Main Menu mới đổi được màn khác! | P6.5 |
-| **B19** | P1 | UI/Bug | `index.html:10406` | Mục lục Nhật ký hardcode `i < 8` — thêm kỷ vật thứ 9 sẽ bị nuốt mất âm thầm! Nút close journal floating ở `W-40, y=28` thay vì bám vào khung sách. | P6.6 |
-| **B20** | P1 | Hitbox | `index.html:1513-1523,5780` | **Hàm sắt (Màn 28):** hình vẽ lúc ngậm cao ≈ `±22px`, nhưng hitbox elip lại có `jry = 58*0.65 + 12 = 49.7px` (cao **`99.4px`**, gấp >2 lần hình thật!) → chết oan giữa không khí! | P7.2 |
-| **B21** | P1 | Hitbox | `index.html:1503-1512,5742` | **Vòng thép 3D (Màn 27):** dùng hộp strip thẳng thay vì khoảng cách vành elip thật, và cộng `rimThick=10` thay vì nửa nét vẽ `5.5` → khe an toàn bị thu hẹp oan `~9px`! Ngoài ra luồn tâm (`|dx|<10`) ở Hard tốc độ `310px/s` chỉ kéo dài `0.032s`! | P7.2 |
-| **B22** | P1 | Perf/RAM | `index.html:762-804` | `buildLayers()` build sẵn toàn bộ **10 theme × 3 layer + 16 skin previews + sky + bird + monster ≈ 51 offscreen canvas** ngay lúc init và mỗi lần `resize()`! Trên máy 1080×2400 có thể ngốn **40–80 MB bitmap** và khựng vài trăm ms! | P3.1 |
-| **B23** | P1 | Perf/GC | Toàn file (86 dòng gradient) | `createRadialGradient`/`createLinearGradient` tạo mới **mỗi frame** trong `drawBossAttacks()`, `drawHazard()` (ring/jaw), `drawDanger()` (2 full-screen grad!), `drawPlayingHUD()` (Boss HP bar), `drawJournalPage()`. | P3.2 |
-| **B24** | P1 | Perf/FX | `index.html:6229-6258,6524-6541` | `crumbs`, `bursts`, `trailPts` liên tục cấp phát object mới và gọi `splice()`/`shift()` trong hot loop. `drawTrail():6341` tạo mảng `cols` 2 chiều mỗi frame! | P3.3 |
-| **B25** | P1 | Perf/Loop | `index.html:11373-11397` | `frame(ts)` dùng `if (!last)` (lỗi khi `ts === 0`), kiểm tra `paused` sau khi tính `dt`, liệt kê cứng 9 tên panel thay vì `if (panel)`, chia substep `Math.ceil(dt / 0.008)` gây jitter `2↔3` ở 60Hz (180–240Hz logic!), không có FPS cap/tuỳ chỉnh cho máy yếu/120Hz. `fxFrame` và `trailPts` chạy theo số substep thay vì thời gian thực! | P2.1 |
-| **B26** | P1 | Perf/UI | `index.html:9072-9080,8013` | `fitFontSize()` mutate `ctx.font` và gọi `measureText()` lặp mỗi bước `0.5px` không cache, chạy lại mỗi frame. `drawMedal():8013` dùng `shadowBlur = 10` mỗi frame khi mở Dead Panel. | P3.4 |
-| **B27** | P1 | Audio | `index.html:2401,2405,10689,10702,10711,10778,10821,10833` | Dùng `setTimeout`/`setInterval` wall-clock cho SFX nối tiếp và fade MP3 → vẫn kêu khi pause/lag/thoát về menu! Không có `masterGain` / `DynamicsCompressorNode` → stack volume `1.5×` gây rè/clip khi Boss gầm + Rush/Caught! | P8.1, P8.2 |
-| **B28** | P1 | Audio/Sync | `index.html:1715,1724` | `bossShatter()` phát `keys_alert.mp3` dài `maxMs: 4500ms` (fade `900ms`), nhưng `bossDeathT >= 2.3s` đã chuyển outro → âm thanh và hình ảnh lệch pha `2.2s`! | P8.3 |
-| **B29** | P1 | Input | `index.html:11285-11319` | `mousemove`/`mouseup` gắn vào `canvas` thay vì `window` → kéo thanh âm lượng hoặc giữ phanh ra ngoài mép canvas bị **kẹt cứng** `sliderActive`/`brakeHeld`. Desktop không kéo cuộn được list `levels`/`language`. Phím `Escape` trong `play` không mở Pause; `Space`/`Enter` không thao tác được trong panel. `touchstart` nút PHANH không gọi `ensureAudio()` và không kiểm `brakeOverheat > 0`. | P2.4 |
-| **B30** | P1 | Missing Feature | Toàn bộ hệ thống cài đặt | **Không hề có Cài đặt Đồ hoạ (Graphics Settings)** để phù hợp máy yếu/trung bình/mạnh (DPR, FPS cap, particle, trail, glow, background, shake, auto-downgrade). | PHASE 4 |
-| **B31** | P2 | Date Bug | `index.html:585,8098,9387` | `yesterdayKey()` trừ cứng `86400000ms` → lỗi mất/trùng streak vào ngày đổi giờ DST! `drawModeButtons()` gọi `syncDaily()` mỗi frame (60–120 lần/giây tạo `new Date()` thừa!). | P1.6 |
-| **B32** | P2 | Gameplay/Balance | `index.html:892,8247-8251` | `DIFFICULTIES`: cả `easy`/`normal`/`hard` đều có `hits: 15` giống hệt nhau! Riêng **Boss 30** dòng 892 lại cho **Easy = 10 hits, Normal = 15, Hard = 20** (ngược đời: Easy chết nhanh gấp đôi Hard!). | P7.1 |
-| **B33** | P2 | Gameplay/Boss | `index.html:1842-2215` | **Boss Red Key (Màn 30)** không có Phase 2 khi HP < 50% (chỉ thêm vết nứt mỹ thuật, nhịp và đòn giống hệt lúc đầy máu). `tentacle` (L2295) và `wave` (L2319) bỏ qua `birdR()` nên power-up `mini` vô tác dụng! Strike (L1754) teleport cứng chim về `(W*0.42, H*0.45)`. Rơi power-up `x2`/`magnet` vô dụng giữa trận boss. | P7.3 |
-| **B34** | P2 | Gameplay/Boss | `index.html:1637-1644,4362-4373` | Màn 27 (`rings`) & Màn 28 (`jaw`) được gắn cờ `boss`, nhưng `bossTick()` chỉ nháy màn hình mỗi 8 điểm (không có thanh tiến độ boss/phản hồi vỡ). Màn 24 (`rhythm: true`) vẽ `"BA TIẾNG GÕ"` ở `y=132..148` đè toast (`y=152`) và **không có tiếng gõ audio**! | P7.2, P7.7, P8.4 |
-| **B35** | P2 | Gameplay/Hazard | `index.html:1451,1444,1112,1333` | `shardDist(h) = 30 + h.t * 55` phình **vô hạn** (nhất là khi phanh ở Màn 28!). `vortex` chỉ hút dọc `vy` bỏ qua lực ngang. Endless `diagbolt` (mốc 52) spawn ngay giữa màn hình trên đầu chim. `jawPassed` (L1381) thưởng `'LÁCH HÀM!'` ngay cả khi bay tít ở rìa màn hình không hề đi qua hàm! | P7.2, P7.5 |
-| **B36** | P2 | Gameplay/Powerup | `index.html:1292,6590-6599,2482` | `ghost` chặn nhặt xu (phạt ngược người chơi!); `drawActivePowerIcons()` không nhân hệ số `1.25×` của Galileo và không hiện số viên `rocketShots`; `slowUntil` ghi mô tả chung nhưng không làm chậm hazard (chỉ đẩy lùi keys). | P7.4 |
-| **B37** | P2 | Gameplay/Skins | `index.html:2378-2390,9012-9029,6261-6291` | **Phượng Hoàng (214 xu)** không hồi sinh được khi chết `'faint'` (hết stamina) → vô dụng ở 21/30 màn Story! **Bánh Mì (108 xu)** bị thiếu trong `TRAIL_SKINS` dù comment nói `>= banhmi`, còn `neon` (56 xu) lại có. **Nón lá (141 xu)** chỉ giảm nửa thời gian choáng nhưng đắt hơn `whale` (138), `ring` (124), `ufo` (116), `banhmi` (108)! | P7.6 |
-| **B38** | P2 | Economy | `index.html:2362-2367,868-875,9012` | Tổng giá 15 skin là **1,632 xu**, nhưng Story màn 1–29 thưởng **0 xu**, đánh thắng Hard (3★) thưởng **0 xu thêm**, chơi Daily ván 2–3 thưởng **0 xu** — chỉ có duy nhất +500 xu khi phá đảo màn 30 lần đầu! | P7.6 |
-| **B39** | P2 | Story/Pacing | `index.html:8398-8436` | Nhảy độ khó gãy nhịp: Màn 19 (`goal 50/Hard 87`), Màn 20 (`goal 70/Hard 109`, `speed 1.30`) rồi Màn 21 tụt xuống `goal 18, speed 0.98, gap 176` (dễ hơn Màn 5!). Đánh chữ `'PHẦN 1 — HẾT'` / `'PHẦN 2 — HẾT'` / `'— CHỜ PHẦN 3 —'` không nhất quán giữa data và `STRINGS.en`. | P7.7, P7.8 |
-| **B40** | P2 | UI/Dead | `index.html:9824,9905-9930,11174-11188` | Đợi **1.5s** mới hiện Dead Panel và **1.9s** mới cho bấm thử lại ngay cả khi chết rơi đất/kiệt sức (không có 3 keys đánh!). Thiếu nút **Chọn màn** khi chết ở Story. Bấm `BACK TO MENU` luôn ép `mode = 'endless'`. | P6.7 |
-| **B41** | P2 | UI/Shop | `index.html:11067,9505-9507,9624-9643` | Mua xong skin đóng luôn shop (`panel = null`) không cho xem/trang bị/mua tiếp. `drawSkinConfirm()` vẽ 2 lớp overlay đen chồng nhau (~79%). `infoFor` popup không có nút `X` và thiếu `fitFontSize`. | P6.4 |
-| **B42** | P2 | UI/Responsive | `index.html:724-744,10143,9965` | `resize()` không dùng `visualViewport`, không clamp tỷ lệ màn rộng (tablet/desktop bị dàn ngang quá rộng làm gameplay quá dễ/boss bay quá xa!). `storyCardLayout()` không clamp `H - 24` dễ tràn khi dịch EN dài. `levelSelectLayout()` chữ `7.5px` khó đọc. | P2.2, P6.5 |
-| **B43** | P2 | i18n/Copy | `index.html:8597,8550,9268,9720,9890,11420,1218` | Lỗi chính tả **`"VỐT CÁNH"`** (phải là `"VỖ CÁNH"`), **`"SÚT ĐỘNG!"`** (nên là `"CHẤN ĐỘNG!"`), trùng `"HIỂM HỌA"`/`"HIỂM HOẠ"`, lộn xộn dấu `"KHOÁ"`/`"Khóa"`, `"XOÁ"`, `"HỦY"`. Hardcode tiếng Anh `'SCORE'`, `'BEST'`, `'TAP TO RETRY'` trong chế độ VI! `showUpdateBanner` dùng `'moi'` thiếu dấu và `'click để tải'` trên mobile. | P1.7, P6.7 |
-| **B44** | P2 | Android | `MainActivity.java:46,49,55,101-117`, `styles.xml:5`, `Manifest:4,19` | `windowBackground` màu `#4ec0ca` (xanh Flappy) lệch hẳn `#120a2b` (chớp xanh khi mở app!). Không có `onBackPressed()` (bấm Back thoát thẳng app!). `FLAG_KEEP_SCREEN_ON` bật mãi kể cả khi Pause/Menu. `targetSdk 33` đã cũ (nên nâng 35 khi `android.jar` hỗ trợ hoặc ghi rõ điều kiện). `setAllowFileAccess(true)` thừa cho `android_asset`. Không quản lý Audio Focus. | P9.1, P9.2 |
-| **B45** | P2 | Build | `build.sh:27,43-44,60,62-68` | Chạy `python3 icon.py` (533 dòng!) mỗi lần build dù icon không đổi. Version hardcode ở **3 nơi** (`version.json`, `CURRENT_VERSION`, `build.sh --version-code/--version-name`). Password keystore hardcode thẳng trong script. Không kiểm tra `zipalign`/verify chữ ký cuối. | P9.3 |
-| **B46** | P2 | Perf/Storage | `index.html:1298` | `saveCoins()` gọi `localStorage.setItem` đồng bộ trên **từng đồng xu một** (nên debounce/save khi kết thúc chuỗi hoặc cuối frame/die/pause/visibilitychange). | P3.5 |
-| **B47** | P2 | Architecture | `index.html` (11,469 dòng, 280 hàm) | 1 file khổng lồ duy nhất: `drawBirdBody` 962L, `storyLevelConfig`+data 746L, `handleTap` 491L, `drawBossAttacks` 490L, `drawStoryBackground` 471L, `update` 322L, `drawHazard` 311L, `drawRedThing` 300L. Rất khó bảo trì, dễ conflict và làm AI yếu mất context. | PHASE 10 |
-| **B48** | P2 | Art/VFX | `index.html:2790-2960,6524-6585` | Không có bảng màu/token thiết kế thống nhất (tông cũ pha lẫn nâu kem `#fdf5d8` kiểu Flappy với tím neon `#120a2b` của Sao Mộc). Không có hàm `shakeScreen()` tập trung (gán tay `shake = ...` khắp nơi, ghi đè yếu→mạnh hoặc ngược lại). Không có hitstop (micro freeze-frame), speedlines, hay feedback nút bấm. | P5.1, P5.2, P5.3 |
-| **B49** | P3 | Audio | `index.html:333-340,10657-10853` | Mixer mặc định **4/6 nhóm ở `1.5` (150% max!)** không còn headroom để tăng. Thiếu SFX cho nút UI tap, mở/đóng panel, mua skin, chuyển trang nhật ký, phanh/quá nhiệt, luồn tâm combo tăng cao độ (pitch climb), tiếng gõ màn 24, nhạc nền ambient nhẹ có nút bật/tắt riêng. | P8.4, P8.5 |
-| **B50** | P3 | Code Smell | `index.html:1006,11400,248` | `var REPO = 'Dat-12/JupiterBird';` khai báo nhưng không dùng (hardcode lại ở dòng 11440). `drawBird()` line 7974 hardcode `if (skin === 'nonla') drawNonlaFlag();` ngoài `skinGlow()`. `shadeHex()` ở dòng 248 (top-level report đếm 217L tới hàm tiếp theo do nằm cạnh constant). `smoke.js` chỉ test 1 tỷ lệ `360×780` (và 1 check cuối `320px`). | P1.4, P7.6, P11.1 |
-| **B51** | P3 | Docs | `README.md:1-54` | Lỗi thời nặng: mô tả v1.0 (~200KB), tuyên bố "không cần quyền mạng / không cần Internet" mâu thuẫn `AndroidManifest.xml:4` (`INTERNET` cho `checkUpdate()`), thiếu hướng dẫn Story 30 màn, Boss, Skin, Daily, Graphics Settings, `tests/i18n.js`, cách build an toàn. | P9.5 |
-| **B52** | P3 | Unused/Junk | Root `/opencode_forward.js`, `flappy/shots/*`, `flappy/graphify-out/` | Cần giữ `opencode_forward.js` nếu user đang dùng port forward (KHÔNG tự xoá!), nhưng kiểm tra `.gitignore` để không commit `build/` artifacts, `*.apk`, `__pycache__/`, `.rebuild.lock`. | P0.2, P9.5 |
-
-> **Lưu ý kiểm chứng chính xác:** Static scan ban đầu đếm `ctx.save = 76, ctx.restore = 77` trong `assets/index.html`, nhưng đã kiểm tra tay `drawBossAttacks` dòng 4011/4081/4261 → dòng 4081 là early-exit `ctx.restore(); continue;` hoàn toàn cân bằng runtime. **Không sửa nhầm chỗ đó!**
-
----
-
-## PHẦN 2: KIẾN TRÚC ĐÍCH, DESIGN SYSTEM & HỆ THỐNG CÀI ĐẶT ĐỒ HOẠ
-
-### 2.1. Sơ đồ phụ thuộc giữa các Phase
-
-```mermaid
-flowchart TD
-    P0["PHASE 0: Baseline Git + Build Fix"] --> P1["PHASE 1: Bug P0/P1 + State Safety"]
-    P1 --> P2["PHASE 2: Frame Loop + Resize + SafeArea + Input"]
-    P2 --> P3["PHASE 3: Lazy Cache + Grad Cache + Object Pool"]
-    P3 --> P4["PHASE 4: Detailed Graphics Settings"]
-    P4 --> P5["PHASE 5: Art Redesign + ScreenShake + VFX"]
-    P5 --> P6["PHASE 6: UI/UX + HUD + Panels Overhaul"]
-    P6 --> P7["PHASE 7: Gameplay + Boss P2 + Balance + Economy"]
-    P7 --> P8["PHASE 8: Audio Mixer + Compressor + MP3 Sync"]
-    P8 --> P9["PHASE 9: Android Wrapper + Build + Docs"]
-    P9 --> P10["PHASE 10: Modularize index.html -> css/ + js/"]
-    P10 --> P11["PHASE 11: Full Test Suite + Version Bump + Final APK"]
-```
-
-### 2.2. Định hướng Mỹ thuật mới: "Jupiter Synth-Cosmos" (Cohesive Design System)
-
-Mục tiêu: loại bỏ cảm giác "chắp vá" giữa giấy kem Flappy cũ (`#fdf5d8`) với bầu trời tím Sao Mộc (`#120a2b`), đồng thời vẫn giữ sự ấm áp đặc trưng của Jupiter Bird 2011 (với **Theme toggle** trong Graphics/Settings: `Mặc định: Synth-Cosmos` / `Cổ điển: Retro 2011` để không làm mất lòng người chơi cũ!).
-
-```js
-var UI_THEME = {
-  cosmos: {
-    bgDeep: '#0e0720',
-    panelBg: 'rgba(20, 14, 42, 0.94)',
-    panelBorder: '#f4b860',
-    panelInner: 'rgba(130, 210, 255, 0.22)',
-    textPrimary: '#fff6de',
-    textSecondary: '#b8c4e0',
-    accent: '#ff9f43',
-    accentEdge: '#7a3408',
-    primary: '#3dd68c',
-    primaryEdge: '#155e3c',
-    info: '#48b8ff',
-    infoEdge: '#184b7a',
-    danger: '#ff5c6c',
-    dangerEdge: '#6e1622',
-    muted: '#5e5d7a',
-    mutedEdge: '#2e2d40',
-    gold: '#ffd75e',
-    backdrop: 'rgba(6, 3, 16, 0.72)'
-  },
-  classic: {
-    bgDeep: '#120a2b',
-    panelBg: '#fdf5d8',
-    panelBorder: '#c9b46a',
-    panelInner: 'rgba(255,255,255,0.85)',
-    textPrimary: '#5a3a1a',
-    textSecondary: '#8a6a2f',
-    accent: '#f6a13a',
-    accentEdge: '#7a4a12',
-    primary: '#6bbf4a',
-    primaryEdge: '#3f7a2a',
-    info: '#5a86b8',
-    infoEdge: '#2f4f72',
-    danger: '#d64545',
-    dangerEdge: '#7a1f1f',
-    muted: '#8a6a3a',
-    mutedEdge: '#5a3f1a',
-    gold: '#ffd75e',
-    backdrop: 'rgba(0,0,0,0.48)'
-  }
-};
-```
-
-Quy chuẩn kích thước UI bắt buộc (mọi màn từ `W = 320` đến `W = 540`, cao `H = 720`):
-- **Touch target tối thiểu:** `h >= 40` (ưu tiên `44–48`) cho mọi nút bấm chính; nút icon vuông tối thiểu `44×44`; nút `×` đóng panel có hitbox tối thiểu `40×40` (hình vẽ vẫn gọn đẹp!).
-- **Cỡ chữ tối thiểu:** không chữ nào nhỏ hơn **`9px`** trên logical canvas `720px` (loại bỏ hoàn toàn chữ `7–7.5px`!).
-- **Padding ngoài tối thiểu:** `SAFE_TOP` (từ `visualViewport`/CSS inset/fallback `20px` trên Android cutout) và `SAFE_BOT` (`12px`), lề trái/phải ≥ `12px`.
-- **Tỷ lệ ngang (`W`):** clamp vùng chơi trong `[320, 480]` căn giữa bằng letterbox sao trời (`WORLD_W`) trên tablet/desktop để độ khó & Boss attack không biến dạng (chi tiết ở P2.2).
-
-### 2.3. Thiết kế Hệ thống Cài đặt Đồ hoạ (`flappy.gfx.v1`)
-
-Lưu trong `localStorage` key `'flappy.gfx.v1'`. Schema JSON:
-
-```json
-{
-  "preset": "high",
-  "resScale": 1.0,
-  "fpsCap": 0,
-  "particles": 2,
-  "trail": 2,
-  "bgDetail": 2,
-  "glow": 2,
-  "shake": 1.0,
-  "visualTheme": "cosmos",
-  "autoFps": true
-}
-```
-
-| Preset | `resScale` (nhân DPR, trần 2.0) | `fpsCap` | `particles` | `trail` | `bgDetail` | `glow` | `shake` | Mục tiêu thiết bị |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **`ultra_low` (Siêu thấp)** | `0.65` (DPR trần 1.0) | `30` | `0` (Tắt) | `0` (Tắt) | `0` (Nền phẳng tĩnh) | `0` (Tắt) | `0` (Tắt) | Máy Android RAM ≤ 2GB, WebView yếu |
-| **`low` (Thấp)** | `0.75` (DPR trần 1.25) | `60` | `1` (50%, cap 24) | `1` (Đơn giản 5 điểm) | `1` (Ít mây, tắt sao nháy) | `0` (Tắt grad/vignette) | `0.5` | Máy tầm thấp, tiết kiệm pin |
-| **`medium` (Trung bình)** | `1.0` (DPR trần 1.5) | `60` | `2` (100%, cap 48) | `2` (Đầy đủ 10 điểm) | `1` (Parallax cơ bản) | `1` (Dùng sprite cache) | `1.0` | Máy tầm trung (mặc định an toàn) |
-| **`high` (Cao)** | `1.0` (DPR trần 2.0) | `0` (Theo màn 60/90/120Hz) | `2` (100%, cap 64) | `2` (Full + glow lớp ngoài) | `2` (Full parallax + hiệu ứng sống) | `2` (Full glow + vignette + hitstop) | `1.0` | Máy khỏe / flagship |
-| **`custom` (Tuỳ chỉnh)** | Người chơi tự chọn bất kỳ mục nào | | | | | | | Tự chuyển sang `'custom'` khi đổi 1 mục lẻ |
-
-> **Auto-FPS Guard (`autoFps: true`):** Trong lúc `state === 'play' && !panel`, theo dõi trung bình trượt `fpsAvg` trong `3.0s` (bỏ qua 2s đầu sau `startGame` / `resume`). Nếu `fpsAvg < 38` và `preset !== 'ultra_low'` (chỉ gợi ý 1 lần/phiên!), hiện toast không chặn màn hình: `'FPS THẤP — HÃY GIẢM ĐỒ HOẠ TRONG CÀI ĐẶT'`. **Không tự ý giật hạ đồ hoạ giữa lúc chơi Boss** (tránh làm người chơi khó chịu).
-
-### 2.4. Kiến trúc Module sau Phase 10 (KHÔNG cần npm/bundler!)
+### 0.3. Quy trình 6 bước bắt buộc cho MỖI task
 
 ```text
-flappy/assets/
-├── index.html                  # Shell HTML mỏng (~80 dòng), load CSS + JS theo đúng thứ tự
-├── keys_alert.mp3              # Giữ nguyên (packed ZIP_STORED hoặc DEFLATED đã test)
-├── css/
-│   └── style.css               # Stylesheet + CSS safe-area probe vars
-└── js/
-    ├── 01_config.js            # Constants, UI_THEME, GFX_PRESETS, SKIN_ORDER/PRICES/NAMES/INFO/ACCENT, DIFFICULTIES, PIPE_THEMES, GROUND_THEMES
-    ├── 02_i18n.js              # STRINGS.en, LANG, LANG_OPTIONS, tr(), setLang()
-    ├── 03_storage.js           # Safe localStorage helpers, loadStores(), save*(), migrations, daily RNG (mulberry32)
-    ├── 04_story_data.js        # STORY_LEVELS (30 màn + artifact + journal + ending lines)
-    ├── 05_state.js             # Runtime state vars, pool declarations, uiTime, shakeScreen(), resetChase()
-    ├── 06_audio.js             # AudioContext, masterGain, compressor, MIXER_GROUPS, SFX, UI SFX, ambient, keys_alert.mp3 controller
-    ├── 07_layers.js            # Lazy offscreen caches (pipe/cap/ground/sky/glow sprites/bird/monster/skinPreview), resize(), safe makeLayer()
-    ├── 08_fx.js                # Object pools (crumbs, bursts, trailPts), skinTrailFx, skinFlapFx, skinGlow, hitstop, speedlines
-    ├── 09_world.js             # spawnPipe, coins, hazards, powerups, updateCoins, updateHazards, hitsPipe/Hazard/Lethal, hitPipe
-    ├── 10_boss.js              # BOSS_SKILLS, Boss Phase 2, updateBossFight, updateBossFx, updateBossSkills, Boss draw fns, RedThing
-    ├── 11_render_world.js      # drawSky, drawStoryBackground, drawCloud, drawHills, drawGround, drawPipes, drawHazard, drawRingFront, drawBirdBody, drawKeyMonster, drawCameo
-    ├── 12_ui_layout.js         # Safe-area metrics, fitFontSize cache, wrapText cache, tất cả *Layout() & *Rect()
-    ├── 13_ui_draw.js           # drawReady, drawPlayingHUD, drawDeadPanel, drawPause, drawSettings, drawGraphics, drawMixer, drawLanguage, drawSkin, drawDaily, drawLevelSelect, drawStoryCard, drawJournal, drawToast
-    ├── 14_input.js             # handleTap, touch/mouse/wheel/keyboard listeners, window blur/mouseup/visibilitychange, exit/reset/backHandler
-    ├── 15_update_main.js       # startDaily, startGame, flap, die, outro, openStoryClear, update(dt), render(), frame(ts), checkUpdate(), bootstrap
-    └── 99_boot.js              # Gọi loadStores/checkUpdate/resize/resetToReady/rAF
+Bước 1 — ĐỌC:    Mở đúng file & khoảng dòng ghi trong task. Tìm grep nếu dòng lệch.
+Bước 2 — SOẠN:   Xác nhận không ảnh hưởng biến global / save-restore / i18n / hitbox.
+Bước 3 — SỬA:    Sửa tối thiểu, sạch sẽ, không reformat cả file.
+Bước 4 — TEST:   Chạy `node tests/smoke.js && node tests/i18n.js && node tests/audit_suite.js`
+                 (ở Phase 3–4 chỉ chạy mỗi cuối cụm nếu task thuần render, nhưng luôn chạy cuối Phase!).
+Bước 5 — ĐỐI CHIẾU: Kiểm tra điều kiện "Tiêu chí xong" của task. Nếu fail → sửa đến khi PASS.
+Bước 6 — TICK:   Đổi `[ ]` thành `[x]` ở bảng 0.4 bên dưới. Hết Phase → `git commit`.
 ```
 
-**Lưu ý quan trọng về phạm vi biến (Scope):** Mọi file `js/*.js` chạy chung dưới 1 namespace `window.JB = window.JB || {}` (hoặc script nối IIFE đơn giản `build`/VM loader trong `smoke.js`/`i18n.js`). Cách đơn giản nhất cho AI yếu: mỗi file khai báo hàm/biến trên `window.JB` HOẶC bọc toàn bộ `01..99` thành 1 global scope sạch không rò rỉ ra `window` (chi tiết chính xác từng dòng code ở **PHASE 10**!).
+### 0.4. 12 Bẫy Chết Người Của Dự Án Này
+
+| # | Bẫy | Hậu quả nếu dính | Cách tránh |
+|---|---|---|---|
+| 1 | `fitFontSize(str, maxW, size, minSize)` trả về **NUMBER** (`9`), không phải string | Hiển thị số `"9"` thay vì tên chương (đã xảy ra ở `13_ui_draw.js:1196`!) | Viết đúng: `drawText(tr(hd.label), x, y, fitFontSize(hd.label, maxW, 9, 8), ...)` |
+| 2 | `drawSettingsButton()` / `drawSkinButton()` vẽ sau `drawStoryCard()` khi `state === 'ready'` | Nút `SKIN` và bánh răng hiện mờ xuyên qua nền tối modal (đã xảy ra!) | Thêm điều kiện `&& !panel` ở `11_render_world.js:2890` |
+| 3 | `levelSelectLayout()` đặt `view.y = py + 74` sát `SAO` ở `py + 63` | Dòng `.../90 SAO` bị clip/dính đè lên header chương 1 | Tăng `view.y = py + 82`, `view.h = ph - 100`, dịch `SAO` lên `py + 63` có nền pill |
+| 4 | `drawRingFront(h)` vẽ **sau** `drawBird()` để tạo chiều sâu 3D cổng thép | Nếu vẽ toàn bộ cổng trong `drawHazard(h)` thì chim sẽ bay *sau* cả cổng hoặc *trước* cả cổng | Giữ nguyên 2 pass: nửa sau trong `drawHazard()`, nửa trước trong `drawRingFront()` |
+| 5 | Hitbox `vortex`, `meteor`, `storm`, `jaw`, `ring`, `shards`, `plasma`, `diagbolt`, `satellite` nằm trong `09_world.js` | Vẽ hình to hơn hitbox quá nhiều → người chơi thấy "vô lý", vẽ nhỏ hơn → chết oan | Mọi visual mới bám sát bán kính va chạm `h.r` / `PLASMA_R` / `h.rx` (cho phép glow mờ vượt ngoài `h.r` nhưng lõi đặc phải khớp `h.r`!) |
+| 6 | `tests/audit_suite.js:220` hardcode `d.SKIN_ORDER.length === 16` | Fail ngay khi thêm 16 skin mới! | Cập nhật thành `32` ở **Task `P8.1`** (cùng lúc với smoke/i18n) |
+| 7 | `tests/smoke.js:1692–1735` hardcode `bossKeyWait` (`18/24/30`) và `staminaMax` (`18/14/10`) | Fail khi cân bằng Boss 30! | Cập nhật đồng bộ ở **Task `P8.1`** (xem bảng dòng chính xác ở Phần 4.5) |
+| 8 | `04_story_data.js` định nghĩa `SKIN_ORDER` nhưng `02_i18n.js` định nghĩa `SKIN_PRICES` | Quên thêm 1 skin vào `SKIN_PRICES` hoặc `STRINGS.en` sẽ gây lỗi `price=0` hoặc fail `i18n.js` | Cross-check bằng script `node` tự động ở Task `P7.6` đảm bảo 32/32 khớp ở cả 5 bảng |
+| 9 | `bossEmberSpec()` + `fireBossEmberBurst()` dùng `gRand` cho **tốc độ** lẫn **góc** | Đạn wave sau bay nhanh hơn đạn wave trước → đuổi kịp và **bít kín kẽ hở**! | Dùng **tốc độ cố định theo từng wave** + **góc chia khe tất định** + luôn có ít nhất 1 khe mở `>= 56px` tại vị trí chim |
+| 10 | `makeLayer(w, h, fn, ox, oy)` trong `07_layers.js` vẽ với `DPR` | Dùng `ctx.createRadialGradient` quá to hoặc tạo mới `canvas` mỗi frame sẽ giật tụt FPS + OOM trên Android | Chỉ tạo offscreen canvas **1 lần** trong `buildSkinPreviews()` / `buildHazardTextures()`, tái sử dụng qua mọi frame |
+| 11 | `tests/smoke.js` giả lập Canvas2D mock đơn giản (thiếu một số method ít gặp như `createConicGradient`, `ellipse` nâng cao, `roundRect`, `setLineDash` biến thể, `globalCompositeOperation` đặc biệt) | Crash `TypeError: ctx.xxx is not a function` khi chạy Node test! | Không dùng `ctx.roundRect`, `ctx.createConicGradient`, `ctx.filter`. Mọi `ctx.globalCompositeOperation` phải reset về `'source-over'` (và chỉ dùng `'lighter'` / `'screen'` nếu đã guard). Dùng helper `rr()` có sẵn! |
+| 12 | `drawText()` mặc định dùng `LANG` + `tr()` | Gọi `drawText('...', ...)` cho chuỗi ghép động có số (VD `'30/90 SAO'`) sẽ không match key i18n | Tách phần tĩnh qua `tr()`: `earned + '/' + total + ' ' + tr('SAO')` |
+
+### 0.5. Bảng Tiến Độ Tổng Thể (Tick `[x]` khi hoàn tất)
+
+#### PHASE 0 — Khởi động & Sao lưu
+- [x] `P0.1` Xác nhận baseline git sạch & backup `assets/` + `tests/` vào `$TMPDIR/jb_v3_backup`
+- [x] `P0.2` Chạy xác nhận 3 test gốc (`smoke.js`, `i18n.js`, `audit_suite.js`) đều PASS
+- [x] `P0.3` Kiểm tra nhanh hỗ trợ mock Canvas2D trong `tests/smoke.js` & `tests/audit_suite.js`
+
+#### PHASE 1 — Sửa sạch lỗi giao diện từ 2 ảnh chụp
+- [x] `P1.1` Sửa bug chữ `"9"` ở tiêu đề chương Cốt Truyện (`13_ui_draw.js:1196`) + thêm nền vạch màu sang trọng
+- [x] `P1.2` Sửa lỗi dòng `.../90 SAO` bị clip/chồng lên header trong `drawLevelSelect` + `levelSelectLayout` + thêm fade top/bottom
+- [x] `P1.3` Ẩn nút `SKIN` và bánh răng Cài Đặt khi đang mở bất kỳ modal nào (`11_render_world.js:2890`)
+- [x] `P1.4` Tạo hàm dùng chung `storyStaminaFor(cfg, diffKey)` để thẻ màn Boss 30 hiện **ĐÚNG** số HP thực tế
+- [x] `P1.5` Audit toàn bộ chỗ gọi `fitFontSize(` trên mọi file JS để đảm bảo 0 lỗi truyền nhầm tham số tương tự
+
+#### PHASE 2 — Modal `XÁC NHẬN MUA` bí ẩn (Silhouette Glow + Fog)
+- [ ] `P2.1` Xây dựng cache `skinSilhouetteLayers[key]` bằng offscreen canvas (giữ nguyên dáng chim, tô tối sâu + rim highlight mờ)
+- [ ] `P2.2` Viết hàm `drawMysteryPreview(key, cx, cy, r, tierKey)` (bóng mờ bí ẩn + vòng aura nhấp nháy theo bậc màu + sương mù xoáy nhẹ + dấu `?` bán trong suốt)
+- [ ] `P2.3` Cập nhật `drawSkinConfirm(L)` gọi `drawMysteryPreview` + badge bậc màu rarity + khung viền màu tier
+- [ ] `P2.4` Nâng cấp ô skin chưa mở trong `drawSkinPanel()` cũng hiện dáng bóng mờ bí ẩn nhẹ (đồng bộ phong cách với modal xác nhận)
+
+#### PHASE 3 — Đại tu đồ hoạ "Ồ WOW": Toàn bộ 9 Hazard thoát mác "nhựa"
+- [ ] `P3.1` Thêm bộ helper đồ hoạ điện ảnh dùng chung `fxNoise`, `drawVolumetricGlow`, `drawElectricArc`, `drawDebrisRing`, `hazardTexCache` trong `assets/js/08_fx.js`
+- [ ] `P3.2` Lột xác `vortex` → **Hố Xoáy Hấp Dẫn Sao Mộc (Accretion Black-Storm)** (đĩa bồi tụ xoắn nhiều tầng, tia vật chất bị hút vào, viền Doppler sáng/tối, tia cảnh báo không gian)
+- [ ] `P3.3` Lột xác `storm` → **Siêu Bão Sấm Sét Sao Mộc (Volumetric Supercell Storm)** (xóa vĩnh viễn "hình elip màu tím"!! Thay bằng nhiều tầng mây xoáy tích điện dày đặc, lõi xoáy mắt bão, vệt mưa ion rơi chéo, tia sét nhánh nội bộ chớp ngẫu nhiên, bụi điện tử bay quanh)
+- [ ] `P3.4` Lột xác `meteor` → **Thiên Thạch Rực Cháy Khí Quyển (Re-entry Bolide)** (thân đá bazan nhiều mặt sáng/tối 3D, vết nứt dung nham phát sáng bên trong, sóng xung kích hình nón Mach ở đầu, đuôi plasma nóng trắng→cam→đỏ khói xám + mảnh vỡ li ti rơi phía sau)
+- [ ] `P3.5` Lột xác `plasma` → **Cầu Sét Từ Trường (Magnetar Plasma Sphere)** (lõi trắng xanh quá nhiệt, 2 vòng từ trường nghiêng 3D xoay ngược chiều, hồ quang điện sống động, hiệu ứng gợn năng lượng ngoài rìa)
+- [ ] `P3.6` Lột xác `diagbolt` → **Tia Sét Thượng Tầng (Atmospheric Mega-Lightning)** (báo hiệu đường plasma mỏng + hạt tích điện tụ lại, khi giật: tia chính + 3–4 nhánh phụ phân nhánh kiểu fractal, hào quang ion hóa xanh tím & tia lửa ở đỉnh/chân)
+- [ ] `P3.7` Lột xác `satellite` → **Xác Vệ Tinh Quỹ Đạo Hư Hỏng (Derelict Orbital Wreck)** (khung kim loại xước ánh specular, tấm pin mặt trời chia ô phản chiếu ánh sao, đĩa ăng-ten parabol, đèn báo đỏ nhấp nháy, tia khói/tia lửa chập điện rò rỉ)
+- [ ] `P3.8` Lột xác `ring` → **Cổng Gia Tốc Không Gian 3D (Orbital Warp Gate)** (2 nửa trước/sau tách lớp sâu, thân hợp kim vát cạnh ánh kim, vòng năng lượng chạy quanh mép trong, 4 chốt neo phát sáng, chớp cực quang khi luồn tâm thành công!)
+- [ ] `P3.9` Lột xác `jaw` → **Hàm Nghiền Cơ Khí Hạng Nặng (Hydraulic Crusher Jaws)** (thép công nghiệp tối màu xước kim loại, gân gia cường, pittông thuỷ lực, đèn cảnh báo hazard vàng-đen nhấp nháy, răng cưa titan phản quang, tia lửa & hơi nước xì ra khi sập) + `shards` → **Vành Đai Mảnh Vỡ Tinh Thể Đá (Faceted Asteroid Cluster)** (bề mặt có sáng/tối 3D, vệt tinh thể băng/kim loại lóe sáng + bụi quỹ đạo)
+
+#### PHASE 4 — Đại tu điện ảnh Bối cảnh, Bầu trời, Cột bão, Boss 30 & Hậu kỳ ánh sáng
+- [ ] `P4.1` Nâng cấp `drawSkyLive()` & `drawStoryBackgroundArt()` — dải cực quang khí quyển, tầng mây parallax chiều sâu, ánh sáng đường chân trời (atmospheric scattering), bụi sao chuyển động 3 lớp
+- [ ] `P4.2` Nâng cấp `drawGreatRedSpot()` & `drawMoon()` — bề mặt xoáy khí thực sự và ánh sáng lưỡi liềm (terminator shadow + rim glow)
+- [ ] `P4.3` Nâng cấp `drawPipeBody()` & `drawPipeCap()` & `drawGroundArt()` — vật liệu kim loại/công nghiệp vũ trụ xước cạnh, ánh phản quang specular từ nguồn sáng trên-trái, đinh tán, viền neon/năng lượng cảnh báo mờ
+- [ ] `P4.4` Nâng cấp hiệu ứng `ember`, `rain`, `beam`, `plasmabeam`, `wave` của **Boss 30** — cầu lửa có nhân plasma + đuôi khói nhiệt độ cao, tia mắt có lens flare + tia phụ, sóng xung kích có mép biến dạng ánh sáng & chỉ dẫn kẽ hở rõ ràng!
+- [ ] `P4.5` Nâng cấp `drawKeyMonster()` & `drawRedThing()` — chất liệu kim loại chạm khắc nổi khối, mắt có đồng tử phát sáng theo trạng thái cảnh báo/phase 2
+- [ ] `P4.6` Thêm lớp hậu kỳ nhẹ `drawCinematicPass()` (vignette khí quyển tinh tế, tia chớp phản chiếu khi Boss/sét nổ, tôn trọng `gfx.glow` & tự tắt khi Low)
+
+#### PHASE 5 — Cân bằng Boss 30 & Thuật toán Lửa liên thanh có kẽ hở
+- [ ] `P5.1` Áp dụng thông số Boss 30 mới đã chốt: **Easy (5 HP / 20 HP chim / 16s chìa / 9s retry)** · **Normal (8 HP / 16 HP chim / 20s chìa / 12s retry)** · **Hard (10 HP / 15 HP chim / 22s chìa / 13s retry)**
+- [ ] `P5.2` Thiết kế lại `bossEmberSpec()` + `fireBossEmberBurst()` → **Liên thanh theo nhịp có kẽ hở tất định** (tốc độ đồng nhất mỗi wave, góc chia làn đều, tuyệt đối không để wave sau đâm đè wave trước)
+- [ ] `P5.3` Thêm **telegraph thị giác rõ ràng** ngay trước mỗi loạt phun lửa (vòng nạp nhiệt quanh miệng Boss + tia dẫn hướng kẽ hở mờ ngắn 0.4s)
+- [ ] `P5.4` Cân chỉnh lại độ trễ Phase 2 (`isBossPhase2`) để kịch tính hơn nhưng KHÔNG bít kín kẽ hở (tăng nhịp luân phiên chứ không tăng bừa số đạn chồng lấp)
+- [ ] `P5.5` Cân chỉnh nhỏ `bossKeyholes` + `dropBossKey` để tổng thời gian thực chiến Boss 30 rơi đúng vào khoảng **~3–4 phút**
+
+#### PHASE 6 — Hệ thống 6 Bậc Màu Rarity & Nâng cấp Shop Skin v3.0
+- [ ] `P6.1` Khai báo `SKIN_TIERS` (6 bậc: `common` xám → `uncommon` xanh lá → `rare` xanh dương → `epic` vàng → `legendary` đỏ → `mythic` tím) và `SKIN_TIER` mapping
+- [ ] `P6.2` Thêm thanh **tab lọc bậc màu** (`TẤT CẢ`, `XÁM`, `LÁ`, `LAM`, `VÀNG`, `ĐỎ`, `TÍM` bằng chấm màu/icon gọn không tràn màn hình `W=320`) trong `skinPanelLayout()` + `14_input.js`
+- [ ] `P6.3` Nâng cấp card skin trong `drawSkinPanel()`: viền/aura phát sáng theo bậc màu, badge tên bậc, icon khóa/dáng bí ẩn mờ + scroll mượt không giật
+- [ ] `P6.4` Cập nhật `drawSkinConfirm()` & popup `?` `SKIN_INFO` hiển thị đầy đủ bậc màu, mô tả nội tại và preview bóng mờ bí ẩn
+
+#### PHASE 7 — Thêm 16 Skin Mới (Tổng 32 Skin) & Tái Cân Bằng Giá Chống Lạm Phát
+- [ ] `P7.1` Cập nhật bảng màu `skins` trong `01_config.js` (thêm 16 palette mới, giữ nguyên 16 palette cũ)
+- [ ] `P7.2` Cập nhật `SKIN_ORDER` (32), `SKIN_NAMES` (32), `SKIN_INFO` (32), `SKIN_TIER` (32), `SKIN_PRICES` (32 — thang giá vừa phải `0–3,200 xu`)
+- [ ] `P7.3` Vẽ phụ kiện Canvas2D đặc trưng cho **16 skin mới** trong `drawBirdBody()` (`11_render_world.js`) + tối ưu hóa cache `buildSkinPreviews()`
+- [ ] `P7.4` Thêm hiệu ứng vỗ cánh / aura / ribbon trail cho các skin mới trong `08_fx.js` (`SKIN_FX`, `TRAIL_SKINS`, `TRAIL_COLORS`)
+- [ ] `P7.5` Lập trình nội tại thực chiến cho toàn bộ skin có nội tại (mới + nâng cấp nhẹ `neon`, `redeyes`, `ufo`, `ring`, `whale`, `jupiter`, `phoenix`) trong `05_state.js`, `09_world.js`, `10_boss.js`, `15_update_main.js`
+- [ ] `P7.6` Thêm toàn bộ bản dịch `STRINGS.en` trong `02_i18n.js` + chạy script kiểm tra đối chiếu **32/32 skin đồng bộ** giữa 6 bảng
+
+#### PHASE 8 — Kiểm thử, Tối ưu FPS, Bump v3.0 & Build APK
+- [ ] `P8.1` Cập nhật chính xác các assertion cũ trong `tests/smoke.js`, `tests/audit_suite.js`, `tests/i18n.js` (và viết thêm assert cho: `hd.label` không phải số, nút `SKIN` ẩn khi mở modal, `drawMysteryPreview`, 32 skins, 6 tiers, Boss 30 ember gap & HP sync!)
+- [ ] `P8.2` Chạy full test suite (`smoke.js`, `i18n.js`, `audit_suite.js`) — yêu cầu **0 lỗi, 100% PASS**
+- [ ] `P8.3` Audit hiệu năng & cân đối `save()`/`restore()` + `globalCompositeOperation` toàn dự án
+- [ ] `P8.4` Bump version lên `3.0` (`versionCode: 5`) trong `version.json`, `15_update_main.js`, kiểm tra `build.sh`
+- [ ] `P8.5` Chạy `./build.sh`, kiểm chứng APK có đủ asset mới (`css/`, `16 js/`, `keys_alert.mp3`), `git commit` sạch sẽ (KHÔNG `git push`!)
 
 ---
 
-## PHẦN 3: LỘ TRÌNH THỰC THI CHI TIẾT (PHASE 0 → PHASE 11)
+## PHẦN 1 — BÁO CÁO KIỂM TOÁN THỰC TẾ (TỪ 3 ẢNH CHỤP & CODE v2.0)
+
+### 1.1. Danh sách 18 mã lỗi đã xác nhận (`V3-01 → V3-18`)
+
+| Mã | Mức độ | Nguồn / File:Dòng | Mô tả lỗi thực tế | Hướng xử lý |
+|---|---|---|---|---|
+| `V3-01` | **P0** | Ảnh 1 · `assets/js/13_ui_draw.js:1196` | **3 mũi tên cam trong ảnh 1:** Mọi tiêu đề chương (`CHƯƠNG I`, `CHƯƠNG II`, `CHƯƠNG III`, `CHƯƠNG IV`) bị hiển thị thành số **`9`** vì code gọi `drawText(fitFontSize(hd.label, ...), ...)` (truyền kết quả số của `fitFontSize` làm text!). | `P1.1` |
+| `V3-02` | **P0** | Ảnh 1 · `assets/js/13_ui_draw.js:1100,1186` | Dòng `.../90 SAO` vẽ ở `L.py + 63` bị sát/cắt lẹm với vùng clip `view.y = L.py + 74` và tiêu đề chương đầu tiên. | `P1.2` |
+| `V3-03` | **P0** | Ảnh 2 · `assets/js/11_render_world.js:2890` | **Vòng tròn cam góc phải dưới ảnh 2:** Nút `SKIN` (và bánh răng Cài Đặt) vẫn được vẽ khi `panel` đang mở (`story`, `levels`, `skins`,...), nhìn xuyên mờ qua lớp phủ tối! | `P1.3` |
+| `V3-04` | **P0** | Ảnh 2 · `assets/js/13_ui_draw.js:1441` vs `09_world.js:114` | Thẻ màn 30 hiện `x1.4 • 8 HP` (từ `DIFFICULTIES.hard.hits`) trong khi thực tế `startGame()` cấp `10 HP` (Normal hiện `12` nhưng thực tế `14`). | `P1.4` |
+| `V3-05` | **P0** | Ảnh 3 · `assets/js/13_ui_draw.js:569` | Modal **`XÁC NHẬN MUA`** vẽ thẳng `skinPreviewLayers[key]` đầy đủ chi tiết — phá vỡ hoàn toàn hiệu ứng ẩn bí ẩn của shop skin! | `P2.1–P2.3` |
+| `V3-06` | **P0** | `assets/js/11_render_world.js:1052–1068` | **`storm`** chỉ là **1 hình elip màu tím** với 3 nét cong mảnh — nhìn giả, nhựa, không có chút cảm giác hiểm hoạ nào! | `P3.3` |
+| `V3-07` | **P0** | `assets/js/11_render_world.js:916–959` | **`vortex`** chỉ là 4 vòng cung phẳng đỏ/cam + 4 dấu mũi tên que đơn điệu. | `P3.2` |
+| `V3-08` | **P1** | `assets/js/11_render_world.js:960–987` | **`meteor`** chỉ là đa giác 7 cạnh nâu phẳng + 1 tam giác cam + 1 chấm tròn cam. | `P3.4` |
+| `V3-09` | **P1** | `assets/js/11_render_world.js:1016–1051` | **`plasma`** chỉ là vòng nét đứt + 4 đường gấp khúc như vẽ tay. | `P3.5` |
+| `V3-10` | **P1** | `assets/js/11_render_world.js:988–1015` | **`diagbolt`** chỉ là 1 đường gấp khúc 9 đoạn đều đặn. | `P3.6` |
+| `V3-11` | **P1** | `assets/js/11_render_world.js:1069–1099` | **`satellite`** chỉ là 3 hình chữ nhật xám phẳng không chiều sâu, không chi tiết hư hỏng. | `P3.7` |
+| `V3-12` | **P1** | `assets/js/11_render_world.js:1100–1128, 1235–1260` | **`ring`** (cổng 3D) chỉ là 3 nét elip đồng tâm trơn tuột, thiếu vật liệu hợp kim và hào quang cổng không gian. | `P3.8` |
+| `V3-13` | **P1** | `assets/js/11_render_world.js:1129–1234` | **`jaw`** & **`shards`** nhìn phẳng như đồ chơi nhựa, thiếu gân thép, ánh sáng kim loại, tia lửa và bóng 3D. | `P3.9` |
+| `V3-14` | **P0** | `assets/js/10_boss.js:4–55`, `09_world.js:112–117` | **Boss 30 quá dài & khắc nghiệt:** Hard cần `10 chìa × 30s = 5 phút` (chưa tính miss retry `18s` → dễ lên **7–10 phút!**) trong khi stamina chim quá ít. | `P5.1, P5.5` |
+| `V3-15` | **P0** | `assets/js/10_boss.js:291–303, 419–439` | **Skill phun lửa (`ember`) của Boss 30 quá khó né:** tốc độ random (`265..330`) + góc random (`spread: 0.46`) + bắn dày `0.17s` khiến đạn sau đuổi kịp đạn trước và **lấp kín khe hở**. | `P5.2–P5.4` |
+| `V3-16` | **P1** | `assets/js/04_story_data.js:4`, `02_i18n.js:543`, `13_ui_draw.js:616` | **Kinh tế skin lạm phát nặng:** Người chơi trong ảnh 3 đã có **1,867 xu** trong khi skin đắt nhất (`phoenix`) chỉ **214 xu** (chưa bằng 1/8 ví!), không có phân tầng bậc màu rarity. | `P6.1–P6.4` |
+| `V3-17` | **P1** | `assets/js/01_config.js`, `04_story_data.js` | Mới có 16 skin, thiếu chiều sâu sưu tập dài hạn và phần thưởng tiến trình cho người chơi cày xu. | `P7.1–P7.6` |
+| `V3-18` | **P2** | `assets/js/11_render_world.js` (sky/pipes/ground) + `10_boss.js` (bossFX) | Bầu trời, cột bão, Vết Đỏ Lớn, mặt đất và hiệu ứng Boss tuy đã có theme `cosmos` nhưng vẫn còn đơn giản, chưa đạt độ sâu điện ảnh "ồ wow". | `P4.1–P4.6` |
+
+### 1.2. Giải phẫu toán học Boss 30 (Vì sao cũ mất 7–10 phút?)
+
+| Thông số | Cũ (`v2.0`) | Mới (`v3.0` — User đã chốt) | Ghi chú cân bằng |
+|---|---|---|---|
+| Boss HP (Easy / Normal / Hard) | `5 / 8 / 10` | **`5 / 8 / 10`** | Giữ nguyên cảm giác trận đấu trùm lớn |
+| Chim HP / Stamina (Easy / Normal / Hard) | `18 / 14 / 10` (thẻ ghi sai `18/12/8`!) | **`20 / 16 / 15`** | Dễ thở & công bằng hơn rõ rệt khi đấu dài |
+| Thời gian rơi chìa (Easy / Normal / Hard) | `18s / 24s / 30s` | **`16s / 20s / 22s`** | Thời gian lý tưởng: `80s / 160s / 220s` (~1.3 → 3.7 phút!) |
+| Retry khi hụt chìa (Easy / Normal / Hard) | `10s / 14s / 18s` | **`9s / 12s / 13s`** | Giảm phạt chờ chán nản khi trượt lỗ khoá |
+| `ember` tốc độ | Ngẫu nhiên `speedMin..speedMax` | **Cố định theo từng wave** (`215 / 245 / 270 px/s`) | Wave sau KHÔNG bao giờ đuổi kịp đạn wave trước! |
+| `ember` kẽ hở | `n=2..4`, góc ngẫu nhiên → kín đặc | **Quạt liên thanh nhịp rõ: kẽ hở tối thiểu `0.38–0.52 rad` (~65–95px tại vị trí chim!)** | Luôn luồn lách mượt theo nhịp trên/dưới! |
 
 ---
 
-### PHASE 0: VỆ SINH GIT, ASSET SYNC, `.gitignore` & BUILD PIPELINE
+## PHẦN 2 — KIẾN TRÚC THIẾT KẾ v3.0
 
-**Mục tiêu:** Bảo vệ toàn bộ 3,396 dòng code hiện tại, không bao giờ bị mất code hay đóng gói thiếu `keys_alert.mp3` khi chạy `./build.sh`.
+### 2.1. Sơ đồ phụ thuộc các Phase
 
-#### Task P0.1 — Backup & Commit Baseline hiện tại (`P0`)
-- **File:** toàn bộ `flappy/`
-- **Vấn đề:** `git HEAD` (`65f28a9`) cũ hơn working copy **3,396 dòng**; `keys_alert.mp3` chưa được track. Một lệnh `git checkout` sai sẽ xoá sạch code mới!
-- **Thực thi:**
-  1. Tạo bản backup ngoài git phòng hờ:
-     ```bash
-     cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
-     mkdir -p "$TMPDIR/jb_backup"
-     cp -p assets/index.html "$TMPDIR/jb_backup/index.html.baseline"
-     cp -p assets/keys_alert.mp3 "$TMPDIR/jb_backup/keys_alert.mp3.baseline"
-     cp -p tests/smoke.js "$TMPDIR/jb_backup/smoke.js.baseline"
-     ```
-  2. Chạy baseline check: `cmp assets/index.html android/android_asset/index.html && node tests/smoke.js && node tests/i18n.js`.
-  3. Cập nhật `.gitignore` ở **P0.2** trước, rồi commit sạch baseline (`assets/index.html`, `android/android_asset/index.html`, `assets/keys_alert.mp3`, `android/android_asset/keys_alert.mp3`, `tests/smoke.js`, `.gitignore`).
-- **Rủi ro:** Không commit `build/` hay `graphify-out/`.
-- **Kiểm chứng:** `git status --short` sạch (trừ những gì đã ignore), `git log -n 2 --oneline` thấy commit baseline.
-- **Checklist:** `[x]` Đã backup ra `$TMPDIR` · `[x]` Baseline tests PASS · `[x]` Đã commit baseline an toàn
+```mermaid
+flowchart LR
+  P0["P0: Backup & Baseline"] --> P1["P1: Fix UI 2 Ảnh"]
+  P1 --> P2["P2: Mystery Confirm"]
+  P2 --> P3["P3: 9 Hazards Cinema"]
+  P3 --> P4["P4: World & Boss VFX"]
+  P4 --> P5["P5: Boss 30 Balance"]
+  P5 --> P6["P6: 6-Tier Shop UI"]
+  P6 --> P7["P7: +16 Skins (32 Total)"]
+  P7 --> P8["P8: Tests, v3.0 & APK"]
+```
 
-#### Task P0.2 — Chuẩn hoá `flappy/.gitignore` (`P0`)
-- **File:** `flappy/.gitignore` (hiện chỉ có 1 dòng: `build/classes/**/*.class`).
-- **Code thay thế toàn bộ `.gitignore`:**
-  ```gitignore
-  build/
-  __pycache__/
-  *.pyc
-  graphify-out/
-  .rebuild.lock
-  *.idsig
-  *.tmp
-  ```
-- **Sau đó gỡ binary build đã lỡ track (KHÔNG xoá file trên đĩa!):**
+### 2.2. Hệ thống 6 Bậc Màu Rarity (Thứ tự tăng dần)
+
+| Tier Key | Nhãn VI | Nhãn EN | Màu chính (`color`) | Màu viền (`edge`) | Màu aura (`glow`) | Khoảng giá | Số skin |
+|---|---|---|---|---|---|---|---|
+| `common` | **Thường** | Common | `#a3aec2` | `#4f5869` | `rgba(163,174,194,0.35)` | `0–150` | 6 (5 cũ + 1 mới) |
+| `uncommon` | **Ít gặp** | Uncommon | `#3dd68c` | `#166e43` | `rgba(61,214,140,0.40)` | `200–350` | 6 (3 cũ + 3 mới) |
+| `rare` | **Hiếm** | Rare | `#4da6ff` | `#164f96` | `rgba(77,166,255,0.45)` | `450–700` | 6 (3 cũ + 3 mới) |
+| `epic` | **Sử thi** | Epic | `#ffd04d` | `#996a06` | `rgba(255,208,77,0.50)` | `850–1,200` | 5 (2 cũ + 3 mới) |
+| `legendary` | **Huyền thoại** | Legendary | `#ff5252` | `#8a1414` | `rgba(255,82,82,0.55)` | `1,400–2,000` | 5 (2 cũ + 3 mới) |
+| `mythic` | **Thần thoại** | Mythic | `#c06cff` | `#5b1996` | `rgba(192,108,255,0.62)` | `2,400–3,200` | 4 (1 cũ + 3 mới) |
+
+> **Tổng cộng:** `6 + 6 + 6 + 5 + 5 + 4 = 32 skin` (16 skin cũ giữ nguyên key + 16 skin mới). Giá vừa phải đúng theo lựa chọn của user để người chơi có `1,867 xu` vẫn mua được cả dàn Thường→Sử thi và có mục tiêu rõ ràng hướng tới Huyền thoại & Thần thoại!
+
+### 2.3. Nguyên tắc Đồ Hoạ Điện Ảnh (Layered Canvas2D FX — Không Lib Ngoài, 60 FPS)
+
+Mọi vật thể nguy hiểm và môi trường ở **Phase 3 & 4** tuân theo **5 lớp thị giác bắt buộc**:
+1. **Lớp 1 — Khí quyển / Hào quang nền (Atmospheric Halo):** RadialGradient mềm 3–4 stop, đổi màu nóng/lạnh tương phản mạnh với nền vũ trụ tối.
+2. **Lớp 2 — Hình khối chính có chiếu sáng định hướng (3D Lit Form):** Nguồn sáng thống nhất từ **trên-trái** (`-45°`) → mặt sáng dùng highlight ấm/trắng, mặt khuất dùng bóng lạnh xanh tím sẫm + viền ngược (**rim light** 1.5–2px).
+3. **Lớp 3 — Kết cấu vi mô & Chiều sâu (Surface Detail & Parallax):** Đinh tán, vết xước, dải mây cuộn theo hàm `sin/cos`, vân tinh thể, tấm pin năng lượng, khe dung nham rực sáng bên trong.
+4. **Lớp 4 — Chuyển động động học (Kinetic FX):** Đuôi plasma theo vận tốc, hồ quang điện sống động chạy hàm `time`, tia lửa, mảnh vụn quay lệch pha, luồng khí hút vào tâm.
+5. **Lớp 5 — Đọc tình huống rõ ràng (Telegraph & Hitbox Clarity):** Lõi nguy hiểm tương phản cao và khớp bán kính va chạm thật (`h.r`). Hiệu ứng cảnh báo tăng nhịp khi sắp nổ / sắp sập / sắp bắn.
+
+---
+
+## PHẦN 3 — HƯỚNG DẪN THỰC THI TỪNG TASK CHI TIẾT
+
+### PHASE 0 — KHỞI ĐỘNG & SAO LƯU
+
+#### Task `P0.1` — Sao lưu an toàn & kiểm tra git
+- **Mục tiêu:** Lưu bản gốc v2.0 để có thể khôi phục nếu AI lỡ sửa hỏng.
+- **Lệnh thực thi:**
   ```bash
   cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
-  git rm -r --cached build/ 2>/dev/null || true
+  git status --short
+  mkdir -p "$TMPDIR/jb_v3_backup"
+  cp -a assets tests version.json build.sh "$TMPDIR/jb_v3_backup/"
+  ls -la "$TMPDIR/jb_v3_backup"
   ```
-- **Kiểm chứng:** `git status --short` không còn liệt kê `build/unsigned.apk` hay `graphify-out/`.
-- **Checklist:** `[x]` `.gitignore` đầy đủ · `[x]` `build/` đã untracked nhưng vẫn còn trên đĩa
+- **Tiêu chí xong:** `git status --short` sạch (hoặc chỉ có `UPGRADE_MASTER_PLAN.md`), backup tồn tại trong `$TMPDIR/jb_v3_backup`.
 
-#### Task P0.3 — Sửa `flappy/build.sh` để LUÔN sync TOÀN BỘ `assets/` & đóng gói `keys_alert.mp3` (`P0`)
-- **File:** `flappy/build.sh` (dòng 29–31 và 59–61).
-- **Vấn đề hiện tại:**
+#### Task `P0.2` — Xác nhận baseline 3 test đều PASS
+- **Lệnh thực thi:**
   ```bash
-  # Dòng 30 — BUG: không ghi đè khi file đích đã tồn tại!
-  [ -f assets/index.html ] && [ ! -f android/android_asset/index.html ] && cp assets/index.html android/android_asset/
-  # Dòng 60 — BUG: thiếu keys_alert.mp3 (và tương lai thiếu css/*, js/*)!
-  python3 -c "import zipfile; z=zipfile.ZipFile('build/unsigned.apk','a'); z.write('android/android_asset/index.html','assets/index.html',zipfile.ZIP_DEFLATED); z.close()"
+  cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
+  node tests/smoke.js && node tests/i18n.js && node tests/audit_suite.js
   ```
-- **Giải pháp (code thay thế):**
-  1. Dòng 29–31 đổi thành đồng bộ 1 chiều `assets/` → `android/android_asset/` bằng `rm -rf` + `cp -a`:
-     ```bash
-     # Đồng bộ toàn bộ assets/ sang android/android_asset/ mỗi lần build
-     rm -rf android/android_asset
-     mkdir -p android/android_asset
-     cp -a assets/. android/android_asset/
-     ```
-  2. Thay dòng 60 bằng script Python duyệt đệ quy `android/android_asset/` (giữ `resources.arsc` và `classes.dex` nguyên vẹn, lưu `.mp3` dạng `ZIP_STORED` để Android WebView/MediaPlayer phát tức thì không giải nén chậm, còn HTML/CSS/JS lưu `ZIP_DEFLATED`):
-     ```bash
-     python3 -c "
-     import os, zipfile
-     src = 'android/android_asset'
-     with zipfile.ZipFile('build/unsigned.apk', 'a') as z:
-       for root, _, files in os.walk(src):
-         for f in sorted(files):
-           full = os.path.join(root, f)
-           rel = os.path.relpath(full, src).replace(os.sep, '/')
-           arc = 'assets/' + rel
-           ctype = zipfile.ZIP_STORED if f.lower().endswith(('.mp3', '.ogg', '.wav')) else zipfile.ZIP_DEFLATED
-           z.write(full, arc, ctype)
-     "
-     ```
-  3. Thêm kiểm chứng bắt buộc ngay sau `APKSIGNER sign` (dòng 69):
-     ```bash
-     python3 -c "
-     import zipfile, sys
-     with zipfile.ZipFile('../JupiterBird2011.apk') as z:
-       names = set(z.namelist())
-       for req in ('assets/index.html', 'assets/keys_alert.mp3', 'classes.dex', 'resources.arsc'):
-         if req not in names:
-           sys.exit('MISSING IN APK: ' + req)
-     print('APK asset check OK:', len(names), 'entries')
-     "
-     ```
-  4. **Bẫy AI yếu:** Tuyệt đối không dùng `z.write` trong `add_dex.py` sai thứ tự khiến `resources.arsc` mất 4-byte alignment; kiểm tra `add_dex.py` vẫn in `mod 4 = 0`.
-- **Kiểm chứng:** `./build.sh` exit 0 và in `APK asset check OK` + `unzip -l ../JupiterBird2011.apk | grep assets/`.
-- **Checklist:** `[x]` `assets/` sync sạch · `[x]` `keys_alert.mp3` có trong APK · `[x]` `mod 4 = 0` giữ nguyên
+- **Tiêu chí xong:** Cả 3 test thoát với code `0` (`PASS`). Ghi nhận số assert hiện tại (tham chiếu trước khi sửa).
 
-#### Task P0.4 — Đồng bộ nguồn Version duy nhất cho `build.sh` (`P2`)
-- **File:** `flappy/build.sh` (dòng 43–44) & `flappy/version.json`.
-- **Vấn đề:** Version đang hardcode 3 chỗ (`version.json`, `CURRENT_VERSION`, `build.sh --version-name`).
-- **Giải pháp:** Đọc `version` (và `versionCode` mới thêm vào `version.json`, ví dụ `{"version":"1.2","versionCode":3,"url":"...","note":"..."}`) trực tiếp trong `build.sh` bằng `python3`:
-  ```bash
-  VER_NAME="$(python3 -c "import json; print(json.load(open('version.json'))['version'])")"
-  VER_CODE="$(python3 -c "import json; print(json.load(open('version.json')).get('versionCode', 3))")"
-  ```
-  Và thay `--version-code 3 --version-name 1.2` bằng `--version-code "$VER_CODE" --version-name "$VER_NAME"`.
-- **Rủi ro:** Giữ nguyên field cũ `version`, `url`, `note` trong `version.json` để bản APK cũ check update không bị lỗi!
-- **Kiểm chứng:** `./build.sh` in `versionCode='3' versionName='1.2'` ở `AAPT2 dump badging`.
-- **Commit cuối Phase 0:** `git add -A && git commit -m "chore(phase0): backup baseline, fix gitignore and build.sh asset sync"`
+#### Task `P0.3` — Kiểm tra API mock Canvas2D trong `tests/*.js`
+- **File đọc:** `tests/smoke.js` (dòng 1–65), `tests/audit_suite.js` (dòng 1–90).
+- **Mục tiêu:** Liệt kê xem mock `ctx` đã có `createRadialGradient`, `createLinearGradient`, `setLineDash`, `ellipse`, `quadraticCurveTo`, `bezierCurveTo`, `arcTo`, `globalCompositeOperation`, `clip` hay chưa.
+- **Quy tắc:** Nếu Phase 3–4 dùng bất kỳ hàm Canvas2D nào chưa có trong mock (ví dụ `quadraticCurveTo` hoặc `bezierCurveTo` hoặc `ellipse`), hãy thêm noop function `function(){}` vào mock **trong `P0.3`** (KHÔNG xóa/nới assert nào!).
+- **Tiêu chí xong:** `globalCompositeOperation`, `bezierCurveTo`, `quadraticCurveTo`, `ellipse`, `setLineDash`, `createRadialGradient`, `createLinearGradient` đều an toàn khi chạy trong Node.
 
 ---
 
-### PHASE 1: SỬA CÁC LỖI P0/P1 CHÍ MẠNG (BUG LOGIC, STATE, BẢO MẬT, I18N)
+### PHASE 1 — SỬA SẠCH LỖI GIAO DIỆN TỪ 2 ẢNH CHỤP
 
-**Mục tiêu:** Sửa sạch toàn bộ bug làm hỏng chức năng, mất dữ liệu, lỗ hổng XSS và crash trên `flappy/assets/index.html` mà chưa đổi layout/gameplay.
-
-#### Task P1.1 — Sửa bug icon Power-up tàng hình (`startY = NaN`) (`P0`)
-- **File:** `flappy/assets/index.html`
-- **Anchor:** `function drawActivePowerIcons(x, y, startY)` (~dòng 6587), `drawChaseMeter()` (~dòng 6640), `drawStaminaBar()` (~dòng 6661).
-- **Code lỗi hiện tại:**
+#### Task `P1.1` — Sửa lỗi `"9"` ở tiêu đề chương Cốt Truyện (`V3-01`)
+- **File:** `assets/js/13_ui_draw.js` (dòng 1194–1197).
+- **Code cũ (lỗi):**
   ```js
-  function drawActivePowerIcons(x, y, startY) {
-    ...
-    var ay = startY + Math.floor(ai / 4) * 24; // undefined + 0 = NaN!
-  // Tại 6640 và 6661:
-  drawActivePowerIcons(x + 8, y + 25); // thiếu tham số thứ 3!
-  ```
-- **Code mới:**
-  ```js
-  function drawActivePowerIcons(x, startY) {
-    var list = [];
-    // ... giữ nguyên logic list, SỬA dur cho Galileo (xem P7.4 sau hoặc làm luôn pw = skin === 'galileo' ? 1.25 : 1)
-    for (var ai = 0; ai < list.length; ai++) {
-      var it = list[ai];
-      var ax = x + (ai % 4) * 22;
-      var ay = startY + Math.floor(ai / 4) * 24;
-      // ... vẽ icon bình thường
-      // Với rocket: vẽ số viên còn lại ngay góc dưới phải icon!
-      if (it.kind === 'rocket' && rocketShots > 0) {
-        drawText(String(rocketShots), ax + 6, ay + 6, 8.5, '#fff3d2', '#7a2a12');
-      }
+    for (var hi = 0; hi < L.headers.length; hi++) {
+      var hd = L.headers[hi];
+      drawText(fitFontSize(hd.label, L.view.w - 16, 9, 8), L.view.x + 8, hd.y + hd.h / 2, 9, chapterColor(hd.idx), 'rgba(10,6,14,0.8)', 'left');
     }
-  }
   ```
-  (Nếu chưa muốn đổi chữ `8.5` lên `9` ở Phase 1, dùng `9` luôn để tuân chuẩn ≥9px!)
-- **Bẫy:** Không thêm `drawActivePowerIcons` gọi sai số tham số ở chỗ nào khác. Dùng grep `drawActivePowerIcons(` xác nhận đủ cả 2 nơi.
-- **Kiểm chứng:** `node tests/smoke.js && node tests/i18n.js` + snippet node kiểm `ay` hữu hạn khi `shield=true` và `drawChaseMeter()`/`drawStaminaBar()` chạy.
-- **Checklist:** `[x]` Đã sửa chữ ký hàm `drawActivePowerIcons(x, startY)` · `[x]` `ay` không bao giờ `NaN` · `[x]` Tests PASS
+- **Sửa thành (đẹp + hết lỗi):**
+  ```js
+    for (var hi = 0; hi < L.headers.length; hi++) {
+      var hd = L.headers[hi];
+      var hCol = chapterColor(hd.idx);
+      var hLabel = tr(hd.label);
+      ctx.fillStyle = 'rgba(255,255,255,0.045)';
+      rr(L.view.x + 4, hd.y + 2, L.view.w - 8, hd.h - 4, 6);
+      ctx.fill();
+      ctx.fillStyle = hCol;
+      ctx.fillRect(L.view.x + 4, hd.y + 4, 3, hd.h - 8);
+      drawText(hLabel, L.view.x + 13, hd.y + hd.h / 2,
+        fitFontSize(hd.label, L.view.w - 28, 9.5, 7.5),
+        hCol, 'rgba(10,6,14,0.85)', 'left');
+      ctx.strokeStyle = hCol;
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.view.x + 6, hd.y + hd.h - 2);
+      ctx.lineTo(L.view.x + L.view.w - 8, hd.y + hd.h - 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  ```
+- **Tiêu chí xong:** Chạy test + kiểm chứng string vẽ ra có `"CHƯƠNG I — SỰ CỐ"` (và tiếng Anh `"CHAPTER I — THE INCIDENT"`), **KHÔNG** có string đơn lẻ `"9"` trong header!
 
-#### Task P1.2 — Tách đồng hồ thực `uiTime` cho xác nhận 2 chạm & Toast (`P0`)
-- **File:** `flappy/assets/index.html`
-- **Anchor:** `var time = 0;` (~dòng 343), `showToast` (~dòng 667), `exitArmedAt`/`resetArmedAt` (~dòng 364-365, 9286-9289, 11020-11027), `drawToast` (~dòng 6664), `frame()` (~dòng 11373).
-- **Vấn đề:** Khi `panel !== null`, `time` ngừng tăng → cửa sổ 2.5s xác nhận `XOÁ TIẾN TRÌNH` / `THOÁT GAME` không bao giờ hết hạn (nguy cơ mất save!), và toast trong panel không bao giờ mờ.
-- **Code mới:**
-  1. Khai báo gần `var time = 0;`:
+#### Task `P1.2` — Sửa lỗi dòng `.../90 SAO` bị clip/đè lên danh sách (`V3-02`)
+- **File:** `assets/js/13_ui_draw.js` (dòng 1100 và 1184–1245).
+- **Sửa 2 chỗ:**
+  1. Trong `levelSelectLayout()` (dòng 1100):
      ```js
-     var uiTime = Date.now() / 1000;
-     function nowSec() { return Date.now() / 1000; }
+     var view = { x: px + 6, y: py + 84, w: pw - 12, h: ph - 102 };
      ```
-     (Dùng `Date.now() / 1000` để hoạt động cả trong Node `smoke.js` vốn không stub `performance.now`, hoặc dùng `(typeof performance === 'object' && performance && typeof performance.now === 'function' ? performance.now() : Date.now()) / 1000` — nhưng **nhớ** `smoke.js` không đẩy `Date.now()`! Để `smoke.js` vẫn test được toast & 2-tap confirm, cập nhật `uiTime += dt` ngay trong `frame()` **TRƯỚC** `if (panel) { render(); return; }`! Đây là cách thông minh nhất vì vừa tiến theo thời gian thật trên máy, vừa tiến đúng theo `frame()` clock trong Node headless test!)
-  2. Trong `frame(ts)`: sau khi tính `dt` (clamp `0..0.1`), cộng:
+     (và tăng `items.push({ header: true, label: ch, idx: i, y0: cursor, h: 24 }); cursor += 24;`)
+  2. Trong `drawLevelSelect()` (dòng 1184–1188):
+     Vẽ dòng sao bên trong một **pill tối gọn gàng** ở `L.py + 66` (cách hẳn `L.view.y = L.py + 84` khoảng `18px`!) và thêm dải mờ fade nhỏ 8px ở mép trên/dưới `L.view` sau `ctx.restore()` để card cuộn biến mất mượt mà thay vì cắt ngang thô:
      ```js
-     uiTime += dt;
+     var earned = 0;
+     for (var s = 0; s < STORY_LEVELS.length; s++) earned += storyStars[s] || 0;
+     var starTxt = earned + '/' + (STORY_LEVELS.length * 3) + ' ' + tr('SAO');
+     ctx.fillStyle = 'rgba(255,215,94,0.12)';
+     ctx.strokeStyle = 'rgba(255,215,94,0.35)';
+     ctx.lineWidth = 1;
+     rr(W / 2 - 46, L.py + 56, 92, 18, 9);
+     ctx.fill();
+     ctx.stroke();
+     drawText('★ ' + starTxt, W / 2, L.py + 65, 8.5, '#ffd75e');
      ```
-     (Khởi tạo `var uiTime = 0;` và reset **không** reset `uiTime` trong `resetChase()`!)
-  3. Đổi `exitArmedAt`, `resetArmedAt` sang dùng `uiTime`:
-     - `handleTap`: `if (exitArmedAt > 0 && uiTime - exitArmedAt < 2.5)` → `exitGame()`; else `exitArmedAt = uiTime;`
-     - Tương tự `resetArmedAt`: `if (resetArmedAt > 0 && uiTime - resetArmedAt < 2.5)` → `resetProgress()`; else `resetArmedAt = uiTime;`
-     - `drawSettingsPanel`: dùng `exitArmedAt > 0 && uiTime - exitArmedAt < 2.5` và `resetArmedAt > 0 && uiTime - resetArmedAt < 2.5`.
-  4. Đổi `showToast()` và `drawToast()` sang dùng `uiTime`:
-     - `toast = { text: text, color: color || '#ffffff', until: uiTime + 1.15 };`
-     - `if (!toast || uiTime > toast.until) return;`
-     - `var left = toast.until - uiTime;`
-     - Trong `resetChase()` giữ `toast = null;`, nhưng mở `settings`/`skins`/`levels` không xoá `toast` đột ngột (hoặc chỉ xoá khi `resetToReady()`).
-- **Bẫy AI yếu:** Nếu dùng `Date.now()` trực tiếp thì trong `smoke.js` (nơi 180 frame diễn ra trong 5ms thật!), toast và confirm 2.5s sẽ sai thời gian! Dùng `uiTime += dt` trong `frame()` TRƯỚC nhánh `if (panel)` giữ deterministic 100% cho cả browser lẫn test Node!
-- **Kiểm chứng:** `smoke.js` (kiểm test 2-tap exit/reset trong Settings!) + `i18n.js` + test node xác nhận mở `settings`, tap `reset` 1 lần, chạy 200 frame (3.3s), tap `reset` lần 2 → **KHÔNG xoá save** (chỉ arm lại)!
-- **Checklist:** `[x]` `uiTime` chạy kể cả khi `panel` mở · `[x]` `exitArmedAt`/`resetArmedAt` tự hết hạn sau 2.5s · `[x]` `toast` tự mờ trong panel
+     *(Lưu ý: kiểm tra `drawText('★ ' + ...)` không dính lỗi i18n — `tr('SAO')` giữ nguyên key đã có.)*
+- **Tiêu chí xong:** Chữ `.../90 SAO` nằm giữa khoảng trống rõ ràng, không chạm tiêu đề `Chọn màn...`, không chạm header Chương I!
 
-#### Task P1.3 — Gia cố `loadStores()` chống JSON hỏng từng key độc lập (`P0`)
-- **File:** `flappy/assets/index.html` (~dòng 473–545).
-- **Vấn đề:** 1 key hỏng (ví dụ `flappy.owned.v1 = "null"`) throw `TypeError` và bỏ qua toàn bộ các key phía sau (volume, mixer, skin, story, stars, lang, daily).
-- **Code mới:** Tạo helper `safeGet(key)` và `safeJson(key, fallback)` + bọc riêng từng cụm load:
+#### Task `P1.3` — Ẩn nút `SKIN` và bánh răng Cài Đặt khi mở bất kỳ modal nào (`V3-03`)
+- **File:** `assets/js/11_render_world.js` (dòng 2890–2893).
+- **Code cũ:**
   ```js
-  function safeGet(key) {
-    try { return localStorage.getItem(key); } catch (e) { return null; }
-  }
-  function safeJson(key, fallback) {
-    var raw = safeGet(key);
-    if (!raw) return fallback;
-    try {
-      var parsed = JSON.parse(raw);
-      return parsed !== null && parsed !== undefined ? parsed : fallback;
-    } catch (e) {
-      return fallback;
-    }
-  }
-  ```
-  Trong `loadStores()`:
-  - `owned`: `var arr = safeJson(OWNED_KEY, null); if (Array.isArray(arr)) { for (...) if (skins[arr[i]]) owned[arr[i]] = true; }`
-  - `mixer`: `var mv = safeJson(MIXER_KEY, null); if (mv && typeof mv === 'object' && !Array.isArray(mv)) { ... }`
-  - `storyStars`: `var st = safeJson(STORY_STARS_KEY, null); if (st && typeof st === 'object') { ... }`
-  - `daily`: `var dv = safeJson(DAILY_KEY, null); if (dv && typeof dv === 'object' && !Array.isArray(dv)) { ... }`
-  - `best`, `coins`, `volume`, `storyLevelIdx`: mỗi dòng dùng `safeGet(...)` riêng, check `isFinite(...)` & `clamp(...)`.
-  - Bổ sung check `typeof saveBest === 'function'` — không đổi hành vi bình thường (chỉ đảm bảo dữ liệu lỗi tự fallback sạch thay vì crash!).
-- **Kiểm chứng:** `smoke.js` + `i18n.js` + test node nhồi `store['flappy.owned.v1'] = 'null'`, `store['flappy.mixer.v1'] = '{bad'`, `store['flappy.storystars.v1'] = '42'`, xác nhận `best`, `coins`, `LANG`, `daily` vẫn load bình thường!
-- **Checklist:** `[x]` Mỗi key parse độc lập · `[x]` Check `Array.isArray` & `typeof === 'object'` · `[x]` Corrupt test PASS
-
-#### Task P1.4 — Vá XSS, Crash, Dead Code & i18n trong `showUpdateBanner()` / `checkUpdate()` / `compareVer()` (`P0`)
-- **File:** `flappy/assets/index.html` (~dòng 11399–11460).
-- **Code lỗi hiện tại:** `innerHTML` từ `url`, `url.split` không guard, `REPO` không dùng, `el.style = ...`, `compareVer` lỗi `NaN`, `'moi'` thiếu dấu, `'click để tải'`, `setTimeout` không huỷ.
-- **Code mới:**
-  ```js
-  var UPDATE_URL = 'https://raw.githubusercontent.com/' + REPO + '/main/version.json';
-  var updateBannerTimer = null;
-
-  function isSafeHttpsUrl(u) {
-    return typeof u === 'string' && /^https:\/\/[A-Za-z0-9.\-]+\//.test(u);
-  }
-
-  function compareVer(a, b) {
-    if (typeof a !== 'string' || typeof b !== 'string') return 0;
-    var pa = a.replace(/^v/i, '').split('.').map(function (x) {
-      var n = parseInt(x, 10);
-      return isFinite(n) ? n : 0;
-    });
-    var pb = b.replace(/^v/i, '').split('.').map(function (x) {
-      var n = parseInt(x, 10);
-      return isFinite(n) ? n : 0;
-    });
-    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
-      var da = pa[i] || 0, db = pb[i] || 0;
-      if (da !== db) return da - db;
-    }
-    return 0;
-  }
-
-  function showUpdateBanner(url, body) {
-    if (!isSafeHttpsUrl(url) || !document || !document.body || !document.createElement) return;
-    var verPart = url.split('/tag/')[1];
-    var ver = verPart ? verPart.replace(/[^0-9A-Za-z.\-_]/g, '').replace(/^v/i, '') : '';
-    var el = document.createElement('div');
-    if (el.style) {
-      el.style.cssText = 'position:fixed;bottom:16px;right:16px;max-width:280px;background:linear-gradient(135deg,#f6a13a,#ff8c00);color:#fff;padding:12px 16px;border-radius:12px;font:700 13px sans-serif;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,0.35);cursor:pointer;';
-    }
-    var titleEl = document.createElement('div');
-    var labelVer = ver ? ('v' + ver) : tr('mới');
-    titleEl.textContent = tr('Cập nhật mới:') + ' ' + labelVer;
-    var subEl = document.createElement('div');
-    if (subEl.style) subEl.style.cssText = 'font-size:11px;font-weight:400;margin-top:2px;opacity:0.92;';
-    subEl.textContent = tr('Chạm để tải');
-    el.appendChild(titleEl);
-    el.appendChild(subEl);
-    el.onclick = function () {
-      try {
-        if (window.Android && typeof window.Android.openUrl === 'function') window.Android.openUrl(url);
-        else if (typeof window.open === 'function') window.open(url, '_blank', 'noopener,noreferrer');
-      } catch (e) {}
-    };
-    document.body.appendChild(el);
-    if (updateBannerTimer) clearTimeout(updateBannerTimer);
-    updateBannerTimer = setTimeout(function () {
-      updateBannerTimer = null;
-      if (el.parentNode) el.parentNode.removeChild(el);
-    }, 30000);
-  }
-  ```
-  Và trong `checkUpdate()`: dùng `UPDATE_URL`, thêm `xhr.timeout = 6000;`, guard `typeof XMLHttpRequest === 'function'` (để hết hẳn log `[Update] Exception: XMLHttpRequest is not defined` rác trong `smoke.js`/`i18n.js`!!), và không dump `console.log` ồn ào khi không có mạng!
-- **Bổ sung `STRINGS.en`:**
-  - `"mới": "new"`
-  - `"Cập nhật mới:": "New update:"`
-  - `"Chạm để tải": "Tap to download"`
-- **Kiểm chứng:** `node tests/smoke.js && node tests/i18n.js` (phải **không còn** dòng `[Update] Exception: XMLHttpRequest is not defined` nữa!).
-- **Checklist:** `[x]` Không còn `innerHTML` · `[x]` Validate HTTPS URL · `[x]` `REPO` được dùng · `[x]` `STRINGS.en` đủ 3 key
-
-#### Task P1.5 — Bọc `try/finally` cho `makeLayer()` và `buildSkinPreviews()` (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 746–760 và 806–819).
-- **Code mới:**
-  ```js
-  function makeLayer(w, h, draw, ox, oy) {
-    var k = DPR * S;
-    var c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w * k));
-    c.height = Math.max(1, Math.round(h * k));
-    var g = c.getContext('2d');
-    g.setTransform(k, 0, 0, k, 0, 0);
-    g.imageSmoothingEnabled = true;
-    var real = ctx;
-    ctx = g;
-    try {
-      if (ox || oy) ctx.translate(ox || 0, oy || 0);
-      draw();
-    } finally {
-      ctx = real;
-    }
-    return c;
-  }
-  ```
-  Và trong `buildSkinPreviews()`: bọc vòng lặp `for` trong `try { ... } finally { skin = saved; }`.
-- **Kiểm chứng:** `smoke.js` + `i18n.js` PASS.
-- **Checklist:** `[x]` `makeLayer` có `try/finally` · `[x]` `buildSkinPreviews` có `try/finally`
-
-#### Task P1.6 — Sửa bug DST ở `yesterdayKey()` & bỏ gọi `syncDaily()` mỗi frame (`P2`)
-- **File:** `flappy/assets/index.html` (~dòng 585, 8098, 9387).
-- **Code mới:**
-  ```js
-  function yesterdayKey() {
-    var d = new Date();
-    d.setDate(d.getDate() - 1);
-    return dayKey(d);
-  }
-  ```
-  Và cache `var lastDailyCheckDay = '';` — chỉ chạy full `syncDaily()` khi mở `daily` panel, `startDaily()`, `loadStores()`, hoặc khi `uiTime` qua 10s (thay vì gọi `new Date()` mỗi frame trong `drawModeButtons()` dòng 8098!). Trong `drawModeButtons()` **xoá** dòng `syncDaily();` (vì `loadStores()`, `visibilitychange` khi quay lại app, và tap nút `daily` đều đã gọi `syncDaily()`!).
-- **Bẫy:** Giữ hàm `syncDaily()` tồn tại và hoạt động giống hệt (vì `smoke.js` gọi `dbg.syncDaily()` trực tiếp!). Cũng gọi `syncDaily()` trong `visibilitychange` khi `!document.hidden`.
-- **Kiểm chứng:** `smoke.js` + `i18n.js` PASS.
-- **Checklist:** `[x]` `yesterdayKey` dùng `setDate(getDate() - 1)` · `[x]` `drawModeButtons()` không tạo `Date` mỗi frame
-
-#### Task P1.7 — Dọn lỗi chính tả & thống nhất ngôn ngữ tiếng Việt / `STRINGS.en` (`P2`)
-- **File:** `flappy/assets/index.html` (~dòng 334, 1218, 8550, 8597, 9268, 9720, 9890, 9899, 9901, 9914) + **`tests/i18n.js`** + **`tests/smoke.js`**.
-- **Danh sách sửa cụ thể:**
-  1. `"VỐT CÁNH"` → **`"VỖ CÁNH"`** (ở `MIXER_GROUPS` dòng 334 và key `STRINGS.en` dòng 8597 → `"VỖ CÁNH": "FLAP"`).
-  2. `"SÚT ĐỘNG!"` → **`"CHẤN ĐỘNG!"`** (ở `grantPower` dòng 1218 và `STRINGS.en`).
-  3. Hardcode tiếng Anh trong VI mode:
-     - `drawReady():9720`: `'BEST ' + best` → `tr('KỶ LỤC') + ' ' + best`
-     - `drawPausePanel():9268`: `'SCORE ' + score + ' • BEST ' + best` → `tr('ĐIỂM') + ' ' + score + ' • ' + tr('KỶ LỤC') + ' ' + best`
-     - `drawDeadPanel():9890, 9899, 9901, 9914`: `'SCORE'` → `'ĐIỂM'`, `'BEST'` → `'KỶ LỤC'`, `'TAP TO RETRY'` → `'CHẠM ĐỂ CHƠI LẠI'`.
-     - Thêm vào `STRINGS.en`:
-       ```json
-       "ĐIỂM": "SCORE",
-       "KỶ LỤC": "BEST",
-       "CHẠM ĐỂ CHƠI LẠI": "TAP TO RETRY",
-       "CHẤN ĐỘNG!": "SHOCKWAVE!"
-       ```
-     - **BẮT BUỘC cập nhật `tests/smoke.js` dòng 2237** (vì `smoke.js` chạy `LANG = 'vi'`!):
-       Đổi `drawn.some(s => s.indexOf('SCORE') !== -1)` → `drawn.some(s => s.indexOf('ĐIỂM') !== -1)`.
-     - **Kiểm tra `tests/i18n.js` dòng 252** (chạy `LANG = 'en'`): vẫn assert `'SCORE'`, `'BEST'`, `'TAP TO RETRY'` → **phải PASS nguyên vẹn**!
-  4. Thống nhất chuẩn dấu: đổi dần các key nội bộ không nhất quán (`"HIỂM HỌA"` → giữ tạm alias trong `STRINGS.en` nếu còn dùng, thống nhất `"HIỂM HOẠ"`, `"CHÌA KHOÁ"`, `"XOÁ"`, `"HUỶ"` — cẩn thận kiểm grep hết trước khi xoá key cũ trong `STRINGS.en`).
-- **Kiểm chứng:** `node tests/smoke.js && node tests/i18n.js` PASS cả 2.
-- **Commit cuối Phase 1:** `git add -A && git commit -m "fix(phase1): power icons NaN, uiTime freeze, storage hardening, XSS banner, i18n typos"`
-
----
-
-### PHASE 2: VÒNG LẶP `frame()`, TIMING, `resize()`, SAFE AREA & HỆ THỐNG INPUT
-
-**Mục tiêu:** Mượt và ổn định trên mọi tần số quét (30/60/90/120Hz), mọi màn hình (320px → tablet, notch/tai thỏ), và điều khiển cảm ứng/phím không bị kẹt.
-
-#### Task P2.1 — Audit & Tối ưu `frame(ts)` + time-gated FX/trail + FPS limiter hook (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 345, 695, 2429, 6273–6306, 11358, 11373–11397).
-- **Vấn đề:** `if (!last)` sai khi `ts === 0`; `paused` check sau `dt`; `Math.ceil(dt / 0.008)` gây jitter `2↔3` ở 60Hz (180–240 updates/s!); `fxFrame % 5` và `trailPts.push` chạy theo số substep thay vì giây; chưa có `fpsCap` hook cho Phase 4.
-- **Code mới:**
-  1. Dòng 345: `var last = null;` (và trong `visibilitychange`: `last = null;`).
-  2. Thêm biến đo FPS + FPS cap chuẩn bị cho Phase 4:
-     ```js
-     var MAX_FRAME_DT = 0.1;
-     var MAX_SUBSTEP = 0.009;
-     var MAX_STEPS = 6;
-     var gfxFpsCap = 0;       // 0 = auto/unlimited, 30 / 60 / 90 / 120
-     var fpsAccum = 0;
-     var fpsFrames = 0;
-     var fpsAvg = 60;
-     var fpsLowTime = 0;
-     var fpsWarned = false;
-     var lastDrawTs = null;
-     ```
-  3. Thay `frame(ts)`:
-     ```js
-     function frame(ts) {
-       requestAnimationFrame(frame);
-       if (paused) { last = null; lastDrawTs = null; return; }
-       if (gfxFpsCap > 0 && lastDrawTs !== null) {
-         var minGap = 1000 / gfxFpsCap - 1.5;
-         if (ts - lastDrawTs < minGap) return;
-       }
-       lastDrawTs = ts;
-       if (last === null) last = ts;
-       var dt = (ts - last) / 1000;
-       last = ts;
-       if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
-       if (dt < 0) dt = 0;
-
-       uiTime += dt;
-
-       // Track rolling FPS during active gameplay (used by Auto-FPS Guard in Phase 4).
-       if (state === 'play' && !panel && dt > 0) {
-         fpsAccum += dt;
-         fpsFrames++;
-         if (fpsAccum >= 0.5) {
-           fpsAvg = fpsFrames / fpsAccum;
-           fpsAccum = 0;
-           fpsFrames = 0;
-           if (typeof checkAutoFps === 'function') checkAutoFps(0.5);
-         }
-       }
-
-       if (panel) {
-         render();
-         return;
-       }
-       if (dt === 0) {
-         render();
-         return;
-       }
-       var steps = Math.ceil(dt / MAX_SUBSTEP);
-       if (steps < 1) steps = 1;
-       if (steps > MAX_STEPS) steps = MAX_STEPS;
-       var step = dt / steps;
-       for (var i = 0; i < steps; i++) {
-         update(step);
-         if (panel) break;
-       }
-       render();
-     }
-     ```
-  4. Chuyển `fxFrame` → `fxTimer` (`0.083s`, ~12/s) trong `skinTrailFx(dt)`, và truyền `dt` từ `update(dt)` dòng 2429 (`skinTrailFx(dt);`).
-  5. Chuyển `updateTrailPts(dt, worldSpeed)` sang `trailTimer` (`0.016s`, ~60Hz, vẫn giữ `trailPts.length === 0` thì push ngay điểm đầu và giới hạn `TRAIL_LEN = trailMaxLen()` cho Phase 4). Reset `trailTimer = 0; fxTimer = 0;` trong `resetChase()`.
-- **Kiểm chứng:** `smoke.js` dòng 980 (`dbg.trailPts.length === 10` sau 20 frame 16.7ms) phải PASS! Chạy thêm snippet `node -e` kiểm `steps` tại `0ms, 8.33ms, 16.67ms, 33.33ms, 50ms, 500ms`.
-- **Checklist:** `[x]` `last = null` · `[x]` `uiTime` tăng trước `if (panel)` · `[x]` `fxTimer` & `trailTimer` theo thời gian · `[x]` `smoke.js` PASS
-
-#### Task P2.2 — Tối ưu `resize()` + Hỗ trợ `visualViewport` + Clamp tỷ lệ màn rộng (Tablet/Desktop) (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 37–40, 724–744, 11371).
-- **Vấn đề:** `window.innerWidth`/`innerHeight` trên Android Chrome/WebView lệch khi thanh điều hướng hoặc bàn phím đổi kích thước; trên tablet ngang (`W = 900`+), game trải rộng bất thường làm khoảng cách Boss/tên lửa/vòng thép sai lệch! Ngoài ra `resize()` gọi lại khi kích thước không đổi (`onorientationchange` đôi khi bắn size `0×0` hoặc trùng!).
-- **Code mới:**
-  ```js
-  var VIEW_W = 360; // logical full screen width
-  var OFFSET_X = 0; // letterbox centering offset on wide screens
-  var lastResizeKey = '';
-
-  function getViewportSize() {
-    var vv = window.visualViewport;
-    var cw = vv && vv.width ? vv.width : window.innerWidth;
-    var ch = vv && vv.height ? vv.height : window.innerHeight;
-    return { w: Math.max(1, Math.round(cw || 360)), h: Math.max(1, Math.round(ch || 720)) };
-  }
-
-  function resize(force) {
-    var vp = getViewportSize();
-    var resMul = (typeof gfx !== 'undefined' && gfx.resScale) ? gfx.resScale : 1;
-    var dprCap = (typeof gfx !== 'undefined' && gfx.dprCap) ? gfx.dprCap : 2;
-    var rawDpr = window.devicePixelRatio || 1;
-    var nextDpr = Math.max(0.5, Math.min(rawDpr, dprCap) * resMul);
-    var key = vp.w + 'x' + vp.h + '@' + nextDpr.toFixed(2);
-    if (!force && key === lastResizeKey && canvas.width > 0 && canvas.height > 0) return;
-    lastResizeKey = key;
-
-    DPR = nextDpr;
-    S = vp.h / H;
-    VIEW_W = vp.w / S;
-    // Clamp gameplay width to [320..480] so tablets/desktop keep fair balance.
-    W = clamp(VIEW_W, 320, 480);
-    OFFSET_X = (VIEW_W - W) * 0.5;
-
-    canvas.width = Math.max(1, Math.round(vp.w * DPR));
-    canvas.height = Math.max(1, Math.round(vp.h * DPR));
-
-    ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
-    ctx.setTransform(DPR * S, 0, 0, DPR * S, OFFSET_X * DPR * S, 0);
-    ctx.imageSmoothingEnabled = true;
-
-    updateSafeArea();
-    invalidateLayers(); // Lazy rebuild (Phase 3.1) hoặc buildLayers() tạm ở Phase 2!
-    buildLayers();
-
     if (state === 'ready') {
-      bird.x = W * 0.5;
-      bird.y = H * 0.5;
-    } else if (outroT === 0 && !bossStrike) {
-      bird.x = W * 0.42;
+      drawSettingsButton();
+      drawSkinButton();
     }
-    if (bird.y > FLOOR - BIRD_R) bird.y = FLOOR - BIRD_R;
-    makeClouds();
+  ```
+- **Sửa thành:**
+  ```js
+    if (state === 'ready' && !panel) {
+      drawSettingsButton();
+      drawSkinButton();
+    }
+  ```
+- **Kiểm tra thêm:** Khi mở `panel === 'story'`, `panel === 'levels'`, `panel === 'skins'`, `panel === 'settings'`, `panel === 'daily'`, `panel === 'journal'` thì nút `SKIN` và bánh răng Cài Đặt **biến mất hoàn toàn**, không còn bóng mờ xuyên qua nền!
+- **Tiêu chí xong:** `grep -n "drawSkinButton(" assets/js/*.js` chỉ còn 1 dòng nằm trong `if (state === 'ready' && !panel)`.
+
+#### Task `P1.4` — Tạo hàm dùng chung `storyStaminaFor(cfg, diffKey)` (`V3-04`)
+- **File:** `assets/js/04_story_data.js` (ngay sau `DIFF_ORDER`), `assets/js/09_world.js` (dòng 112–116), `assets/js/13_ui_draw.js` (dòng 1441).
+- **Thêm vào `assets/js/04_story_data.js`:**
+  ```js
+  function storyStaminaFor(cfg, diffKey) {
+    var dKey = diffKey || (cfg && cfg.diff) || storyDiff || 'normal';
+    var d = DIFFICULTIES[dKey] || DIFFICULTIES.normal;
+    if (cfg && cfg.boss === 'key') {
+      if (dKey === 'easy') return 20;
+      if (dKey === 'hard') return 15;
+      return 16;
+    }
+    return d.hits || 10;
   }
   ```
-  - **Quan trọng:** Trong `handleTap(cssX, cssY)` và mọi listener `touch`/`mouse`, đổi `cssX / S` → **`(cssX / S) - OFFSET_X`**! Tạo helper `function toLogicalX(cssX) { return cssX / S - OFFSET_X; }` để không bao giờ quên!
-  - Trong `render()`: clear cả nền letterbox từ `-OFFSET_X - 20` rộng `VIEW_W + 40` trước khi vẽ world `[0..W]`, và `ctx.clip()` vùng `[0..W, 0..H]` nếu `OFFSET_X > 0` (vẽ thêm viền vũ trụ nhẹ bên ngoài trên tablet!).
-  - **Bẫy AI yếu:** Đừng quên khi `win.innerWidth = 320` trong `smoke.js:2226`, `clamp(VIEW_W, 320, 480)` vẫn cho `W > 200` (`OFFSET_X = 0` vì `320` ≤ `360` ≤ `480`). Nên `smoke.js` dòng 2237 PASS 100%!
-  - Cũng lắng nghe `window.visualViewport.addEventListener('resize', ...)` (kèm guard tồn tại) và `window.addEventListener('orientationchange', function () { setTimeout(function () { resize(true); }, 120); })`.
-- **Kiểm chứng:** `smoke.js` + `i18n.js` + test node `innerWidth=1024, innerHeight=768` xác nhận `W === 480` và `OFFSET_X > 0` và `toLogicalX` map đúng tâm màn hình về `W / 2`.
-- **Checklist:** `[x]` `visualViewport` có guard · `[x]` `W` clamp `[320..480]` · `[x]` `toLogicalX` dùng mọi nơi · `[x]` Bỏ rebuild thừa khi size không đổi
-
-#### Task P2.3 — Hệ thống Safe Area Insets cho tai thỏ / đục lỗ Android (`P1`)
-- **File:** `flappy/assets/index.html` (`<style>` dòng 8–26 + JS).
-- **Vấn đề:** `MainActivity` bật `shortEdges` cutout nên đỉnh màn hình có tai thỏ/camera. Các nút/HUD ở `y = 10..46` bị che khuất!
-- **Giải pháp:**
-  1. Thêm vào CSS `<style>` để trình duyệt expose `env(safe-area-inset-*)`:
-     ```css
-     :root {
-       --sat: env(safe-area-inset-top, 0px);
-       --sab: env(safe-area-inset-bottom, 0px);
-       --sal: env(safe-area-inset-left, 0px);
-       --sar: env(safe-area-inset-right, 0px);
-     }
-     ```
-  2. Trong JS:
-     ```js
-     var SAFE_TOP = 0;
-     var SAFE_BOT = 0;
-     function updateSafeArea() {
-       var topPx = 0, botPx = 0;
-       try {
-         if (window.Android && typeof window.Android.getInsetTop === 'function') {
-           topPx = window.Android.getInsetTop() || 0;
-           botPx = window.Android.getInsetBottom() || 0;
-         } else if (typeof getComputedStyle === 'function' && document.documentElement) {
-           var cs = getComputedStyle(document.documentElement);
-           topPx = parseFloat(cs.getPropertyValue('--sat')) || 0;
-           botPx = parseFloat(cs.getPropertyValue('--sab')) || 0;
-         }
-       } catch (e) {}
-       // Minimum breathing room on tall modern phones (aspect >= 1.95) even if CSS env returns 0.
-       if (topPx <= 0 && window.innerHeight / Math.max(1, window.innerWidth) >= 1.95) topPx = 24;
-       SAFE_TOP = clamp(topPx / Math.max(0.5, S), 0, 56);
-       SAFE_BOT = clamp(botPx / Math.max(0.5, S), 0, 36);
-     }
-     ```
-     (Ghi chú: ở P9.1 ta sẽ thêm `getInsetTop()`/`getInsetBottom()` bên `MainActivity.java` trả về dp/px thật của Android cutout!)
-  3. Áp dụng `SAFE_TOP` cho:
-     - `pauseRect()` / `settingsRect()`: `y: Math.max(10, SAFE_TOP + 6)`
-     - Coin pill `drawReady` & `drawPlayingHUD`: `y: Math.max(10, SAFE_TOP + 6)`
-     - `drawChaseMeter` / `drawStaminaBar`: `y: Math.max(64, SAFE_TOP + 58)`
-     - Score / Chapter / Boss HP bar: cộng offset `SAFE_TOP * 0.65` (clamp không đụng bird/gameplay!)
-     - `journalLayout().close`: gắn theo khung sách `L.bx + L.bw - 38, L.by - 38` (clamp `>= SAFE_TOP + 4`).
-- **Bẫy AI yếu:** `smoke.js` giả lập `innerWidth=360, innerHeight=780` → tỷ lệ `2.16 >= 1.95` nên `SAFE_TOP` sẽ tự fallback ~`22px`. Phải đảm bảo mọi nút trong `smoke.js` vẫn click trúng qua getter (`dbg.pauseRect`, `dbg.settingsRect`, v.v.) và không che chim lúc `ready` (`H * 0.5`).
-- **Kiểm chứng:** `smoke.js` + `i18n.js` PASS + kiểm tay `SAFE_TOP` trên `360×640` (`0`) vs `360×800` (`~22`).
-- **Checklist:** `[x]` CSS `--sat`/`--sab` · `[x]` `updateSafeArea()` có guard · `[x]` Toàn bộ HUD đỉnh dùng `SAFE_TOP`
-
-#### Task P2.4 — Gia cố toàn bộ Input Listeners (Chống kẹt drag/phanh, Keyboard, Desktop Drag) (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 11150–11370).
-- **Sửa cụ thể:**
-  1. Gắn `mousemove` và `mouseup` (và `blur`) lên **`window`** thay vì `canvas` để kéo slider/giữ phanh ra ngoài mép màn hình vẫn nhả sạch!
-  2. Thêm `window.addEventListener('blur', clearAllHolds)` hàm chung:
-     ```js
-     function clearAllHolds() {
-       brakeHeld = false;
-       brakeTouchId = null;
-       brakeKeyHeld = false;
-       sliderActive = false;
-       mixerSliderRow = -1;
-       langDrag = null;
-       levelDrag = null;
-     }
-     ```
-     Gọi `clearAllHolds()` ở `visibilitychange` (khi `hidden`), `touchcancel`, `blur`, và `startGame()`.
-  3. Tại `touchstart` nút PHANH (~dòng 11205): gọi `ensureAudio();`, chỉ set `brakePulseUntil = uiTime + 0.25` khi `brakeOverheat <= 0` (nếu đang overheat thì play SFX click tắt & hiện rung nhẹ!). Tương tự cho `keydown` `Shift`/`ArrowDown`.
-  4. Dùng `toLogicalX(t.clientX)` ở mọi handler (`touchstart`, `touchmove`, `touchend`, `mousedown`, `mousemove`).
-  5. Hỗ trợ kéo chuột (`mousedown`/`mousemove`/`mouseup`) cho scroll `levels`, `language`, và `skins` (sau P6.4!).
-  6. Bổ sung phím tắt desktop/tay cầm trong `keydown`:
-     - `Escape` hoặc `p`/`P`: khi `state === 'play' && !panel` → mở `'pause'` (và `stopKeysAlert()`); khi `panel === 'pause'` → resume (`panel = null`)!
-     - `m`/`M`: toggle mute nhanh (`volume > 0 ? save prevVol & set 0 : restore prevVol`) kèm toast.
-     - `Enter`/`Space` trong panel:
-       - `panel === 'pause'` → Resume.
-       - `panel === 'story'` (`intro`) → Start; (`clear`) → Next level.
-       - `panel === 'daily'` → Start Daily.
-     - `ArrowLeft`/`ArrowRight` trong `panel === 'journal'` → lật trang trước/sau.
-- **Bẫy:** Không phá luồng `smoke.js` vốn gọi `listeners.touchstart` / `listeners.touchend` trực tiếp trên `canvas` với `{ clientX, clientY }` (thiếu `identifier` → vẫn hoạt động vì `undefined !== null`, hoặc test `touchend({ preventDefault() {} })` không có `changedTouches`!). Giữ nguyên phòng thủ `!e || !e.changedTouches`.
-- **Kiểm chứng:** `smoke.js` + `i18n.js` PASS + test node `keydown 'Escape'` trong `play` mở `'pause'`, nhấn lần 2 đóng `'pause'`, `blur` nhả sạch `brakeHeld` & `sliderActive`.
-- **Checklist:** `[x]` `window` mousemove/mouseup/blur · `[x]` `clearAllHolds()` · `[x]` Keyboard shortcuts · `[x]` Brake check `overheat`
-
-#### Task P2.5 — Xử lý `window.handleAndroidBack()` cho nút Back Android (`P1`)
-- **File:** `flappy/assets/index.html` (sẽ được `MainActivity.java` gọi ở P9.1!).
-- **Code mới (expose global `window.jbHandleBack`):**
+- **Cập nhật `assets/js/09_world.js:112–116`:**
   ```js
-  window.jbHandleBack = function () {
-    if (panel === 'skins') {
-      if (confirmSkin) { confirmSkin = null; return true; }
-      if (infoFor) { infoFor = null; return true; }
-      panel = null;
-      return true;
-    }
-    if (panel === 'mixer') { panel = prePausePanel ? 'pause' : 'settings'; prePausePanel = null; return true; }
-    if (panel === 'language') { panel = langReturn || 'settings'; return true; }
-    if (panel === 'graphics') { panel = gfxReturn || 'settings'; return true; }
-    if (panel === 'story' && storyCard && storyCard.kind === 'intro') { storyCard = null; panel = 'levels'; return true; }
-    if (panel) { panel = null; return true; }
-    if (state === 'play') { panel = 'pause'; stopKeysAlert(); sliderActive = false; return true; }
-    if (state === 'dead' && time - deadAt > 0.5) { resetToReady(); return true; }
-    return false; // ở ready menu không mở panel -> cho phép Android hỏi/thoát
-  };
+      staminaMax = level.keys === false ? storyStaminaFor(level, level.diff) : 0;
+      stamina = staminaMax;
   ```
-- **Kiểm chứng:** Test node gọi `window.jbHandleBack()` từ các panel `skins`/`confirmSkin`/`mixer`/`language`/`story`/`play` trả `true` và quay đúng màn cha; từ `ready` trả `false`.
-- **Commit cuối Phase 2:** `git add -A && git commit -m "perf(phase2): frame dt/substep fix, visualViewport resize, safe-area, input & back handler"`
+- **Cập nhật `assets/js/13_ui_draw.js:1441`:**
+  ```js
+        var hpShown = storyStaminaFor(L.cfg, r.key);
+        drawText('x' + d.speed.toFixed(1) + ' • ' + hpShown + ' HP', r.x + r.w / 2, r.y + 50, 8, on ? '#ffe9b0' : '#9a8a5a');
+  ```
+  *(Kiểm tra độ cao nút `diffRects[dr].h` trong `storyCardLayout()` — nếu đang là `40`, tăng nhẹ lên `58` hoặc đặt text lần lượt `y+13`, `y+27`, `y+41` và `h: 52` để `hpShown` KHÔNG bị lòi xuống dưới viền nút như ở một số độ phân giải cũ! Kiểm tra luôn ảnh 2 để thấy `r.y + 50` có đang nằm ngoài `h: 40` không → ĐÚNG LÀ ĐANG LÒI XUỐNG DƯỚI VIỀN 10PX!! Chỉnh `h: 58` và `diffY` / `L.start.y = diffY + 72`, `bh` cộng thêm `+20`!)*
+- **Tiêu chí xong:** Chữ `15 HP` / `16 HP` / `20 HP` nằm gọn **bên trong** khung nút độ khó, khớp 100% với `staminaMax` thực tế khi vào màn 30!
+
+#### Task `P1.5` — Audit toàn bộ `fitFontSize(` trên mọi file JS
+- **Lệnh thực thi:**
+  ```bash
+  cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
+  grep -rn "fitFontSize(" assets/js/
+  ```
+- **Kiểm tra từng kết quả:** Đảm bảo **không còn chỗ nào** truyền `fitFontSize(...)` vào vị trí tham số 1 (`str`) của `drawText`. Đảm bảo mọi chỗ `drawText(str, x, y, fitFontSize(...))` đều hợp lệ.
+- **Kết thúc Phase 1:** Chạy test (lưu ý `smoke.js` dòng 1692–1735 có thể fail vì `staminaMax` đổi từ `18/14/10` → `20/16/15` — tạm ghi chú để sửa chuẩn ở `P8.1` hoặc update riêng 3 dòng đó ngay khi xong `P5.1`, riêng Phase 1 nếu muốn pass ngay thì để tạm giá trị cũ `18/14/10` ở `storyStaminaFor` rồi đổi ở `P5.1`!).
+  > **GỢI Ý CHO AI YẾU:** Để test PASS xuyên suốt mọi Phase, ở **`P1.4`** đặt tạm `easy: 18, normal: 14, hard: 10`, sang **`P5.1`** đổi đồng loạt sang `easy: 20, normal: 16, hard: 15` cùng với update test Boss 30!
+- **Commit:** `git add -A && git commit -m "fix(phase1): story chapter header '9', SAO overlap, ghosted SKIN btn & HP label"`
 
 ---
 
-### PHASE 3: TỐI ƯU HIỆU NĂNG CỐT LÕI, CACHE GRADIENT/SPRITE & OBJECT POOLING
+### PHASE 2 — MODAL `XÁC NHẬN MUA` BÍ ẨN (`V3-05`)
 
-**Mục tiêu:** Cắt 70–85% RAM bitmap lúc khởi động, xoá gần hết cấp phát gradient & object rác mỗi frame, sẵn sàng chạy 60 FPS êm ru trên Android máy yếu.
-
-#### Task P3.1 — Lazy-Build & Cache `pipeLayers` / `capLayers` / `groundLayers` theo theme đang dùng (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 762–804, 5268–5277, và `drawPipes()`).
-- **Vấn đề:** Hiện build eager cả 10 theme × 3 layer = 30 offscreen canvases + 16 skin previews + sky + bird + monster = **51 canvas** dù người chơi chỉ đang ở 1 theme!
-- **Code mới:**
+#### Task `P2.1` — Xây dựng cache `skinSilhouetteLayers[key]` bằng offscreen canvas
+- **File:** `assets/js/05_state.js` (thêm `var skinSilhouetteLayers = {};` cạnh `skinPreviewLayers`), `assets/js/07_layers.js` (`buildSkinPreviews()`).
+- **Kỹ thuật an toàn 100% trên mọi WebView:** Vẽ bóng chim lên offscreen canvas tạm → dùng `globalCompositeOperation = 'source-in'` tô màu tối xanh-tím sâu (`#0e0b1a`) giữ nguyên 100% đường viền dáng (bao gồm phụ kiện như nón lá, vương miện, cánh phượng hoàng, đĩa bay...) → sau đó vẽ thêm 1 viền mờ nhẹ không lộ mắt/màu gốc!
+- **Code đặt cuối hàm `buildSkinPreviews()` trong `07_layers.js`:**
   ```js
-  var THEME_CACHE_MAX = 2;
-  var themeCacheOrder = [];
-
-  function ensureThemeLayers(th) {
-    if (!PIPE_THEMES[th]) th = 'default';
-    if (pipeLayers[th] && capLayers[th] && groundLayers[th]) return;
-    pipeLayers[th] = makeLayer(PIPE_W, FLOOR, function () { drawPipeBody(0, 0, PIPE_W, FLOOR, th); });
-    capLayers[th] = makeLayer(PIPE_W + 10, PIPE_CAP, function () { drawPipeCap(0, 0, PIPE_W + 10, PIPE_CAP, th); });
-    var savedW = W;
-    W = savedW + 180;
-    try {
-      groundLayers[th] = makeLayer(W, GROUND_H, function () { drawGroundArt(th); }, 0, -FLOOR);
-    } finally {
-      W = savedW;
-    }
-    themeCacheOrder.push(th);
-    while (themeCacheOrder.length > THEME_CACHE_MAX) {
-      var old = themeCacheOrder.shift();
-      if (old !== th) {
-        delete pipeLayers[old];
-        delete capLayers[old];
-        delete groundLayers[old];
+      skinSilhouetteLayers = {};
+      for (var si = 0; si < SKIN_ORDER.length; si++) {
+        var sk = SKIN_ORDER[si];
+        var src = skinPreviewLayers[sk];
+        if (!src) continue;
+        skinSilhouetteLayers[sk] = makeLayer(72, 72, function () {
+          // Draw shape mask only — zero internal details revealed.
+          ctx.drawImage(src, -36, -36, 72, 72);
+          ctx.globalCompositeOperation = 'source-in';
+          var sg = ctx.createLinearGradient(0, -28, 0, 28);
+          sg.addColorStop(0, '#1e1938');
+          sg.addColorStop(0.55, '#0b0816');
+          sg.addColorStop(1, '#1a1230');
+          ctx.fillStyle = sg;
+          ctx.fillRect(-36, -36, 72, 72);
+          ctx.globalCompositeOperation = 'source-over';
+        }, 36, 36);
       }
+  ```
+- **Bẫy cần tránh:** Nhớ reset `ctx.globalCompositeOperation = 'source-over'` ngay sau khi tô! Và kiểm tra `src` tồn tại trong mock test!
+
+#### Task `P2.2` — Viết hàm `drawMysteryPreview(key, cx, cy, r)`
+- **File:** `assets/js/13_ui_draw.js` (đặt ngay trên `drawSkinConfirm()`).
+- **Code đầy đủ:**
+  ```js
+  function drawMysteryPreview(key, cx, cy, r) {
+    ensureSkinPreviews();
+    var tier = (typeof skinTierInfo === 'function') ? skinTierInfo(key) : { color: '#a3aec2', edge: '#4f5869', glow: 'rgba(163,174,194,0.4)' };
+    var t = uiTime || time || 0;
+    var pulse = 0.65 + 0.35 * Math.sin(t * 3.4);
+
+    // 1. Nền tròn sâu + aura theo bậc màu
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    var bg = ctx.createRadialGradient(cx, cy - r * 0.25, 2, cx, cy, r * 1.15);
+    bg.addColorStop(0, '#1c1630');
+    bg.addColorStop(0.65, '#0c0916');
+    bg.addColorStop(1, '#06040b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    // 2. Vòng hào quang bậc màu thở nhịp sau lưng dáng chim
+    var aura = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 0.95);
+    aura.addColorStop(0, tier.glow || 'rgba(192,108,255,0.45)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.55 + 0.35 * pulse;
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // 3. Rim silhouette (vẽ lệch 4 hướng nhẹ màu tier để tạo viền bí ẩn mơ hồ)
+    var sil = skinSilhouetteLayers[key];
+    var sz = r * 1.95;
+    if (sil) {
+      ctx.globalAlpha = 0.42 + 0.22 * pulse;
+      for (var d = 0; d < 4; d++) {
+        var ang = d * Math.PI / 2 + t * 0.45;
+        ctx.drawImage(sil, cx - sz / 2 + Math.cos(ang) * 1.8, cy - sz / 2 + Math.sin(ang) * 1.8, sz, sz);
+      }
+      ctx.globalAlpha = 0.94;
+      ctx.drawImage(sil, cx - sz / 2, cy - sz / 2, sz, sz);
     }
+
+    // 4. Lớp sương mù xoáy nhẹ phía trước (thấy dáng mờ, không rõ chi tiết)
+    for (var fi = 0; fi < 3; fi++) {
+      var fx = cx + Math.sin(t * (0.9 + fi * 0.35) + fi * 2.1) * r * 0.42;
+      var fy = cy + Math.cos(t * (0.7 + fi * 0.3) + fi * 1.7) * r * 0.28 + r * 0.12;
+      var fog = ctx.createRadialGradient(fx, fy, 1, fx, fy, r * 0.65);
+      fog.addColorStop(0, 'rgba(210,205,235,0.16)');
+      fog.addColorStop(1, 'rgba(10,8,20,0)');
+      ctx.fillStyle = fog;
+      ctx.beginPath();
+      ctx.arc(fx, fy, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. Vệt sáng chéo quét qua + dấu "?" bán trong suốt
+    var sweepX = cx - r * 1.6 + ((t * 0.55) % 1) * (r * 3.2);
+    var sweep = ctx.createLinearGradient(sweepX - 10, cy - r, sweepX + 10, cy + r);
+    sweep.addColorStop(0, 'rgba(255,255,255,0)');
+    sweep.addColorStop(0.5, 'rgba(255,255,255,0.14)');
+    sweep.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sweep;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    ctx.globalAlpha = 0.42 + 0.18 * pulse;
+    drawText('?', cx, cy + 2, Math.round(r * 0.92), tier.color, 'rgba(0,0,0,0.75)');
+    ctx.restore();
+
+    // 6. Viền kép ngoài theo bậc màu
+    ctx.save();
+    ctx.strokeStyle = tier.color;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 3.5, t * 0.6, t * 0.6 + Math.PI * 1.3);
+    ctx.stroke();
+    ctx.restore();
   }
   ```
-  - Trong `buildLayers()`: chỉ build `skyLayer`, `monsterLayer`, `monsterStunnedLayer`, `birdLayer`, `birdDizzyLayer`, và `ensureThemeLayers(currentTheme())`. **Lazy-build `skinPreviewLayers`** chỉ khi mở `panel === 'skins'` (xem `ensureSkinPreviews()` bên dưới)!
-  - Trong `drawGround()` và `drawPipes()`: gọi `ensureThemeLayers(th)` ngay đầu hàm (O(1) khi đã cache!).
-  - Trong `buildSkinPreviews()`: tạo cờ `var skinPreviewsReady = false;`, `buildLayers()` chỉ đặt `skinPreviewsReady = false; skinPreviewLayers = {};`, còn `drawSkinPanel()` và `drawSkinConfirm()` gọi `ensureSkinPreviews()` (build 1 lần duy nhất khi mở Shop!).
-- **Bẫy:** Đừng quên khi `resize()` đổi `DPR`/`S`, phải reset `skinPreviewsReady = false` và `pipeLayers = {}; capLayers = {}; groundLayers = {}; themeCacheOrder = [];` trước khi build theme hiện tại!
-- **Kiểm chứng:** `smoke.js` + `i18n.js` PASS + snippet node đếm `Object.keys(pipeLayers).length <= 2` sau khi chuyển lần lượt 5 theme!
-- **Checklist:** `[x]` Lazy theme cache LRU max 2 · `[x]` Lazy `skinPreviewLayers` · `[x]` Reset đúng khi `resize()`
+- **Lưu ý:** Dùng `uiTime` (KHÔNG chỉ `time`!) vì khi đang mở modal `panel === 'skins'`, `time` bị đóng băng còn `uiTime` vẫn chạy mượt để sương mù & vệt sáng chuyển động sống động!
 
-#### Task P3.2 — Sprite Cache cho Radial Glow (xoá 60+ `createRadialGradient`/frame!) (`P1`)
-- **File:** `flappy/assets/index.html` (các hotspot: `drawBossAttacks`:3984,3995,4016,4108,4195,4236; `drawHazard`:5733,5765; `drawDanger`:6704,6710; `drawPlayingHUD`:9766; `drawJournalPage`:10323,10367).
-- **Code mới:** Tạo bộ sprite glow offscreen `64×64` build 1 lần duy nhất trong `initGlowSprites()` (và khi `gfx.glow === 0` thì bỏ qua hẳn không vẽ!):
+#### Task `P2.3` — Gọi `drawMysteryPreview` trong `drawSkinConfirm(L)`
+- **File:** `assets/js/13_ui_draw.js` (dòng 561–571).
+- **Thay khối vòng tròn vẽ `skinPreviewLayers[key]` cũ bằng:**
   ```js
-  var glowSprites = {};
-  var cachedBossHpGrad = null;
-  var cachedDangerDarkGrad = null;
-  var cachedDangerRedGrad = null;
-  var cachedJournalCoverGrad = null;
-  var cachedJournalPageGrad = null;
-
-  function makeGlowSprite(stops) {
-    var sz = 64;
-    var c = document.createElement('canvas');
-    c.width = sz;
-    c.height = sz;
-    var g = c.getContext('2d');
-    var gr = g.createRadialGradient(32, 32, 1, 32, 32, 32);
-    for (var i = 0; i < stops.length; i++) gr.addColorStop(stops[i][0], stops[i][1]);
-    g.fillStyle = gr;
-    g.fillRect(0, 0, sz, sz);
-    return c;
-  }
-
-  function buildGlowSprites() {
-    glowSprites = {
-      fire: makeGlowSprite([[0, 'rgba(255,245,200,1)'], [0.38, 'rgba(255,155,70,0.68)'], [1, 'rgba(255,60,20,0)']]),
-      ember: makeGlowSprite([[0, 'rgba(255,235,170,1)'], [0.45, 'rgba(255,120,40,0.65)'], [1, 'rgba(255,40,10,0)']]),
-      cyan: makeGlowSprite([[0, 'rgba(200,245,255,0.95)'], [0.4, 'rgba(90,190,255,0.55)'], [1, 'rgba(60,120,220,0)']]),
-      green: makeGlowSprite([[0, 'rgba(235,255,210,1)'], [0.4, 'rgba(120,255,150,0.75)'], [1, 'rgba(60,255,120,0)']]),
-      dangerRed: makeGlowSprite([[0, 'rgba(255,90,60,0.85)'], [0.55, 'rgba(190,20,20,0.35)'], [1, 'rgba(80,10,10,0)']])
-    };
-    // Cache static linear/radial grads rebuilt only on resize
-    cachedBossHpGrad = null;
-    cachedDangerDarkGrad = null;
-    cachedDangerRedGrad = null;
-    cachedJournalCoverGrad = null;
-    cachedJournalPageGrad = null;
-  }
-
-  function drawGlow(name, x, y, r, alpha) {
-    if (gfx.glow === 0) return;
-    var sp = glowSprites[name];
-    if (!sp || alpha <= 0.01) return;
-    var prev = ctx.globalAlpha;
-    ctx.globalAlpha = prev * alpha;
-    ctx.drawImage(sp, x - r, y - r, r * 2, r * 2);
-    ctx.globalAlpha = prev;
-  }
-  ```
-- **Thay thế ở các hotspot:**
-  - `drawBossAttacks`: ember/rain/impact/beam burst/wave cap gọi `drawGlow('fire'|'ember'|'green', x, y, r, alpha)` — **0 gradient allocation per frame!**
-  - `drawHazard` `ring` (5733) & `jaw` (5765): gọi `drawGlow('cyan'|'dangerRed', 0, 0, ...)`.
-  - `drawDanger` (6704–6715): cache `cachedDangerDarkGrad` & `cachedDangerRedGrad` theo `W, H` (và dùng `globalAlpha = a * 1.6` / `a` khi vẽ!).
-  - `drawPlayingHUD` Boss HP bar (9766): dùng `cachedBossHpGrad` (tạo 1 lần theo `by, bh`).
-  - `drawJournalPage` (10323, 10367): cache theo tọa độ `r.x, r.y, r.w, r.h` hoặc vẽ bằng `makeLayer`!
-- **Bẫy:** `smoke.js` stub `createElement('canvas')` trả `{ width: 0, height: 0, getContext: () => ctx }` — `drawImage` là no-op, hoàn toàn an toàn!
-- **Kiểm chứng:** `node tests/smoke.js && node tests/i18n.js` + đếm lại `createRadialGradient` trong hot render loop (giảm từ >15 chỗ xuống 0!).
-- **Checklist:** `[x]` `buildGlowSprites()` · `[x]` Boss/Hazard/Danger/HUD/Journal đã dùng sprite/cache
-
-#### Task P3.3 — Object Pooling cho `crumbs`, `bursts`, `bossShards` & Static Table cho `drawTrail` (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 6229–6370, 6524–6585).
-- **Vấn đề:** `crumbs.push` + `splice`, `bursts.push` + `shift/splice`, `drawTrail` tạo mảng lồng 2D `cols` mỗi frame.
-- **Code mới:**
-  1. **Swap-and-pop pool cho `crumbs`** (giữ `crumbs` là Array thật vì `smoke.js` kiểm `dbg.crumbs`!):
-     ```js
-     var crumbPool = [];
-     var CRUMB_HARD_MAX = 64;
-     function spawnCrumbs(count, colors, opt, skinOnly) {
-       if (skinOnly && skin !== 'banhmi') return;
-       if (typeof gfx !== 'undefined' && gfx.particles === 0) return;
-       var scale = (typeof gfx !== 'undefined' && gfx.particles === 1) ? 0.5 : 1;
-       var cap = (typeof gfx !== 'undefined' && gfx.particles === 1) ? 24 : CRUMB_HARD_MAX;
-       var n = Math.max(scale < 1 ? 1 : count, Math.round(count * scale));
-       var pal = colors || ['#e8b872', '#d99a3a', '#fdf3dc'];
-       var o = opt || {};
-       for (var i = 0; i < n; i++) {
-         var c;
-         if (crumbs.length >= cap) {
-           c = crumbs[0]; // reuse oldest slot in-place when saturated (zero alloc)
-           crumbs[0] = crumbs[crumbs.length - 1];
-           crumbs[crumbs.length - 1] = c;
-         } else {
-           c = crumbPool.length ? crumbPool.pop() : {};
-           crumbs.push(c);
-         }
-         c.x = bird.x + rand(-6, 6);
-         c.y = bird.y + rand(-6, 6);
-         c.vx = rand(o.vx0 != null ? o.vx0 : -90, o.vx1 != null ? o.vx1 : 90);
-         c.vy = rand(o.vy0 != null ? o.vy0 : -120, o.vy1 != null ? o.vy1 : 30);
-         c.t = 0;
-         c.life = o.life || 0.9;
-         c.s = o.s || 1;
-         c.c = pal[Math.floor(Math.random() * pal.length)];
-         c.shape = o.shape || 'ellipse';
-       }
-     }
-     function updateCrumbs(dt) {
-       for (var i = crumbs.length - 1; i >= 0; i--) {
-         var c = crumbs[i];
-         c.t += dt;
-         c.vy += 380 * dt;
-         c.x += c.vx * dt;
-         c.y += c.vy * dt;
-         if (c.t > c.life || c.y > FLOOR - 2) {
-           crumbPool.push(c);
-           crumbs[i] = crumbs[crumbs.length - 1];
-           crumbs.pop();
-         }
-       }
-     }
-     ```
-  2. Tương tự `burstPool` cho `bursts` (cap 8).
-  3. Đưa `TRAIL_COLORS` thành bảng tĩnh cấp module thay vì tạo mảng mới mỗi frame trong `drawTrail()`:
-     ```js
-     var TRAIL_COLORS = {
-       phoenix: [['#ff7a4a', 7], ['#ffd36b', 3.4]],
-       galileo: [['#7ad4ff', 5], ['#ff9a5a', 2.2]],
-       jupiter: [['#f3c98a', 6], ['#e2785a', 3]],
-       neon: [['#3df2ff', 5], ['#ff4fd8', 2.8]],
-       robot: [['#7ab8ff', 4.5], ['#c8e0ff', 2]],
-       nonla: [['#7ec46a', 4], ['#d8e8a8', 1.8]],
-       ring: [['#b9a8ff', 5]]
-     };
-     ```
-  4. Dùng pool vòng tròn `trailPts` (reuse object `{ x, y, t }` thay vì `trailPts.push({ ... })` + `shift()`): giữ array độ dài tối đa `TRAIL_LEN`, tái sử dụng object pop ra qua `trailPool`!
-- **Kiểm chứng:** `smoke.js` + `i18n.js` PASS (đặc biệt check `dbg.trailPts.length === 10` và `dbg.crumbs`).
-- **Checklist:** `[x]` `crumbPool` swap-pop · `[x]` `burstPool` swap-pop · `[x]` `TRAIL_COLORS` static · `[x]` `trailPool` zero-alloc
-
-#### Task P3.4 — Cache `fitFontSize()` & Loại bỏ `shadowBlur` trong `drawMedal()` (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 8011–8018, 9072–9080).
-- **Code mới:**
-  1. Cache `fitFontSize` (reset khi đổi `LANG`):
-     ```js
-     var fontFitCache = {};
-     function fitFontSize(str, maxW, size, minSize) {
-       var text = tr(str);
-       var key = LANG + '|' + text + '|' + Math.round(maxW) + '|' + size + '|' + minSize;
-       if (fontFitCache[key] !== undefined) return fontFitCache[key];
-       var s = size;
-       var prevFont = ctx.font;
-       while (s > minSize) {
-         ctx.font = '900 ' + s + 'px "Arial Black", "Trebuchet MS", Arial, sans-serif';
-         if (ctx.measureText(text).width <= maxW) break;
-         s -= 0.5;
-       }
-       ctx.font = prevFont;
-       fontFitCache[key] = s;
-       return s;
-     }
-     ```
-     Trong `setLang()`: thêm `fontFitCache = {};`. (Giới hạn nếu `Object.keys(fontFitCache).length > 300` thì clear.)
-  2. Trong `drawMedal()` dòng 8011–8018: xoá `ctx.shadowBlur = 10; ctx.shadowColor = m.edge;`, thay bằng vòng hào quang `rgba` 2 lớp nhẹ (rẻ gấp 10× trên mobile canvas!).
-- **Kiểm chứng:** `smoke.js` + `i18n.js` PASS + grep `shadowBlur` chỉ còn duy nhất bên trong `drawKeyMonster` (được cache 1 lần vào offscreen layer!).
-- **Checklist:** `[x]` `fitFontSize` có cache + giữ nguyên `ctx.font` · `[x]` `drawMedal` bỏ `shadowBlur`
-
-#### Task P3.5 — Debounce `saveCoins()` giảm I/O `localStorage` (`P2`)
-- **File:** `flappy/assets/index.html` (~dòng 555, 1298, 2392, 11364).
-- **Code mới:** Thêm cờ `coinsDirty = false;`, hàm `markCoinsDirty()` và `flushCoins()` (gọi trong `die()`, `openStoryClear()`, `buySkin()`, `resetProgress()`, `visibilitychange` khi `hidden`, và mỗi `1.5s` trong `update()` khi `coinsDirty`). Trong `updateCoins()` dòng 1298 đổi `saveCoins()` → `markCoinsDirty()`. (Giữ `saveCoins()` đồng bộ cho `buySkin`/`startDaily`/`resetProgress`/`openStoryClear`!).
-- **Kiểm chứng:** `smoke.js` (kiểm test nhặt xu + save coins trong `smoke.js`! Nếu test assert `store['flappy.coins.v1']` ngay lập tức sau 1 frame nhặt xu → **check bằng grep `flappy.coins.v1` trong `smoke.js`**; nếu có assert ngay lập tức thì flush ngay sau khi nhặt combo hoặc giữ `saveCoins()` khi `mode === 'test'` — an toàn hơn: flush ngay khi kết thúc frame nếu `coinsDirty` → 1 lần write/frame tối đa thay vì 5 lần khi nam châm hút chùm xu!).
-- **Commit cuối Phase 3:** `git add -A && git commit -m "perf(phase3): lazy theme/skin caches, glow sprites, object pools, font cache, coin flush"`
-
----
-
-### PHASE 4: HỆ THỐNG CÀI ĐẶT ĐỒ HOẠ CHI TIẾT (THEO YÊU CẦU TRỰC TIẾP CỦA USER)
-
-**Mục tiêu:** Cho phép người chơi tuỳ chỉnh chi tiết chất lượng đồ hoạ phù hợp mọi thiết bị (từ Android 2GB yếu đến flagship 120Hz), kèm Auto-FPS Guard!
-
-#### Task P4.1 — Schema `gfx`, `GFX_PRESETS`, `loadGfx()` & `saveGfx()` (`P1`)
-- **File:** `flappy/assets/index.html`
-- **Thêm constant & hàm:**
-  - `var GFX_KEY = 'flappy.gfx.v1';`
-  - `var GFX_PRESETS` với 4 cấu hình đúng bảng Mục `2.3` (`ultra_low`, `low`, `medium`, `high`), mặc định `'medium'` cho an toàn mọi máy (hoặc tự đoán `'low'` nếu `navigator.deviceMemory <= 2` / `navigator.hardwareConcurrency <= 4`, có guard!).
-  - `var gfx = cloneGfxPreset(detectDefaultPreset());`
-  - `applyGfx()`: đồng bộ `gfxFpsCap = gfx.fpsCap`, gọi `resize(true)` chỉ khi `resScale`/`dprCap` thực sự đổi, cập nhật `trailPts` cap (`0` / `5` / `10`), `clouds` count (`0` / `3` / `6`).
-  - Load/validate trong `loadStores()` (mỗi field clamp/whitelist chặt — JSON hỏng tự fallback `'medium'`).
-  - Save qua `saveGfx()`.
-- **Bẫy:** Không đổi `smoke.js` mặc định sang `ultra_low` (sẽ làm `trailPts.length` khác `10` ở `smoke.js:980`!). Mặc định khi `navigator.deviceMemory` không tồn tại (Node `smoke.js`) phải là `'high'` hoặc `'medium'` có `trail: 2`, `particles: 2`! → Chọn mặc định **`'medium'`** với `trail: 2`, `particles: 2`, `resScale: 1.0`, `dprCap: 2`, `fpsCap: 0` (hoặc `'high'` mặc định và chỉ tự chọn `'low'` khi `navigator.deviceMemory <= 2`). **Tốt nhất:** `detectDefaultPreset()` trả `'high'` nếu không có thông tin phần cứng yếu, để `smoke.js` PASS 100% và người dùng máy khoẻ có full đẹp ngay!
-- **Checklist:** `[x]` 4 preset + custom · `[x]` Validate schema · `[x]` `applyGfx()` không crash trong Node
-
-#### Task P4.2 — Nối mọi công tắc Đồ hoạ vào Pipeline Render & Physics (`P1`)
-- **Đấu nối cụ thể từng toggle:**
-  1. `resScale` & `dprCap`: nối vào `resize()` (đã có hook từ P2.2).
-  2. `fpsCap`: nối vào `gfxFpsCap` trong `frame()` (đã có hook từ P2.1).
-  3. `particles` (`0`=Tắt / `1`=50% cap 24 / `2`=100% cap 64): nối vào `spawnCrumbs()`, `spawnBurst()` (nếu `0` vẫn vẽ chữ `'+1'`/`'RẦM!'`, chỉ tắt tia & bụi!), `bossShards` (nếu `0` giảm còn 8 mảnh, `1` = 16 mảnh, `2` = 30 mảnh).
-  4. `trail` (`0`=Tắt / `1`=Đơn giản 5 điểm / `2`=Đầy đủ 10 điểm): nối vào `updateTrailPts()` & `drawTrail()` (mức `1` vẽ 1 nét màu chính duy nhất thay vì 2 nét chồng!).
-  5. `bgDetail` (`0`=Tĩnh phẳng / `1`=Cơ bản / `2`=Đầy đủ):
-     - `0`: không vẽ `drawSkyLive()` sao nháy/hành tinh phụ, chỉ vẽ nền tĩnh + `drawGround()`, `clouds` = 0.
-     - `1`: 3 mây, không hiệu ứng tia nền/particle môi trường.
-     - `2`: 6 mây + full `drawSkyLive()` + `drawStoryBackground()` đầy đủ.
-  6. `glow` (`0`=Tắt / `1`=Nhẹ / `2`=Đầy đủ): nối vào `drawGlow()`, `drawDanger()` vignette, `skinGlow()` (`0` tắt hào quang nhấp nháy phụ), hitstop (chỉ bật khi `glow >= 1`).
-  7. `shake` (`0` / `0.5` / `1.0`): nối vào `shakeScreen()` ở P5.2 (`sy/sx *= gfx.shake`).
-  8. `visualTheme` (`'cosmos'` / `'classic'`): nối vào hàm `uiPalette()` ở P5.1!
-  9. `autoFps` (`true` / `false`): nối vào `checkAutoFps(sec)` ở P4.4.
-- **Checklist:** `[x]` Đủ 9 thông số nối thật (không có nút giả!) · `[x]` Mức `0` vẫn rõ ràng playable (không tắt telegraph Boss/hitbox!)
-
-#### Task P4.3 — Panel UI `'graphics'` (mở từ Settings & Pause!) (`P1`)
-- **File:** `flappy/assets/index.html`
-- **Vị trí mở:** Thêm nút **`ĐỒ HOẠ`** trong `drawSettingsPanel()` (và trong `drawPausePanel()` nếu đủ chỗ — kiểm kỹ chiều cao panel ≤ `H - 24`!).
-  - `gfxReturn = 'settings' | 'pause'`, nhấn `×` hoặc `Escape`/Back quay đúng panel cha!
-- **Layout `graphicsPanelLayout()` (responsive, có scroll nếu màn thấp `H < 720`):**
-  - `pw = Math.min(W - 24, 326)`, `ph = Math.min(H - 36, 560)`
-  - Hàng 1: **4 nút Preset pill** (`SIÊU THẤP` · `THẤP` · `VỪA` · `CAO`) — highlight preset đang chọn (nếu `'custom'` hiện badge nhỏ `TUỲ CHỈNH`).
-  - Hàng 2..9 (mỗi hàng 40px, nút cycle bên phải rộng `98px`, vùng tap rộng `>= 40px`):
-    - `ĐỘ PHÂN GIẢI`: `65%` / `75%` / `100%` (kèm hiển thị ước lượng px `w×h`)
-    - `GIỚI HẠN FPS`: `30` / `60` / `90` / `120` / `TỰ ĐỘNG`
-    - `HẠT HIỆU ỨNG`: `TẮT` / `ÍT` / `ĐẦY ĐỦ`
-    - `VỆT ĐUÔI`: `TẮT` / `GỌN` / `ĐẦY ĐỦ`
-    - `CHI TIẾT NỀN`: `TĨNH` / `CƠ BẢN` / `ĐẦY ĐỦ`
-    - `ÁNH SÁNG & GLOW`: `TẮT` / `NHẸ` / `ĐẦY ĐỦ`
-    - `RUNG MÀN HÌNH`: `TẮT` / `VỪA` / `MẠNH`
-    - `PHONG CÁCH UI`: `COSMOS` / `CỔ ĐIỂN`
-    - `CẢNH BÁO FPS THẤP`: `BẬT` / `TẮT`
-  - Hàng cuối: Nút **`MẶC ĐỊNH`** + hiển thị **`FPS HIỆN TẠI: XX`** nhỏ góc dưới để người chơi tự test trực tiếp!
-- **Bổ sung `STRINGS.en`:** Tất cả nhãn trên (ít nhất ~25 keys — chạy `node tests/i18n.js` xác nhận 0 missing!).
-- **Checklist:** `[x]` Mở từ Settings (và Pause) · `[x]` Mọi hàng chạm đổi ngay & lưu `localStorage` · `[x]` `i18n.js` PASS
-
-#### Task P4.4 — Auto-FPS Guard (`checkAutoFps`) (`P2`)
-- **Code mới:**
-  ```js
-  function checkAutoFps(sec) {
-    if (!gfx.autoFps || fpsWarned || gfx.preset === 'ultra_low') return;
-    if (introT < 2.0) { fpsLowTime = 0; return; }
-    if (fpsAvg < 38) {
-      fpsLowTime += sec;
-      if (fpsLowTime >= 3.0) {
-        fpsWarned = true;
-        showToast(tr('FPS THẤP — GIẢM ĐỒ HOẠ TRONG CÀI ĐẶT'), '#ffcf6b');
+    var pvx = W / 2;
+    var pvy = L.py + 72;
+    if (owned[key]) {
+      ctx.fillStyle = '#0d0a08';
+      ctx.beginPath();
+      ctx.arc(pvx, pvy, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = P.panelBorder;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      if (skinPreviewLayers[key]) {
+        ctx.drawImage(skinPreviewLayers[key], pvx - 26, pvy - 26, 52, 52);
       }
     } else {
-      fpsLowTime = Math.max(0, fpsLowTime - sec * 0.5);
+      drawMysteryPreview(key, pvx, pvy, 28);
     }
-  }
   ```
-- **Checklist:** `[x]` Không tự giật hạ đồ hoạ giữa trận · `[x]` Chỉ gợi ý tối đa 1 lần/phiên · `[x]` Có key `STRINGS.en`
-- **Commit cuối Phase 4:** `git add -A && git commit -m "feat(phase4): detailed graphics settings (presets, 9 toggles, live FPS, auto-FPS guard)"`
+- **Tiêu chí xong:** Skin chưa mở (`Robot 2011`,...) hiện bóng mờ bí ẩn + aura nhấp nháy + sương mù + `?`, KHÔNG lộ màu/mặt/chi tiết thật!
+
+#### Task `P2.4` — Đồng bộ ô skin chưa mở trong danh sách Shop (`drawSkinPanel`)
+- **File:** `assets/js/13_ui_draw.js` (dòng 648–661).
+- **Thay đoạn vẽ icon `?` đen xì đơn điệu cũ bằng:**
+  - Nếu `unlocked`: vẽ `skinPreviewLayers[key]` như cũ trong vòng tròn nhỏ viền tier.
+  - Nếu `!unlocked`: gọi `drawMysteryPreview(key, pvx, pvy, 21)`.
+- **Commit:** `git add -A && git commit -m "feat(phase2): mysterious silhouette glow + fog preview in skin confirm & shop"`
 
 ---
 
-### PHASE 5: NÂNG CẤP MỸ THUẬT, DESIGN SYSTEM, SCREEN SHAKE & VFX
+### PHASE 3 — ĐẠI TU ĐỒ HOẠ "Ồ WOW": TOÀN BỘ 9 HAZARD THOÁT MÁC "NHỰA"
 
-**Mục tiêu:** Lột xác cảm giác hình ảnh & độ "đã tay" (game feel) khi chơi — vừa đẹp hơn rõ rệt vừa nhẹ trên máy yếu nhờ hệ thống `gfx` Phase 4.
+> **Quy tắc vàng Phase 3:**
+> - **KHÔNG** thay đổi logic va chạm trong `09_world.js` (chỉ đại tu hiển thị trong `11_render_world.js` + helper trong `08_fx.js`).
+> - Tôn trọng `gfx.glow` (`0` = bỏ bớt halo, `1–2` = đầy đủ) và `gfx.particles` (`0` = giảm số mảnh trang trí).
+> - Không dùng `shadowBlur`, không dùng `ctx.filter`, không tạo `new Image` hay `canvas` trong mỗi frame!
 
-#### Task P5.1 — Triển khai `UI_THEME` (`cosmos` & `classic`) + Helper `uiPalette()` (`P2`)
-- **File:** `flappy/assets/index.html`
-- **Thực thi:**
-  1. Thêm object `UI_THEME` đúng Mục `2.2` và helper `function uiPalette() { return UI_THEME[gfx.visualTheme] || UI_THEME.cosmos; }`.
-  2. Refactor `drawPanelCard(L)`, `drawPanelButton()`, `drawPanelClose()`, `drawSlider()`, `drawStoryButton()` đọc màu từ `uiPalette()` (không hardcode `#fdf5d8` / `#c9b46a` rải rác nữa!).
-  3. Trong chế độ `'cosmos'`, các card tối trong suốt có viền vàng-hổ phách/cyan tinh tế đồng nhất với bầu trời Sao Mộc, tăng độ tương phản chữ! Chế độ `'classic'` giữ đúng vẻ giấy kem 2011 cho fan hoài cổ.
-- **Bẫy:** Khi đổi `visualTheme`, kiểm tra tất cả nhãn chữ đều có tỷ lệ tương phản tốt (không vẽ chữ nâu tối `#5a3a1a` trên nền tối `#140e2a`!).
-- **Checklist:** `[x]` `drawPanelCard`/`Button`/`Slider` dùng `uiPalette()` · `[x]` Chữ dễ đọc ở cả `cosmos` lẫn `classic`
-
-#### Task P5.2 — Hàm tập trung `shakeScreen(amt, dirX, dirY)` & Fix khe hở nền khi rung (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 378, 995, 1549, 1560, 1582, 1642, 1710, 1748, 1995, 2011, 2121, 2145, 2153, 2207, 2288, 2431, 2463, 2582, 2737, 10522–10625).
-- **Vấn đề:** Hiện gán tay `shake = ...` lộn xộn (đôi chỗ ghi đè shake lớn bằng shake nhỏ!), **lắc luôn cả `drawPlayingHUD()`**, và để hở dải tím 6px ở mép trái/dưới khi rung!
-- **Code mới:**
+#### Task `P3.1` — Helper đồ hoạ điện ảnh dùng chung trong `assets/js/08_fx.js`
+- **Thêm vào cuối `assets/js/08_fx.js`:**
   ```js
-  var shakeX = 0, shakeY = 0;
-  function shakeScreen(intensity, dirX, dirY) {
-    if (gfx.shake <= 0) return;
-    var amt = clamp(intensity * gfx.shake, 0, 1.8);
-    if (amt > shake) shake = amt;
-    if (dirX || dirY) {
-      shakeX = clamp(dirX || 0, -1, 1);
-      shakeY = clamp(dirY || 0, -1, 1);
+  // Cinematic hazard helpers (Phase 3 v3.0) — zero allocations per frame.
+  function fxHash(n) {
+    var s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+
+  function drawVolumetricGlow(x, y, r, c0, c1, c2) {
+    if (typeof gfx !== 'undefined' && gfx.glow === 0) return;
+    var g = ctx.createRadialGradient(x, y, Math.max(1, r * 0.05), x, y, r);
+    g.addColorStop(0, c0);
+    g.addColorStop(0.42, c1);
+    g.addColorStop(1, c2 || 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawElectricArc(x1, y1, x2, y2, segs, amp, seed, colorCore, colorGlow, width) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var nx = -dy / len, ny = dx / len;
+    var ptsX = [], ptsY = [];
+    for (var i = 0; i <= segs; i++) {
+      var u = i / segs;
+      var off = 0;
+      if (i > 0 && i < segs) {
+        var env = Math.sin(u * Math.PI);
+        off = (fxHash(seed + i * 17.3) - 0.5) * 2 * amp * env;
+      }
+      ptsX.push(x1 + dx * u + nx * off);
+      ptsY.push(y1 + dy * u + ny * off);
+    }
+    var useGlow = !(typeof gfx !== 'undefined' && gfx.glow === 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (useGlow && colorGlow) {
+      ctx.beginPath();
+      ctx.moveTo(ptsX[0], ptsY[0]);
+      for (var g1 = 1; g1 <= segs; g1++) ctx.lineTo(ptsX[g1], ptsY[g1]);
+      ctx.strokeStyle = colorGlow;
+      ctx.lineWidth = (width || 2) * 3.6;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(ptsX[0], ptsY[0]);
+    for (var c1 = 1; c1 <= segs; c1++) ctx.lineTo(ptsX[c1], ptsY[c1]);
+    ctx.strokeStyle = colorCore;
+    ctx.lineWidth = width || 2;
+    ctx.stroke();
+  }
+
+  function drawLitPolygon(pts, fillLight, fillMid, fillDark, rimColor, edgeColor) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    var minX = pts[0][0], maxX = pts[0][0], minY = pts[0][1], maxY = pts[0][1];
+    for (var j = 1; j < pts.length; j++) {
+      if (pts[j][0] < minX) minX = pts[j][0];
+      if (pts[j][0] > maxX) maxX = pts[j][0];
+      if (pts[j][1] < minY) minY = pts[j][1];
+      if (pts[j][1] > maxY) maxY = pts[j][1];
+    }
+    var lg = ctx.createLinearGradient(minX, minY, maxX, maxY);
+    lg.addColorStop(0, fillLight);
+    lg.addColorStop(0.5, fillMid);
+    lg.addColorStop(1, fillDark);
+    ctx.fillStyle = lg;
+    ctx.fill();
+    if (edgeColor) {
+      ctx.strokeStyle = edgeColor;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+    if (rimColor) {
+      ctx.beginPath();
+      ctx.moveTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+      ctx.lineTo(pts[0][0], pts[0][1]);
+      ctx.lineTo(pts[1][0], pts[1][1]);
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+  }
+  ```
+
+#### Task `P3.2` — Lột xác `vortex` → Hố Xoáy Hấp Dẫn Sao Mộc (`V3-07`)
+- **File:** `assets/js/11_render_world.js` (nhánh `if (h.type === 'vortex')`).
+- **Thay TOÀN BỘ khối `vortex` cũ (4 arc + 4 mũi tên que) bằng:**
+  ```js
+    if (h.type === 'vortex') {
+      var vr = h.r;
+      var vrot = time * 1.9 + h.phase;
+      ctx.translate(h.x, h.y);
+      // 1. Trường hấp dẫn bẻ cong ánh sáng bên ngoài
+      drawVolumetricGlow(0, 0, vr + 48, 'rgba(255,140,60,0.38)', 'rgba(180,35,35,0.16)', 'rgba(40,5,25,0)');
+      // 2. Các dải xoắn bồi tụ (Accretion disk) bằng bezier + độ dày vuốt nhọn
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var arm = 0; arm < 5; arm++) {
+        var a0 = vrot + arm * (Math.PI * 2 / 5);
+        for (var layer = 0; layer < 2; layer++) {
+          var radIn = vr * (0.34 + layer * 0.10);
+          var radOut = vr * (1.28 - layer * 0.18);
+          var a1 = a0 + 1.55 + layer * 0.35;
+          var x0 = Math.cos(a0) * radOut, y0 = Math.sin(a0) * radOut;
+          var cx1 = Math.cos(a0 + 0.72) * (radOut * 0.84), cy1 = Math.sin(a0 + 0.72) * (radOut * 0.84);
+          var cx2 = Math.cos(a1 - 0.35) * (radIn * 1.65), cy2 = Math.sin(a1 - 0.35) * (radIn * 1.65);
+          var x1 = Math.cos(a1) * radIn, y1 = Math.sin(a1) * radIn;
+          var ag = ctx.createLinearGradient(x0, y0, x1, y1);
+          ag.addColorStop(0, 'rgba(190,40,30,0)');
+          ag.addColorStop(0.5, arm % 2 ? 'rgba(255,130,55,0.52)' : 'rgba(220,55,70,0.48)');
+          ag.addColorStop(1, 'rgba(255,230,175,0.9)');
+          ctx.strokeStyle = ag;
+          ctx.lineWidth = layer === 0 ? 5.5 : 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      // 3. Chân trời sự kiện (Event Horizon) đen đặc + vành photon sáng chói
+      var coreR = vr * 0.34;
+      ctx.fillStyle = '#07020a';
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      var phG = ctx.createRadialGradient(0, 0, coreR * 0.8, 0, 0, coreR + 6);
+      phG.addColorStop(0, 'rgba(255,245,215,0.95)');
+      phG.addColorStop(0.45, 'rgba(255,145,55,0.65)');
+      phG.addColorStop(1, 'rgba(255,60,20,0)');
+      ctx.strokeStyle = phG;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+      // 4. Vòng bụi vật chất bị hút chìm vào tâm (thay cho 4 mũi tên que xấu xí!)
+      var dustN = (gfx.particles === 0) ? 4 : 12;
+      for (var di = 0; di < dustN; di++) {
+        var dp = ((time * (0.55 + fxHash(di + h.phase) * 0.5) + fxHash(di * 3.1 + h.phase)) % 1);
+        var dAng = fxHash(di * 7.7 + h.phase) * Math.PI * 2 + vrot * 0.5 + (1 - dp) * 2.2;
+        var dRad = coreR + (1 - dp) * (vr * 1.45);
+        var dx0 = Math.cos(dAng) * dRad, dy0 = Math.sin(dAng) * dRad;
+        var dx1 = Math.cos(dAng + 0.16) * (dRad - 7), dy1 = Math.sin(dAng + 0.16) * (dRad - 7);
+        ctx.strokeStyle = 'rgba(255,210,145,' + (Math.sin(dp * Math.PI) * 0.78).toFixed(3) + ')';
+        ctx.lineWidth = 1.2 + dp * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(dx0, dy0);
+        ctx.lineTo(dx1, dy1);
+        ctx.stroke();
+      }
+      // 5. Vòng gợn lực hút mờ (không phải mũi tên!)
+      var ringP = (time * 0.85 + h.phase) % 1;
+      ctx.strokeStyle = 'rgba(255,175,110,' + ((1 - ringP) * 0.36).toFixed(3) + ')';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, vr * (1.45 - ringP * 0.95), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  ```
+
+#### Task `P3.3` — Lột xác `storm` → Siêu Bão Sấm Sét Sao Mộc (`V3-06` — Xóa "hình elip tím"!)
+- **File:** `assets/js/11_render_world.js` (nhánh `else if (h.type === 'storm')`).
+- **XÓA VĨNH VIỄN** đoạn `ctx.ellipse(h.x, h.y, 70, 110, ...)` cũ!
+- **Thay bằng siêu bão đa tầng khí quyển chân thật:**
+  ```js
+    } else if (h.type === 'storm') {
+      ctx.translate(h.x, h.y);
+      var flashS = Math.pow(Math.max(0, Math.sin(time * 3.7 + h.phase * 2.1)), 14);
+      // 1. Vùng khí quyển nhiễm điện lớn (không có viền elip cứng!)
+      drawVolumetricGlow(0, 0, 118,
+        flashS > 0.2 ? 'rgba(195,165,255,0.42)' : 'rgba(120,70,210,0.24)',
+        'rgba(55,28,125,0.14)', 'rgba(15,8,40,0)');
+      // 2. Các cuộn mây siêu bão xếp tầng theo hình cột giông
+      var puffs = (gfx.particles === 0) ? 7 : 13;
+      for (var sp = 0; sp < puffs; sp++) {
+        var frac = sp / (puffs - 1) - 0.5;
+        var sw = 48 + Math.sin(sp * 1.9 + h.phase) * 16 + (1 - Math.abs(frac) * 1.4) * 18;
+        var sh = 24 + fxHash(sp * 5.3 + h.phase) * 14;
+        var px = Math.sin(time * (0.9 + fxHash(sp) * 0.5) + sp * 1.7 + h.phase) * 18;
+        var py = frac * 175;
+        var cg = ctx.createRadialGradient(px - sw * 0.2, py - sh * 0.3, 2, px, py, sw);
+        var lit = 0.08 + flashS * 0.42 * (1 - Math.abs(frac));
+        cg.addColorStop(0, sp % 3 === 0
+          ? 'rgba(' + Math.round(165 + lit * 90) + ',' + Math.round(125 + lit * 110) + ',255,0.40)'
+          : 'rgba(' + Math.round(62 + lit * 110) + ',' + Math.round(42 + lit * 80) + ',128,0.52)');
+        cg.addColorStop(0.55, 'rgba(38,22,82,0.32)');
+        cg.addColorStop(1, 'rgba(18,10,42,0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(px, py, sw, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 3. Mắt bão xoáy dọc ở tâm cột giông
+      for (var swi = 0; swi < 4; swi++) {
+        var sa = time * 2.4 + swi * Math.PI / 2 + h.phase;
+        var srY = Math.sin(sa) * 58;
+        var srX = Math.cos(sa) * 34;
+        ctx.strokeStyle = 'rgba(215,185,255,' + (0.28 + 0.24 * flashS).toFixed(3) + ')';
+        ctx.lineWidth = 2.2 - swi * 0.3;
+        ctx.beginPath();
+        ctx.arc(srX * 0.2, srY * 0.3, 22 + swi * 9, sa, sa + 1.45);
+        ctx.stroke();
+      }
+      // 4. Vệt gió ion & mưa tích điện nghiêng theo luồng bão
+      var streaks = (gfx.particles === 0) ? 5 : 14;
+      ctx.lineCap = 'round';
+      for (var rk = 0; rk < streaks; rk++) {
+        var rp = (time * (1.8 + fxHash(rk + 9) * 1.1) + fxHash(rk * 4.2 + h.phase)) % 1;
+        var rx0 = (fxHash(rk * 2.7 + h.phase) - 0.5) * 105;
+        var ry0 = -98 + rp * 196;
+        ctx.strokeStyle = 'rgba(200,175,255,' + (Math.sin(rp * Math.PI) * 0.42).toFixed(3) + ')';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(rx0, ry0);
+        ctx.lineTo(rx0 - 12, ry0 + 18);
+        ctx.stroke();
+      }
+      // 5. Tia sét nhánh nội bộ chớp ngẫu nhiên giữa các tầng mây
+      var boltBeat = Math.floor(time * 5 + h.phase * 3);
+      if (fxHash(boltBeat * 9.1) > 0.52 || flashS > 0.15) {
+        var bx0 = (fxHash(boltBeat + 1) - 0.5) * 44;
+        var by0 = -78 + fxHash(boltBeat + 2) * 32;
+        var bx1 = (fxHash(boltBeat + 3) - 0.5) * 46;
+        var by1 = 44 + fxHash(boltBeat + 4) * 38;
+        drawElectricArc(bx0, by0, bx1, by1, 8, 16, boltBeat * 3.7,
+          'rgba(248,238,255,0.95)', 'rgba(170,115,255,0.38)', 2.1);
+        drawElectricArc((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, bx1 + (fxHash(boltBeat + 5) - 0.5) * 52, by1 - 24,
+          4, 9, boltBeat * 5.2, 'rgba(225,205,255,0.75)', 'rgba(145,90,255,0.22)', 1.2);
+      }
+    }
+  ```
+
+#### Task `P3.4` — Lột xác `meteor` → Thiên Thạch Rực Cháy Khí Quyển (`V3-08`)
+- **File:** `assets/js/11_render_world.js` (nhánh `else if (h.type === 'meteor')`).
+- **Chi tiết bắt buộc:**
+  1. Đuôi plasma hình nón nhiều stop (`#fff7d6` → `#ff9b38` → `#d9301e` → khói xám tan biến).
+  2. Lớp sóng xung kích **bow shock** cong nóng rực ở mũi phía trước thiên thạch (góc hướng về bên trái nơi nó bay tới!).
+  3. Mảng hạt tàn lửa nhỏ lùi ra phía sau theo `time` (dùng `fxHash` cố định seed, **0 cấp phát bộ nhớ**).
+  4. Thân đá bazan xoay `mrot`: vẽ bằng `drawLitPolygon()` (sáng xám ấm góc trên-trái → nâu xám sẫm → đen cháy góc dưới-phải) + **3 vết nứt dung nham** màu cam sáng `#ff8d2b` / `#ffe49a` phát sáng ngay trên bề mặt!
+  5. Chốt bán kính đa giác quanh `h.r * (0.86..1.12)` khớp đúng hitbox va chạm!
+
+#### Task `P3.5` — Lột xác `plasma` → Cầu Sét Từ Trường (`V3-09`)
+- **File:** `assets/js/11_render_world.js` (nhánh `else if (h.type === 'plasma')`).
+- **Chi tiết bắt buộc:**
+  1. `drawVolumetricGlow(h.x, h.y, PLASMA_R + 22, 'rgba(220,250,255,0.6)', 'rgba(70,190,255,0.28)', 'rgba(0,40,120,0)')`.
+  2. **2 vòng từ trường elip nghiêng 3D** (`+0.55 rad` và `-0.55 rad`) quay ngược chiều quanh lõi, mặt trước sáng trắng-lam, mặt sau mờ sâu!
+  3. **3–4 hồ quang sống động** gọi `drawElectricArc(...)` chạy dọc theo quỹ đạo cầu!
+  4. **Lõi nhiệt hạt nhân** nhiều tầng (viền ngoài lam điện `#46c8ff` → trung tâm trắng xanh `#e6fcff` → điểm nóng giữa `#ffffff`).
+  5. Bán kính giữ nguyên theo `PLASMA_R`.
+
+#### Task `P3.6` — Lột xác `diagbolt` → Tia Sét Thượng Tầng (`V3-10`)
+- **File:** `assets/js/11_render_world.js` (nhánh `else if (h.type === 'diagbolt')`).
+- **Chi tiết bắt buộc:**
+  1. Pha nạp (`cyc < 0.9`): **đường plasma mỏng nhấp nháy + 6 hạt tích điện hội tụ** chạy dọc theo quỹ đạo nghiêng để người chơi biết 100% đường giật sắp tới + đốm sáng chập chờn ở đỉnh trời!
+  2. Pha giật (`cyc >= 0.9`):
+     - `globalCompositeOperation = 'lighter'`
+     - **Tia chính** dùng `drawElectricArc(..., 14, 15, ...)` với 3 lớp ánh sáng (tím lam mờ rộng → xanh lam điện → lõi trắng tinh khiết).
+     - **3 nhánh phụ fractal** tách ra từ giữa thân tia!
+     - Đốm bùng sáng (`drawVolumetricGlow`) ở đỉnh mây và điểm chạm mặt đất!
+     - Reset `globalCompositeOperation = 'source-over'`!
+
+#### Task `P3.7` — Lột xác `satellite` → Xác Vệ Tinh Quỹ Đạo Hư Hỏng (`V3-11`)
+- **File:** `assets/js/11_render_world.js` (nhánh `else if (h.type === 'satellite')`).
+- **Chi tiết bắt buộc:**
+  1. Thân hợp kim vát cạnh phủ **bọc nhiệt vàng foil (MLI gold foil)** + mặt kim loại xước có gradient sáng/tối 3D.
+  2. Hai cánh **pin năng lượng mặt trời** có nghiêng phối cảnh nhẹ, lưới ô quang điện xanh dương thẫm + vệt phản quang ánh sao chạy qua (`linearGradient` chéo) + 1 góc bị gãy xém đen!
+  3. **Đĩa ăng-ten parabol** bên trên + đèn beacon cảnh báo màu đỏ nhấp nháy (kèm halo nhỏ).
+  4. Một vệt **tia lửa chập điện** nhỏ bắn ra từ khung hỏng bằng `drawElectricArc` ngắn 10px!
+
+#### Task `P3.8` — Lột xác `ring` → Cổng Gia Tốc Không Gian 3D (`V3-12`)
+- **File:** `assets/js/11_render_world.js` — CẢ **`drawHazard` (nửa sau)** lẫn **`drawRingFront` (nửa trước)**!
+- **Chi tiết bắt buộc:**
+  1. Giữ nguyên cấu trúc 2 pass (nửa sau `-Math.PI/2..Math.PI/2`, nửa trước `Math.PI/2..Math.PI*1.5`) để chim **bay xuyên qua giữa vòng 3D**!
+  2. Thân cổng bằng **hợp kim titan 4 lớp gradient** + **đường chạy năng lượng cyan/gold** chuyển động dọc mép trong cổng!
+  3. **4 chốt neo phát sáng** (trên/dưới/giữa) gắn chặt vào vành kim loại.
+  4. Khi chưa luồn tâm (`!h.threaded`): dải ánh sáng màng cổng mờ cực mỏng ở giữa + vạch tâm phát quang thở nhẹ để người chơi thấy rõ đích luồn tâm!
+  5. Khi đã luồn tâm (`h.threaded`): bừng sáng cực quang cyan-trắng cực phê!
+
+#### Task `P3.9` — Lột xác `jaw` (Hàm Nghiền Cơ Khí) & `shards` (Mảnh Tinh Thể Đá) (`V3-13`)
+- **File:** `assets/js/11_render_world.js` (nhánh `else if (h.type === 'jaw')` và `else if (h.type === 'shards')`).
+- **`jaw`:**
+  1. Khối họng máy sâu tối có lõi lò nhiệt đỏ cam hắt sáng răng cưa từ bên trong.
+  2. Hai hàm bằng **thép công nghiệp đa diện có gân gia cường + dải sọc cảnh báo vàng-đen (hazard stripes)** dọc mép ngoài!
+  3. **Pittông thuỷ lực** co giãn theo `jawOpen` nối thân trên và thân dưới gần bản lề.
+  4. **Răng cưa titan sắc bén** có cạnh sáng/tối 2 mặt (không phải tam giác phẳng trắng!).
+  5. Khi `warn` (sắp sập): đèn LED đỏ chớp mạnh + tia lửa nhỏ tóe ra; vừa sập: vòng sóng hơi trắng mờ!
+- **`shards`:**
+  1. Giữ nguyên `shardDist(h)` để hitbox không đổi.
+  2. Vẽ mỗi mảnh bằng `drawLitPolygon()` (6–7 cạnh sắc góc) + **vệt tinh thể băng/cyan** phản sáng bên trong mỗi viên đá!
+  3. Thêm 1 vòng **bụi quỹ đạo mịn** liên kết nhẹ 3 mảnh để người chơi đọc rõ vùng xoay nguy hiểm!
+- **Commit cuối Phase 3:** Chạy `node tests/smoke.js && node tests/i18n.js && node tests/audit_suite.js`, sau đó:
+  `git add -A && git commit -m "feat(phase3): cinematic layered Canvas2D overhaul for all 9 hazards"`
+
+---
+
+### PHASE 4 — ĐẠI TU ĐIỆN ẢNH BỐI CẢNH, CỘT BÃO, BOSS 30 & HẬU KỲ
+
+#### Task `P4.1` — Bầu trời & khí quyển 3 lớp parallax (`drawSkyLive`, `drawStoryBackgroundArt`)
+- **File:** `assets/js/11_render_world.js` (`drawSkyLive()`), `assets/js/07_layers.js` (`drawStoryBackgroundArt()`).
+- **Nâng cấp cụ thể:**
+  1. Thêm **dải cực quang Sao Mộc mềm** (2 dải sine-ribbon alpha thấp `0.06–0.14`, đổi màu theo theme, tắt khi `gfx.bgDetail === 0`).
+  2. Thêm **sương chân trời (horizon scattering glow)** chuyển màu ấm/lạnh tự nhiên ngay trên `FLOOR`.
+  3. Thêm **bụi sao 3 tầng parallax** (xa: nhỏ chậm mờ; gần: to sáng nhanh) khi `gfx.bgDetail >= 1`.
+
+#### Task `P4.2` — Vết Đỏ Lớn & Mặt trăng lưỡi liềm nổi khối (`drawGreatRedSpot`, `drawMoon`)
+- **File:** `assets/js/11_render_world.js` (dòng 184–232).
+- **Nâng cấp:**
+  - `drawMoon`: thêm terminator bóng tối lệch trục, vài hố va chạm (craters) mềm + **rim atmosphere glow** mỏng mặt sáng.
+  - `drawGreatRedSpot`: nhiều vòng xoáy elip lệch tâm có chuyển sắc đỏ gạch → cam đào → kem nhạt + chớp sét nhỏ bên trong mắt bão!
+
+#### Task `P4.3` — Cột bão & mặt đất vật liệu công nghiệp vũ trụ (`drawPipeBody`, `drawPipeCap`, `drawGroundArt`)
+- **File:** `assets/js/11_render_world.js` (dòng 370–635).
+- **Nâng cấp:**
+  - Cột bão: thêm **dải sáng phản quang specular dọc** (giả lập ống trụ 3D kim loại), **đường nối tấm giáp + đinh tán** tinh tế, **bóng tiếp giáp dưới nắp cột (ambient occlusion)** và **đèn báo nguy hiểm mảnh** gần mép khe hở!
+  - Mặt đất: thêm chiều sâu tầng sàn kép, vạch dẫn đường công nghiệp mờ phản chiếu ánh sáng bầu trời phía trên!
+
+#### Task `P4.4` — Hiệu ứng đạn & tia của Boss 30 (`ember`, `rain`, `beam`, `plasmabeam`, `wave`)
+- **File:** `assets/js/10_boss.js` (dòng 1940–2190).
+- **Nâng cấp:**
+  - `ember`: lõi plasma trắng vàng → áo lửa cam đỏ xoáy → **đuôi khói tối nóng** + 3 tàn lửa bay lệch!
+  - `rain`: vệt cháy khí quyển dài hơn, sóng xung kích mũi, vạch bóng mờ trên mặt đất khi gần chạm!
+  - `beam` & `plasmabeam`: **3 lớp độ rộng** (`lighter`), **flare bùng sáng tại mắt Boss**, tia sét mảnh quấn quanh chùm tia chính!
+  - `wave`: sóng xung kích có **dải ánh sáng mép ngoài/mép trong** + **đánh dấu rõ khe an toàn** (2 chốt sáng cyan nhấp nháy ở 2 đầu khe để người chơi phản xạ siêu sướng!).
+
+#### Task `P4.5` — Đại tu `drawKeyMonster()` & `drawRedThing()`
+- **File:** `assets/js/11_render_world.js` (dòng 1261+ cho `drawKeyMonster`) và `assets/js/10_boss.js` (hàm vẽ `redThing`).
+- **Nâng cấp:** Chất liệu đồng/vàng/sắt tối khắc rãnh, phản quang specular theo góc xoay, mắt Boss phát sáng đỏ/tím mạnh dần khi vào **Phase 2 (`isBossPhase2()`)**, thêm hào quang nhiệt nhẹ quanh miệng Boss!
+
+#### Task `P4.6` — Hậu kỳ điện ảnh nhẹ `drawCinematicPass()`
+- **File:** `assets/js/11_render_world.js` (gọi cuối world pass ngay trước HUD trong `render()`).
+- **Nội dung:** Khi `gfx.glow > 0`:
+  - **Vignette khí quyển cực nhẹ** (góc màn hình tối `0.26` → giữa trong suốt `0`, làm nổi bật nhân vật và hazard rực rỡ!).
+  - Ở màn Boss 30 khi `isBossPhase2()`: hơi thở đỏ ấm mờ cực nhẹ (`0.04–0.09`) ở mép trên/dưới!
+  - Giữ hiệu năng tối đa bằng 1 gradient cache theo `W + 'x' + H`!
+- **Commit cuối Phase 4:** Chạy 3 test → `git add -A && git commit -m "feat(phase4): cinematic atmosphere, lit pipes/moons, boss VFX & vignette"`
+
+---
+
+### PHASE 5 — CÂN BẰNG BOSS 30 & LỬA LIÊN THANH CÓ KẼ HỞ (`V3-14`, `V3-15`)
+
+#### Task `P5.1` — Áp dụng thông số HP & Nhịp chìa mới (User đã duyệt)
+- **File 1:** `assets/js/04_story_data.js` (`storyStaminaFor`):
+  ```js
+    if (cfg && cfg.boss === 'key') {
+      if (dKey === 'easy') return 20;
+      if (dKey === 'hard') return 15;
+      return 16;
+    }
+  ```
+- **File 2:** `assets/js/10_boss.js` (dòng 4–17):
+  ```js
+  function bossKeyInterval() {
+    if (!level) return 20;
+    if (level.diff === 'easy') return 16;
+    if (level.diff === 'hard') return 22;
+    return 20;
+  }
+
+  function bossKeyRetryInterval() {
+    if (!level) return 12;
+    if (level.diff === 'easy') return 9;
+    if (level.diff === 'hard') return 13;
+    return 12;
+  }
+  ```
+- **Kiểm tra toán học:** Easy `5×16 = 80s` (20 HP chim), Normal `8×20 = 160s` (16 HP chim), Hard `10×22 = 220s` (15 HP chim). Thực chiến cả né skill & retry = **~2.0 → 4.0 phút** cực kỳ cân đối và kịch tính!
+
+#### Task `P5.2` — Thuật toán `ember` liên thanh có kẽ hở tất định
+- **File:** `assets/js/10_boss.js` (`bossEmberSpec()` dòng 291–303 & `fireBossEmberBurst()` dòng 419–439).
+- **Lý do cũ fail:** Góc random + tốc độ random khiến đạn wave sau nhanh hơn wave trước và **khóa chết đường thoát**.
+- **Code thay thế hoàn chỉnh:**
+  ```js
+  function bossEmberSpec() {
+    var d = bossDiff();
+    var spec;
+    if (d === 'easy') {
+      spec = { dur: 2.6, gap: 0.34, n: 2, alt: 3, cycle: 3, speed: 215, speedMin: 215, speedMax: 215, laneStep: 0.50, spread: 0.50, sweepAmp: 0.14, tell: 0.78 };
+    } else if (d === 'hard') {
+      spec = { dur: 4.0, gap: 0.24, n: 3, alt: 4, cycle: 3, speed: 270, speedMin: 270, speedMax: 270, laneStep: 0.38, spread: 0.38, sweepAmp: 0.18, tell: 0.68 };
     } else {
-      shakeX = 0;
-      shakeY = 0;
+      spec = { dur: 3.3, gap: 0.29, n: 2, alt: 3, cycle: 2, speed: 245, speedMin: 245, speedMax: 245, laneStep: 0.44, spread: 0.44, sweepAmp: 0.16, tell: 0.72 };
     }
-  }
-  ```
-  - Thay toàn bộ gán `shake = X` / `shake = Math.max(shake, X)` bằng `shakeScreen(X)`:
-    - `die('ground'|'faint'|'lethal'|'caught')`: `shakeScreen(1.0)` (trước đây `die()` **quên không rung** khi rơi đất/chết bẫy!!).
-    - `hitPipe()` (bị choáng): `shakeScreen(0.95)`; (vỡ khiên / khiên sắt): `shakeScreen(0.65)`.
-    - `smashPipe()`: `shakeScreen(0.55)`.
-    - `grantPower('boost'|'stun')`: `shakeScreen(0.35)`.
-    - `bossStrike` hit: `shakeScreen(1.2)`.
-    - `bossShatter()`: `shakeScreen(1.6)`.
-    - `phoenix` revive: `shakeScreen(0.9)`.
-    - Luồn tâm `ring` (combo ≥ 2): `shakeScreen(0.22)`.
-  - Trong `render()`:
-    1. **Đưa `drawPlayingHUD()` RA NGOÀI `ctx.restore()`** (ngang hàng `drawPauseButton()` dòng 10628) để HUD luôn sắc nét đứng yên!
-    2. Trong `drawGround()`: vẽ tràn biên thêm `16px` trái/phải và `12px` dưới (hoặc vẽ `ctx.fillStyle` màu nền đất phủ `y = FLOOR..FLOOR+GROUND_H+24, x = -24..W+24` ngay sau `drawImage`), xoá 100% khe hở tím khi rung mạnh!
-    3. Có thêm rung định hướng nhỏ `(shakeX * 0.4 + rand(-1,1) * 0.6) * shake * 6`.
-- **Checklist:** `[x]` `shakeScreen()` dùng thống nhất mọi nơi · `[x]` `die()` có rung · `[x]` `drawPlayingHUD()` không rung theo thế giới · `[x]` Không hở viền khi rung
-
-#### Task P5.3 — Hitstop (Freeze-frame micro) & Speedlines & Phản hồi bấm nút (`P2`)
-- **File:** `flappy/assets/index.html` (`update()`, `render()`).
-- **Thực thi:**
-  - Thêm `var hitstopTimer = 0;` — hàm `triggerHitstop(sec)` (chỉ chạy khi `gfx.glow >= 1`, tối đa `0.09s`, không chặn `uiTime`!).
-  - Gọi `triggerHitstop(0.045)` khi: `smashPipe()`, `hitPipe()` (va chạm mạnh), `bossStrike` hit (`0.07s`), `bossShatter()` (`0.09s`), `phoenix` hồi sinh (`0.07s`).
-  - Trong `frame()`: nếu `hitstopTimer > 0`, trừ `hitstopTimer -= dt`, giữ nguyên thế giới, vẫn cộng `uiTime` và `render()` (tạo cảm giác "đầm" cực sướng khi đấm trúng Boss!).
-  - Vẽ **speedlines** nhẹ hai bên mép khi `boostUntil > time` hoặc `endlessSpeedMult() >= 1.35` (tắt nếu `gfx.bgDetail === 0`).
-  - Khi `uiButtonDown` (nhấn giữ nút trên menu/panel), thu nhỏ nút `scale(0.96)` (feedback tactile rõ ràng!).
-- **Checklist:** `[x]` Hitstop chỉ ≤0.09s và tắt ở `gfx.glow === 0` · `[x]` Không kẹt game (kiểm `smoke.js`)
-
-#### Task P5.4 — Nâng cấp Particle VFX cho va chạm, chết, luồn tâm, hồi sinh & Boss shatter (`P2`)
-- **File:** `flappy/assets/index.html` (`spawnBurst`, `drawBursts`, `updateCrumbs`, `drawCrumbs`, `drawBossShatterFx`).
-- **Thực thi:**
-  - Nâng cấp `spawnCrumbs` hỗ trợ **tùy chọn vị trí `(x, y)`** (hiện tại luôn spawn ở `bird.x, bird.y`!), thêm `shape: 'star' | 'ring' | 'shard'`.
-  - Khi `shield` vỡ / `robot` khiên sắt vỡ: bắn 10 mảnh xanh cyan toả tròn + vòng sóng xung kích.
-  - Khi `phoenix` hồi sinh: 16 tia lửa + 2 vòng `spawnBurst` vàng/cam.
-  - Khi `bossShatter()`: 3 đợt nổ lệch `0.15s`, `0.4s` theo `bossDeathT`, kèm vòng sáng mở rộng (`drawGlow('fire', ...)`).
-  - Bổ sung `TRAIL_SKINS.banhmi = 1;` và màu vụn bánh mì vàng nâu ấm (`['#e8b872', '#b87832']`) trong `TRAIL_COLORS` (sửa luôn B37!).
-  - Tất cả tự co giãn theo `gfx.particles` (Phase 4) nên không tụt FPS trên máy yếu!
-- **Checklist:** `[x]` Mọi FX tôn trọng `gfx.particles` · `[x]` `banhmi` có trail · `[x]` `smoke.js` PASS
-
-#### Task P5.5 — Cải thiện thị giác Bầu trời & Chiều sâu Parallax (`P3`)
-- **File:** `flappy/assets/index.html` (`drawSky()`, `drawHills()`, `drawStoryBackground()`).
-- **Thực thi:** Thêm lớp đồi/vành đai mây xa tốc độ `0.25×` (khi `gfx.bgDetail >= 1`), thêm hạt bụi vũ trụ lơ lửng (`bgDetail === 2`, dùng pool tĩnh 18 hạt không tạo object mới), phân biệt rõ hơn ánh sáng của `theme === 'deep'` (hố đỏ sáng âm ỉ ở đáy theo `redThing`!) và `theme === 'storm'` (chớp sét ngắn ở hậu cảnh, tắt khi `gfx.glow === 0`).
-- **Bẫy:** Không chạy `createLinearGradient` mới mỗi frame ở `drawStoryBackground()` — cache background layer theo `(theme, W, H, visualTheme)` giống `skyLayer`!
-- **Commit cuối Phase 5:** `git add -A && git commit -m "feat(phase5): cosmos/classic UI theme, centralized shakeScreen, hitstop, VFX polish & cached parallax"`
-
----
-
-### PHASE 6: REDESIGN UI/UX, HUD, MENU, SHOP, STORY, JOURNAL & DEAD PANEL
-
-**Mục tiêu:** Zero overlap trên mọi màn (`320×568` → `360×780` → `480×900` → tablet), touch target ≥ 40–48px, chữ ≥ 9px, luồng thao tác nhanh gọn nhất.
-
-#### Task P6.1 — Nền tảng Layout Responsive & Nút `drawUiButton()` dùng chung (`P1`)
-- **Thực thi:** Chuẩn hoá `drawPanelButton()` dùng `fitFontSize(label, b.w - 18, size || 13, 9)` **bên trong** (từ nay không bao giờ còn nút nào bị chữ tràn mép!). Hỗ trợ vẽ viền đáy 3D dày hơn (`+2px`) + highlight trên cùng để nút nổi bật, hiện đại.
-
-#### Task P6.2 — Sửa hoàn toàn chồng lấn Màn hình chính (`drawReady`, `modeRects`, `skinRect`) (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 8052–8110, 9713–9736).
-- **Lỗi cũ đã đo được:** `daily` (`x=55..305, y=496..540`) **đè lên** `skinRect` (`x=298..352, y=488..542`)! `journal` cao chỉ `28px`! Dòng gợi ý cách đáy `journal` 6px!
-- **Layout mới (không thể chồng lấn ở mọi `W ∈ [320, 480]`):**
-  - Đỉnh trái: Coin pill động chiều rộng (xem P6.3), `y = SAFE_TOP + 6`.
-  - Đỉnh phải: Nút `settingsRect()` (`44×44`), `y = SAFE_TOP + 6`.
-  - **Đưa `skinRect()` lên cạnh coin pill hoặc góc trên phải bên trái nút Settings?** Tốt nhất: **đặt `skinRect()` thành nút icon chim + chữ `'SKIN'` ở góc dưới trái hoặc hàng dưới bên cạnh `journal`!** Cụ thể trên `H = 720`, `FLOOR = 624`:
-    ```js
-    function skinRect() {
-      var R = modeRects();
-      return { x: R.endless.x + R.endless.w - 44, y: R.journal.y, w: 44, h: 40 };
+    if (isBossPhase2()) {
+      // Phase 2 bắn nhịp nhanh hơn nhẹ, GIỮ NGUYÊN khe hở rộng để không bao giờ bất khả thi!
+      spec.gap = Math.max(0.20, spec.gap * 0.88);
+      spec.speed += 12;
+      spec.speedMin = spec.speed;
+      spec.speedMax = spec.speed;
     }
-    function modeRects() {
-      var bw = clamp(W - 48, 224, 280);
-      var bx = (W - bw) / 2;
-      var by = 374; // dưới chim đang bay ở y=305 (bob ±8 -> tối đa 330!)
-      var jGap = 10;
-      var skinW = 88;
-      return {
-        endless: { x: bx, y: by, w: bw, h: 46 },
-        story:   { x: bx, y: by + 54, w: bw, h: 46 },
-        daily:   { x: bx, y: by + 108, w: bw, h: 46 },
-        journal: { x: bx, y: by + 162, w: bw - skinW - jGap, h: 40 },
-        // skinButton nằm ngay cạnh phải journal, hoàn toàn không đụng 3 nút chính!
-      };
-    }
-    // skinRect():
-    // { x: bx + bw - skinW, y: by + 162, w: skinW, h: 40 }
-    ```
-    **Kiểm chứng toạ độ trên `W = 320`:**
-    - `bw = 272`, `bx = 24..296`.
-    - Title: `y = 118` / `162`, Best: `y = 204`, Bird bay lơ lửng tại `y = 290` (vùng `260..320`).
-    - `endless`: `374..420` (`h=46`)
-    - `story`: `428..474` (`h=46`)
-    - `daily`: `482..528` (`h=46`)
-    - `journal` (`x=24..198, y=536..576, h=40`) + `skinRect` (`x=208..296, y=536..576, h=40`) → **ZERO OVERLAP!** Touch target đều ≥ `40px`!
-    - Hint text: `y = 598` (`FLOOR = 624`, cách `journal` 22px, cách đất 26px)!
-  - **Nhớ:** Cập nhật `bird.y = 290` khi `state === 'ready'` trong `drawReady()` (hoặc `resetToReady()`). Kiểm tra `smoke.js`/`i18n.js` vẫn click đúng qua `dbg.modeRects` và `dbg.skinRect` (cả 2 test đều đọc rect động từ `__dbg`, nên **tự khớp 100%!**).
-- **Checklist:** `[x]` Zero overlap ở `W=320, 360, 480` · `[x]` Mọi nút `h >= 40` · `[x]` `smoke.js` & `i18n.js` PASS
-
-#### Task P6.3 — Pill Xu tự co giãn chiều rộng + HUD trong màn chơi sắc nét (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 9723–9727, 9738–9815).
-- **Thực thi:**
-  1. Tạo helper `drawCoinPill(x, y, val, h)`: đo `ctx.measureText(String(val)).width` để tính `pillW = Math.max(66, 36 + textW + 14)` — không bao giờ tràn dù có `999,999` xu!
-  2. Trong `drawPlayingHUD()`:
-     - Dùng `SAFE_TOP` cho coin pill (trái) và `pauseRect()` (phải).
-     - Với `boss === 'key'`, làm thanh máu Boss gọn sắc nét, hiển thị **biểu tượng Phase 2** (viền đỏ rực + skull/crack sáng khi `bossHP <= bossMaxHP / 2`, khớp P7.3!).
-     - Với `boss === 'rings'` / `'jaw'`, hiển thị badge nhỏ **`VÒNG THÉP`** / **`HÀM RĂNG`** + thanh tiến độ `score/goal` có màu cảnh báo rõ!
-     - Đẩy `drawActivePowerIcons(16, SAFE_TOP + 86)` thành **hàng ngang tối đa 3 icon/hàng** để không chạm vào cạnh trái thanh máu Boss (`bx = 62`)!
-- **Checklist:** `[x]` Coin pill tự co giãn · `[x]` Active icons không chạm Boss bar · `[x]` Đẹp ở `999999` xu
-
-#### Task P6.4 — Nâng cấp Shop Skin (Cuộn dọc, Tách nút `?`, Dynamic Price Offset, Giữ mở sau khi mua) (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 9031–9070, 9498–9646, 11051–11107).
-- **Thực thi:**
-  1. Thêm `skinScroll = 0; skinDrag = null;` và vùng `view` có `ctx.clip()` giống `levelSelectLayout()` (từ đó thêm bao nhiêu skin mới cũng cuộn mượt bằng touch/drag/wheel!).
-  2. Cải thiện bố cục từng card skin (`cellH = 78`, `pw = Math.min(W - 20, 336)`):
-     - Preview chim bên trái: `cx = e.x + 30, cy = e.y + e.h / 2, size = 42`.
-     - Tên skin (`tx = e.x + 56, maxW = e.w - 64`), `fitFontSize(..., 11.5, 9)` (hết hẳn chữ 7px li ti!).
-     - **Chuyển nút `?` sang góc trên phải card** (`{ x: e.x + e.w - 26, y: e.y + 2, w: 24, h: 24 }`), vẽ tròn rõ ở góc `e.x + e.w - 13, e.y + 13` — **KHÔNG đè lên chim preview nữa!**
-     - Trạng thái dưới tên: `ĐANG DÙNG` / `ĐÃ MỞ` / Icon xu + giá động.
-  3. **Sửa `drawSkinPanel()` header xu:** dùng `drawCoinPill(L.px + 14, L.py + 44, coins, 24)` thay vì hardcode `L.px + L.pw - 110`!
-  4. **Sửa `drawSkinConfirm()`:**
-     - **Xoá** lớp `ctx.fillRect` tối thừa dòng 9505–9506 (vì `drawPanelCard(L)` đã vẽ backdrop!).
-     - Đo `priceTextW` để đặt icon xu cách số tiền `6px` bên trái (không đè lên chữ số `214` hay `1500`!).
-     - Hiển thị luôn **nội tại skin** (từ `SKIN_INFO[key]` hoặc `'Skin trang trí'`) ngay trong hộp xác nhận mua để người chơi biết mình đang mua sức mạnh gì!
-  5. **Sửa `infoFor` popup:** thêm nút `×` góc phải + `fitFontSize` cho tiêu đề + chạm ngoài đóng.
-  6. **UX mua xong:** sau `if (buySkin(target))` → **giữ mở `panel = 'skins'`** (thay vì ép `panel = null`) và hiện toast `'ĐÃ MỞ KHÓA: ' + tr(SKIN_NAMES[target])`! Kiểm tra xem `smoke.js` có assert `panel === null` sau khi mua skin không! (AI bắt buộc grep `buySkin` / `confirmSkin` trong `smoke.js` trước khi đổi — nếu `smoke.js` assert `panel === null`, cập nhật assertion tương ứng kèm ghi chú rõ trong commit!)
-- **Checklist:** `[x]` Shop cuộn được · `[x]` Nút `?` không đè preview · `[x]` Chữ ≥ 9px · `[x]` Xác nhận mua hiện nội tại & không double-backdrop · `[x]` `smoke.js`/`i18n.js` PASS
-
-#### Task P6.5 — Story Level Select dễ đọc hơn + Nút Đóng trên Story Intro Card (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 9961–10284, 10943–10962).
-- **Thực thi:**
-  1. `levelSelectLayout()`: tăng `cellH` từ `38` → **`48`**, tên màn dùng `fitFontSize(tr(name), c.w - 40, 10, 9)` (xoá chữ `7.5px` khó đọc!), hiển thị **dòng tiêu đề ngăn cách theo Chương (`CHƯƠNG I`, `II`, `III`, `IV`)**, thêm badge boss/kỷ vật rõ ràng (`◆` kỷ vật, `☠` hoặc icon ổ khoá đỏ cho boss Màn 27/28/30).
-  2. `storyCardLayout()` (`intro`):
-     - Thêm nút **`close: { x: bx + bw - 38, y: by + 8, w: 30, h: 30 }`** (hitbox tap 40×40) và xử lý trong `handleTap()`: bấm `CL.close` → `storyCard = null; panel = 'levels';`!
-     - **Clamp chiều cao card** `Math.min(H - 28, bh)` + nếu dài thì giảm line height `15px` / font `9.5px` để không bao giờ tràn màn hình `H=720` kể cả khi bản dịch tiếng Anh dài!
-     - Dùng `fitFontSize` cho tiêu đề `(L.idx + 1) + '. ' + tr(L.cfg.name)`.
-     - Tăng chiều cao nút `diffRects` từ `34` → **`40`**, hiển thị thêm gợi ý ngắn dưới độ khó: tốc độ/HP/thưởng xu (P7.6).
-- **Bẫy AI yếu:** `tests/i18n.js` dòng 324 hiện tự vào màn rồi Pause → Menu để thoát `intro` (vẫn hoạt động!). Có thể thêm test kiểm nút `CL.close` ở P11.1!
-- **Checklist:** `[x]` Intro Card có nút `×` quay về Level Select · `[x]` Cell ≥ 48px & chữ ≥ 9px · `[x]` Card không tràn khi dịch EN
-
-#### Task P6.6 — Sửa Nhật ký Odyssey (`drawJournalPage` + `journalLayout`) (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 10296–10520).
-- **Thực thi:**
-  1. Đưa nút `close` bám theo bìa sách: `close: { x: Math.min(W - 38, bx + bw - 34), y: Math.max(SAFE_TOP + 4, by - 36), w: 32, h: 32 }` (hitbox 40×40).
-  2. Bỏ giới hạn cứng `i < 8` ở Mục lục dòng 10406: hỗ trợ phân trang mục lục hoặc giảm `stepY = Math.min(24, (r.h - 68) / Math.max(1, items.length))` (tự vừa mọi số kỷ vật!).
-  3. Tăng nút `prev`/`next` từ `48×30` lên **`56×40`**.
-  4. Tăng nhẹ cỡ chữ nội dung `8.2` → **`9`** (cho dễ đọc trên điện thoại 5.5–6.5 inch) và dùng `wrapText` cho cả tiêu đề kỷ vật!
-- **Checklist:** `[x]` Bỏ cap 8 items · `[x]` Close bám theo khung sách + Safe Area · `[x]` Nút lật trang ≥ 40px
-
-#### Task P6.7 — Nâng cấp Dead Panel (Hiện nhanh hơn khi không có keys, Nút Chọn màn ở Story, Giữ mode cũ) (`P2`)
-- **File:** `flappy/assets/index.html` (~dòng 9817–9931, 11174–11188).
-- **Thực thi:**
-  1. Độ trễ hiện bảng chết:
-     - `deathReason === 'caught'` (có hoạt cảnh 3 con khoá đánh): giữ `1.5s` / khóa bấm `1.9s` (bảo toàn 100% logic & `smoke.js`!).
-     - `deathReason === 'ground' || 'faint' || 'lethal'`: hiện sau **`0.55s`**, cho phép bấm retry sau **`0.85s`**!
-  2. Trên **Story Dead Panel**:
-     - Thêm nút **`CHỌN MÀN`** (`levels` rect) nằm cạnh **`MENU CHÍNH`**, để người chơi đổi màn/đổi độ khó ngay không phải ra tận màn chính!
-     - Hiển thị thêm độ khó đã chơi (`DỄ`/`VỪA`/`KHÓ`) và số xu nhặt được trong ván (`+X xu` — thêm biến `runCoins` đếm xu kiếm trong ván hiện tại!).
-  3. Trên **`BACK TO MENU`**: lưu giữ `lastMenuMode` / không reset `mode` sai nếu đang Daily/Story (chỉ reset `dailyRng = null; resetToReady();`).
-  4. **Kiểm tra `smoke.js`:** `deadMenuRect()` vẫn phải trả rect nút Menu chính xác! Mọi nút `'TAP TO RETRY'` / `'SCORE'` / `'BEST'` đã đồng bộ ở P1.7.
-- **Checklist:** `[x]` Hiện nhanh `0.55s` khi không bị keys bắt · `[x]` Story dead panel có nút `CHỌN MÀN` · `[x]` `runCoins` hiển thị · `[x]` `smoke.js` & `i18n.js` PASS
-- **Commit cuối Phase 6:** `git add -A && git commit -m "feat(phase6): responsive ready/menu layout, scrollable shop, story close, journal & dead panel UX"`
-
----
-
-### PHASE 7: GAMEPLAY, 30 MÀN, BOSS PHASE 2, MÀN 27/28, BRAKE, SKIN PERKS & KINH TẾ XU
-
-**Mục tiêu:** Đưa gameplay lên chiều sâu thực sự: công bằng, có cao trào, phần thưởng xứng đáng, mọi skin đều đáng tiền!
-
-#### Task P7.1 — Sửa nghịch lý `DIFFICULTIES.hits` & Boss 30 Stamina (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 890–895, 8247–8251).
-- **Lỗi cũ:**
-  - `DIFFICULTIES`: `easy/normal/hard` đều `hits: 15`!
-  - Boss 30 dòng 892: `easy: 10, normal: 15, hard: 20` (**Easy chết nhanh gấp đôi Hard!**).
-- **Code mới:**
-  ```js
-  var DIFFICULTIES = {
-    easy:   { key: 'easy',   label: 'DỄ',  stars: 1, speed: 0.95, gap: 8,  hazard: 0.08, keyRate: 0.9,  hits: 18, coinBonus: 10, color: '#3dd68c', edge: '#155e3c' },
-    normal: { key: 'normal', label: 'VỪA', stars: 2, speed: 1.18, gap: 12, hazard: 0.18, keyRate: 1.15, hits: 12, coinBonus: 20, color: '#ff9f43', edge: '#7a3408' },
-    hard:   { key: 'hard',   label: 'KHÓ', stars: 3, speed: 1.38, gap: 22, hazard: 0.28, keyRate: 1.35, hits: 8,  coinBonus: 35, color: '#ff5c6c', edge: '#6e1622' }
-  };
-  ```
-  Và Boss 30 (`level.boss === 'key'`): **Easy = 18 HP stamina, Normal = 14, Hard = 10** (hoặc giữ `easy: 18, normal: 15, hard: 12` để vừa thách thức vừa công bằng vì Boss Hard nhiều đòn hơn!).
-- **Bẫy AI yếu:** Grep `diffHits` và `staminaMax` trong `tests/smoke.js`! Đảm bảo cập nhật assertion nào đang hardcode `15` hoặc `10/20` nếu có!
-- **Checklist:** `[x]` Easy dễ thở hơn Normal & Hard · `[x]` Boss 30 hết bị đảo ngược độ khó · `[x]` `smoke.js` PASS
-
-#### Task P7.2 — Cân bằng Hitbox Màn 27 (Vòng Thép) & Màn 28 (Hàm Sắt) + Boss Feedback (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 1360–1386, 1503–1523, 1637–1644, 5780).
-- **1. Hitbox Vòng thép 3D (`ring`):**
-  - Hình vẽ: `ellipse(0, 0, rx, h.r)`, `lineWidth` max `12` (nửa nét = `6px`).
-  - **Hitbox cũ lỗi:** `rimThick = 10` (ăn sâu vào trong lòng vòng thêm 4px oan!).
-  - **Hitbox mới công bằng (khoảng cách gần đúng theo nửa nét vẽ thực):**
-    ```js
-    var rx = h.rx || 18;
-    var halfX = rx * 0.6 + r;
-    var rimThick = 6; // đúng nửa độ dày nét vẽ vành ngoài
-    if (Math.abs(dx) < halfX) {
-      var ady = Math.abs(dy);
-      if (ady >= h.r - rimThick - r && ady <= h.r + rimThick + r) return true;
-    }
-    ```
-  - Cửa sổ luồn tâm (`threaded`): mở rộng từ `|dx| < 10` → **`|dx| < 16`**, và tăng thưởng `ringCombo`: phát âm thanh combo leo cao độ (P8.4) + rung nhẹ `shakeScreen(0.22)` + cộng thêm `+2 xu` khi `ringCombo >= 2`!
-- **2. Hitbox Hàm răng sắt (`jaw`):**
-  - Hình vẽ lúc đóng (`jw ∈ [0.95, 1.25]`): tâm `jcx = h.x - h.r * 0.55`, chiều ngang `h.r * 0.95`, **chiều dọc thực ≈ `24px` (`h.r * 0.41`)**!
-  - **Hitbox cũ lỗi:** `jry = h.r * 0.65 + r` = `49.7px` (cao **`99.4px`**, gấp >2 lần hàm đóng!!).
-  - **Hitbox mới công bằng:**
-    ```js
-    var jcx = h.x - h.r * 0.55;
-    var jrx = h.r * 0.90 + r * 0.7;
-    var jry = h.r * 0.36 + r; // ~33px khi r=12 -> khớp sát răng sắt thật!
-    var ex = (bird.x - jcx) / jrx;
-    var ey = (bird.y - h.y) / jry;
-    if (ex * ex + ey * ey < 1) return true;
-    ```
-  - **Sửa bug `jawPassed` (dòng 1381):** chỉ thưởng `'LÁCH HÀM!'` khi thực sự bay gần hàm (`Math.abs(bird.y - h.y) < h.r * 1.45`)!
-- **3. Feedback Boss cho Màn 27 & 28:**
-  - `bossTick()` thêm nổ mảnh thép + `shakeScreen(0.4)` mỗi 8 điểm, và thêm thanh tiến độ boss (`drawBossMiniBar`) dưới `score/goal`!
-- **Kiểm chứng:** `smoke.js` (kiểm test `ring` dòng 2195: `bird.y - 40`, `r: 40` → `ady = 40`, `40 - 6 - 12 = 22 <= 40 <= 58` → **VẪN PASS `lethal`!**) + thêm test xác nhận điểm cách tâm hàm sắt `38px` không còn chết oan!
-- **Checklist:** `[x]` Ring `rimThick = 6` + `|dx| < 16` · `[x]` Jaw `jry = h.r * 0.36 + r` · `[x]` `jawPassed` check gần hàm · `[x]` `smoke.js` PASS
-
-#### Task P7.3 — Nâng cấp Boss Red Key (Màn 30): Phase 2 (HP < 50%), Hitbox `mini`, Powerup Pool, Strike Mượt (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 1173, 1719–2325).
-- **Thực thi:**
-  1. **Thêm Phase 2 (`bossEnraged = bossHP > 0 && bossHP <= Math.ceil(bossMaxHP * 0.5)`):**
-     - Khi chuyển sang Phase 2 lần đầu (`!bossPhase2Announced`):
-       - `bossPhase2Announced = true;` (reset `false` trong `initBossFight()`).
-       - `shakeScreen(1.0);` + `showToast(tr('CHÌA KHÓA ĐỎ NỔI GIẬN!'), '#ff5c6c');` + `playKeysAlert('boss_intro', { bossMode: true, maxMs: 2200, fadeMs: 500 });`
-     - **Hiệu ứng Phase 2:**
-       - `bossSkillCooldown()` giảm `20%` (`* 0.8`).
-       - **`fireBossBeamVolley()` bắn thêm 1 luồng plasma/beam chéo thứ 3** (từ miệng boss hướng đón đầu vị trí dự đoán của chim `bird.y + bird.vy * 0.25`, có telegraph màu tím hồng rõ `0.45s`!).
-       - **`ember` thêm 1 viên mỗi đợt** và **`wave` mở rộng tốc độ `+12%`**.
-       - Hiệu ứng mắt boss đỏ rực + hào quang lửa quanh thân (tắt glow nếu `gfx.glow === 0`).
-  2. **Sửa Hitbox `tentacle` & `wave` có tính `birdR()`:**
-     - Dòng 2295: `Math.abs(bird.y - f.y) < 12 + birdR() * 0.6` (thay vì cứng `18`).
-     - Dòng 2319: `Math.abs(wd - f.r) < 8 + birdR() * 0.55` (thay vì cứng `14`).
-  3. **Sửa `bossStrike` mượt (xoá teleport cứng dòng 1754):** thay vì gán thẳng `bird.x = W * 0.42; bird.y = H * 0.45;`, dùng nội suy smoothstep `0.55 → 0.95s` bay giật lùi về lại vị trí chiến đấu!
-  4. **Sửa `bossPool` powerup (dòng 1174):** bỏ `'x2'` và `'magnet'` vô ích trong trận Boss (giữ `['shield', 'mini', 'ghost']` và thêm `'heal'` nếu làm P7.4, cộng 1 `'boost'` hoặc `'slow'` nếu muốn!).
-  5. **Giảm thời gian `stunned` khi trúng đòn Boss:** từ `0.85s` xuống `0.45s` trong `bossHitBird()` để không bị rơi thẳng xuống đáy chết oan chỉ vì dính 1 viên đạn lửa!
-- **Bẫy:** Kiểm tra `smoke.js` các test `bossEmberSpec`, `bossBeamSpec`, `bossTick`, `bossStrike`! Chỉ áp dụng cộng thêm Phase 2 bên trong `fireBossBeamVolley()` / `fireBossEmberBurst()` / `bossSkillCooldown()` khi `bossHP > 0 && bossHP <= bossMaxHP / 2` (nên các unit test ở HP đầy vẫn PASS 100%!).
-- **Checklist:** `[x]` Phase 2 khi HP ≤ 50% + luồng plasma/beam mới · `[x]` `tentacle`/`wave` dùng `birdR()` · `[x]` Strike lướt mượt · `[x]` `bossPool` hữu ích · `[x]` `smoke.js` PASS
-
-#### Task P7.4 — Cân bằng Cơ chế Phanh (Brake/Nhiệt) & Sửa Power-up (`Ghost`, `Galileo`, `Slow`) (`P2`)
-- **File:** `flappy/assets/index.html` (~dòng 1262–1295, 2483–2498, 2594, 4266–4360, 6587–6620).
-- **1. Cơ chế Phanh (Màn 28):**
-  - Hiện: xả `0.30/s` (3.33s), hồi `0.55/s` (1.82s), quá nhiệt khóa `0.85s`. Vấn đề: cảm giác quá trễ khi thả ra để né nhịp jaw 1.8s, thiếu cảnh báo âm thanh và hình ảnh khóa nhiệt!
-  - Cải tiến (tham số hoá thành constant rõ ràng):
-    ```js
-    var BRAKE_DRAIN = 0.36;    // ~2.78s giữ tối đa (gọn, dứt khoát)
-    var BRAKE_COOL = 0.72;     // ~1.39s hồi đầy khi thả (phản hồi nhạy hơn!)
-    var BRAKE_OVERHEAT_CD = 0.75; // hồi nhiệt xong khi energy >= 0.25 mới cho giữ tiếp
-    ```
-  - Vẽ icon **`×` đỏ / chữ `'NÓNG'`** trên nút phanh khi `brakeOverheat > 0`, đẩy nhãn `'NÉ ĐÁ!'` lên `r.y - 16` để không chạm vòng tròn `38px`!
-  - Phát tiếng xì hơi/cảnh báo nhẹ khi `brakeOverheat` kích hoạt (P8.4).
-- **2. Sửa Power-up `Ghost` cho phép nhặt xu:**
-  - Xoá dòng 1292 `if (ghosting) continue;` trong `updateCoins()`.
-  - **BẮT BUỘC cập nhật `tests/smoke.js` dòng 917–931** (đổi comment & assert sang `'ghost can still collect coins'`, `dbg.coinPickups.length === 0 && dbg.coins === ghostCoins + 1`)!
-- **3. Sửa `drawActivePowerIcons()` cho Galileo + `rocket`:**
-  - `var pw = skin === 'galileo' ? 1.25 : 1;` rồi nhân `dur * pw` cho `shield`/`slow`/`magnet`/`x2`/`mini`/`ghost`/`beam`/`radar`!
-- **4. Nâng cấp `slowUntil` (Bão Đỏ):** giảm `worldSpeed` thêm `15%` (và tốc độ hazard `20%`) trong 4s để người chơi thấy rõ hiệu quả tức thì!
-- **Checklist:** `[x]` Brake nhiệt nhạy hơn & có visual overheat · `[x]` Ghost nhặt được xu + sửa `smoke.js:930` · `[x]` Galileo icon dur chuẩn · `[x]` `slowUntil` làm chậm hazard nhẹ
-
-#### Task P7.5 — Sửa các Hazard bất hợp lý (`shards`, `vortex`, Endless `diagbolt`) (`P2`)
-- **File:** `flappy/assets/index.html` (~dòng 1109–1114, 1440–1452).
-- **Thực thi:**
-  1. `shardDist(h)` giới hạn trần: `return Math.min(115, 30 + h.t * 48);` (không bao giờ nở kín cả màn hình!).
-  2. `vortex` thêm cảnh báo mũi tên lực kéo nhẹ + kẹp lực hút hợp lý (`Math.min(pull, 320 * dt)`) để không giật ngược chim ngay cả khi mới lọt rìa `270px`.
-  3. Endless `diagbolt`: spawn có độ báo trước **`h.x = clamp(bird.x + gRand(90, 210), 40, W - 40)`** hoặc tăng thời gian báo `0.9s` → `1.1s` (không spawn ngay đè lên đầu chim!).
-  4. `spawnPipe` Endless: nếu 2 hazard gần nhau trùng lane `< 85px`, dời nhẹ `y` tránh "combo bất khả thi".
-- **Checklist:** `[x]` `shardDist` cap `115` · `[x]` Endless `diagbolt` công bằng · `[x]` `smoke.js` PASS
-
-#### Task P7.6 — Cân bằng Kinh tế Xu & Sửa Nội tại 16 Skin (`P2`)
-- **File:** `flappy/assets/index.html` (~dòng 2350–2391, 6291, 8212–8243, 9012–9029).
-- **1. Sửa nội tại Skin:**
-  - **Phượng Hoàng (`phoenix`, 214 xu):** dòng 2379 thêm `|| reason === 'faint'`; khi hồi sinh từ `'faint'`, khôi phục **`stamina = Math.max(2, Math.ceil(staminaMax * 0.4))`**! Từ nay Phượng Hoàng hữu ích trên **30/30 màn Story**!
-  - **Bánh Mì (`banhmi`):** đã thêm vào `TRAIL_SKINS` ở P5.4.
-  - **Nón lá (`nonla`):** đổi giá từ `141` → **`88`** (hợp lý với nội tại giảm 50% thời gian choáng!), sắp lại `SKIN_ORDER` theo giá tăng dần!
-- **2. Cân bằng Bảng giá mới (tổng ~1,579 xu — vừa sức hơn nhờ nguồn xu Story mới):**
-  - Giữ các skin đầu rẻ (`18`, `38`, `56`), skin có nội tại sắp tăng hợp lý: `nonla 88`, `banhmi 108`, `ufo 116`, `ring 124`, `whale 138`, `galileo 154`, `robot 161`, `jupiter 176`, `phoenix 214`.
-- **3. Thêm nguồn Xu mới trong `openStoryClear()` & `startDaily()`:**
-  - Thắng mỗi màn Story lần đầu: **`+d.coinBonus` xu** (`easy +10, normal +20, hard +35`); nâng cấp sao từ 1★→3★ nhận **phần chênh lệch** (`+25 xu`)!
-  - Chơi lại màn đã thắng: `+5 xu` (chống cày quá dễ nhưng vẫn có thưởng).
-  - Daily ván 2–3: thưởng `+10 xu` nếu vượt kỷ lục hôm nay!
-  - Cộng dồn `runCoins` để hiển thị trên Dead Panel / Story Clear Card (`+X xu`!).
-- **Checklist:** `[x]` Phoenix hồi sinh cả `'faint'` · `[x]` Giá `nonla` hợp lý · `[x]` Thưởng xu Story & chênh sao · `[x]` `smoke.js` PASS
-
-#### Task P7.7 — Chuẩn hoá Pacing 30 Màn Story (`P2`)
-- **File:** `flappy/assets/index.html` (`STORY_LEVELS` ~dòng 8271–8515).
-- **Thực thi:**
-  1. Làm mượt cú tụt độ khó giữa Màn 20 và Màn 21:
-     - Màn 19 (`Hộp Đen Thứ Hai`): giữ kịch tính `goal: 40, goalEasy: 28, goalHard: 60` (thay vì 87 quá dài lặp lại!).
-     - Màn 20 (`Mặt Trận Cuối`): `goal: 52, goalEasy: 34, goalHard: 78` (thay vì 109 lê thê!).
-     - Màn 21 (`Trang Xé Rời`): nâng từ `speed 0.98, gap 176` → `speed 1.06, gap 164, goal 22` để tiếp nối mạch căng thẳng Chương IV (nhưng vẫn là nhịp thở ngắn sau cao trào Phần 1!).
-  2. Màn 24 (`Đáy Hố`, `rhythm: true`): dời `drawRhythmPips()` lên ngay dưới HUD (`y = SAFE_TOP + 108` hoặc góc trên phải dưới nút pause) để **không đè toast `y = 152`**! Và nối tiếng gõ nhịp nhẹ ở P8.4!
-  3. **Khắc phục lệch nhãn Phần 1 / Phần 2 / Phần 3:**
-     - `STORY_LEVELS[19].note`: `'Sự thật dưới lớp mây đỏ. — HẾT PHẦN 1.'` (nhất quán).
-     - `drawStoryCard():10223`: `'PHẦN 2 — HẾT'` (giữ khớp `i18n.js:407`!).
-     - `STORY_LEVELS[29].note` và `end` card: `'— CHỜ PHẦN 3 —'` (giữ khớp `i18n.js:427`!).
-- **Checklist:** `[x]` Pacing Màn 19–21 mượt · `[x]` `drawRhythmPips` không đè toast · `[x]` `i18n.js` PASS
-
-#### Task P7.8 — Kiểm tra tính nhất quán `STORY_LEVELS` / `SKIN_*` (`P3`)
-- Thêm helper kiểm tra (tích hợp trong test P11.1): đảm bảo 100% skin trong `SKIN_ORDER` đều tồn tại trong `skins`, `SKIN_NAMES`, `SKIN_PRICES`, `SKIN_ACCENT`; và mọi `STORY_LEVELS[i]` đều có `theme` tồn tại trong `PIPE_THEMES`/`GROUND_THEMES`, `name`, `chapter`, `intro`, `clear`, `note`.
-- **Commit cuối Phase 7:** `git add -A && git commit -m "feat(phase7): boss phase 2, fair ring/jaw hitboxes, difficulty fix, brake polish, skin/economy rebalance"`
-
----
-
-### PHASE 8: ÂM THANH CHUYÊN SÂU, MIXER, COMPRESSOR, TIMER SAFETY & BOSS MP3 SYNC
-
-**Mục tiêu:** Không rè/clip, không sót âm khi pause/thoát, Boss MP3 khớp từng mili-giây với animation vỡ, âm thanh sống động hơn hẳn.
-
-#### Task P8.1 — Master Gain + `DynamicsCompressorNode` & Chuẩn hoá mức âm lượng Mixer (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 333–340, 10645–10681).
-- **Vấn đề:** 4/6 nhóm Mixer mặc định **`1.5` (kịch trần!)**, và mọi oscillator nối thẳng vào `audio.destination` không limiter/compressor → khi Boss gầm + va chạm + xu/điểm chồng nhau sẽ rè/clip!
-- **Code mới:**
-  1. Trong `ensureAudio()`:
-     ```js
-     var masterGain = null;
-     var masterComp = null;
-     function ensureAudio() {
-       if (!audio) {
-         try {
-           var AC = window.AudioContext || window.webkitAudioContext;
-           if (AC) {
-             audio = new AC();
-             if (audio.createDynamicsCompressor) {
-               masterComp = audio.createDynamicsCompressor();
-               masterComp.threshold.value = -14;
-               masterComp.knee.value = 18;
-               masterComp.ratio.value = 6;
-               masterComp.attack.value = 0.005;
-               masterComp.release.value = 0.12;
-               masterComp.connect(audio.destination);
-             }
-             masterGain = audio.createGain ? audio.createGain() : null;
-             if (masterGain) {
-               masterGain.gain.value = clamp(volume, 0, 1);
-               masterGain.connect(masterComp || audio.destination);
-             }
-           }
-         } catch (e) {}
-       }
-       if (audio && audio.state === 'suspended') {
-         try { audio.resume(); } catch (e) {}
-       }
-     }
-     ```
-  2. Trong `tone()`: nối `g.connect(masterGain || masterComp || audio.destination)` và chia `vol` đúng chuẩn:
-     - Đổi `MIXER_GROUPS` mặc định tất cả về **`1.0`** (vẫn cho phép kéo lên `1.5` = `150%` headroom!), riêng `reward/power/death` nâng `base vol` nội tại nhẹ (`+35%`) để **tổng độ to giữ nguyên cảm nhận cũ nhưng không bị dính trần `1.5` nữa!**
-     - Khi `setVolumeFromX()` đổi `volume`: cập nhật `masterGain.gain.setValueAtTime(volume, audio.currentTime)` tức thì! (Tránh nhân đôi `volume` trong `tone()` — nếu dùng `masterGain`, trong `tone()` chỉ nhân `vol * m.vol`!).
-  3. **Chặn chồng tone spam:** thêm bảng `lastToneAt[group]` (rate-limit tối thiểu `25ms` giữa 2 tone giống nhau cùng nhóm, trừ `'reward'`).
-- **Checklist:** `[x]` Có compressor + `masterGain` · `[x]` Không nhân đôi `volume` · `[x]` Mixer mặc định `1.0` có headroom thật
-
-#### Task P8.2 — Xoá `setTimeout` âm thanh wall-clock → Lập lịch chính xác bằng `audio.currentTime`! (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 2401, 2405, 10657–10716, 10831–10834).
-- **Vấn đề:** `sfxScore()`, `sfxStun()`, `sfxPower()`, `sfxCoin()`, `die()` dùng `setTimeout` chạy ngoài luồng Web Audio → bị trễ/kêu chồng khi lag hoặc đã thoát màn!
-- **Code mới:** Thêm tham số thứ 7 **`delaySec`** vào `tone(freq, dur, type, vol, slideTo, group, delaySec)`:
-  ```js
-  var t = audio.currentTime + (delaySec || 0);
-  // dùng t cho frequency.setValueAtTime, exponentialRampToValueAtTime, gain, start(t), stop(t + dur + 0.03)
-  ```
-  - `sfxScore()`: gọi `tone(720, 0.06, 'triangle', 0.032, null, 'reward', 0); tone(1080, 0.08, 'triangle', 0.032, null, 'reward', 0.06);`
-  - `sfxStun()`: gọi `tone(..., 0); tone(..., 0.09);`
-  - `sfxPower()`: gọi `tone(..., 0); tone(..., 0.07);`
-  - `sfxCoin()`: gọi `tone(..., 0); tone(..., 0.05);`
-  - `die()`: gọi `sfxHit(); tone(300, 0.28, 'triangle', 0.08, 60, 'death', 0.11);` (**0 `setTimeout`!**).
-  - Với **`keysFadeTimer` / `keysStopTimer`**: lưu thêm `keysFadeLeft` và `keysStopLeft` để **`updateKeysAudioTimers(dt)`** được gọi trong `frame()` (bằng `uiTime`/`dt`, tự ngắt đúng khi `paused`!). Vẫn fallback sạch nếu gọi `stopKeysAlert()`.
-- **Bẫy:** Khi gọi `stopKeysAlert()` từ `smoke.js`, đảm bảo vẫn gọi `keysAudio.pause()` trước `keysAudio.play()` ở lần gọi kế tiếp (`smoke.js:2162`).
-- **Checklist:** `[x]` Không còn `setTimeout` trong mọi hàm `sfx*` · `[x]` Không rò tiếng khi pause · `[x]` `smoke.js` PASS
-
-#### Task P8.3 — Đồng bộ chính xác `boss_shatter` MP3 & `bossDeathT` (`P1`)
-- **File:** `flappy/assets/index.html` (~dòng 1715, 1724, 10809).
-- **Vấn đề:** `bossShatter()` phát `maxMs: 4500, fadeMs: 900`, trong khi `bossDeathT >= 2.3` đã cắt sang Outro!
-- **Giải pháp:**
-  1. Kéo `bossDeathT` thành constant `var BOSS_SHATTER_DUR = 3.2;` (chạm `3.2s` để vỡ 3 đợt kịch tính ở `0.0s`, `0.5s`, `1.2s`, flash trắng ở `2.4s`, tan biến `2.4→3.2s`).
-  2. Chỉnh `playKeysAlert('boss_shatter', { bossMode: true, maxMs: 3200, fadeMs: 850 });` → **fade tắt đúng thời khắc mảnh vỡ tan biến và Outro bắt đầu!**
-  3. Trong `boss_intro` (dòng 912): dùng `maxMs: RAMP_HOLD * 1000 + RAMP_TIME * 1000` (`3000ms`), `fadeMs: 650` → dứt đúng lúc chim bắt đầu vào nhịp chiến đấu!
-  4. Kiểm chứng `smoke.js` có test nào đếm số frame cho `bossDeathT` không (nếu có `< 300` frame thì cập nhật giới hạn frame nếu cần — `3.2s ≈ 192` frame ở 60fps!).
-- **Checklist:** `[x]` `boss_shatter` `maxMs === BOSS_SHATTER_DUR * 1000` · `[x]` `boss_intro` khớp `RAMP_HOLD + RAMP_TIME` · `[x]` `smoke.js` dòng 2200–2214 PASS
-
-#### Task P8.4 — Bổ sung SFX UI, Combo Leo Cao Độ, Phanh Quá Nhiệt & Tiếng Gõ Màn 24 (`P3`)
-- **Thực thi:**
-  - `sfxUiTap()`: `tone(560, 0.035, 'triangle', 0.025, 680, 'reward')` (chỉ khi chạm nút menu/panel).
-  - `sfxUiClose()`: `tone(420, 0.04, 'triangle', 0.02, 310, 'flap')`.
-  - `sfxBuy()`: hợp âm 3 nốt đi lên `(523, 659, 784)`.
-  - `sfxRingCombo(combo)`: `var base = 660 + Math.min(combo, 6) * 90; tone(base, 0.1, 'sine', 0.045, base * 1.25, 'reward');`
-  - `sfxBrakeOverheat()`: `tone(280, 0.22, 'sawtooth', 0.04, 95, 'crash')` (xì hơi hạ tông).
-  - `sfxKnock()`: tiếng gõ rỗng trầm cho Màn 24 (`rhythm: true`), **bắn đúng theo 3 chấm sáng** `(beat >= i * 0.18)` ở `update()`!
-- **Bẫy:** Không phát tiếng liên tục mỗi frame ở Màn 24 — dùng `lastKnockIdx` để chỉ gõ đúng 3 lần mỗi chu kỳ `1.2s`!
-- **Checklist:** `[x]` SFX UI tinh tế · `[x]` Combo ring tăng pitch · `[x]` Màn 24 có tiếng gõ thật
-
-#### Task P8.5 — Nhạc nền Ambient Sao Mộc nhẹ (Web Audio procedural, không tốn file MP3!) (`P3`)
-- **Thực thi:**
-  - Tạo node drone ambient cực nhẹ (`sine` 55Hz + 82.4Hz qua lowpass filter 180Hz, `gain 0.018`), bật/tắt bằng **nút `NHẠC NỀN: BẬT/TẮT`** trong Mixer & Settings (lưu key `flappy.bgm.v1`, mặc định `true`), tự tắt khi `paused` / `document.hidden` / `volume === 0`, tự hạ nhỏ `-6dB` khi `keys_alert.mp3` đang phát (ducking!).
-- **Bổ sung `STRINGS.en`:** `"NHẠC NỀN": "AMBIENT"`.
-- **Checklist:** `[x]` Có toggle riêng · `[x]` Ducking khi MP3 kêu · `[x]` Không crash khi không có `AudioContext`
-- **Commit cuối Phase 8:** `git add -A && git commit -m "feat(phase8): audio compressor, delay-scheduled SFX, boss MP3 sync, UI/rhythm SFX & ambient drone"`
-
----
-
-### PHASE 9: ANDROID WRAPPER, `AndroidManifest.xml`, `build.sh`, `icon.py` & `README.md`
-
-**Mục tiêu:** Đóng gói Android chuyên nghiệp, an toàn, không chớp xanh lúc khởi động, nút Back chuẩn, build nhanh & lặp lại tin cậy.
-
-#### Task P9.1 — Nâng cấp `MainActivity.java` (Bảo mật `openUrl`, Cutout Insets, Back Button, Screen-On, Audio Focus) (`P0`/`P1`)
-- **File:** `flappy/android/src/com/dtd/jupiterbird/MainActivity.java`
-- **Sửa cụ thể từng điểm:**
-  1. **Màu nền khởi động:** dòng 49 đổi `Color.rgb(78, 192, 202)` → **`Color.rgb(14, 7, 32)`** (`#0e0720`, khớp `cosmos` / `theme-color` — xoá hẳn chớp xanh cyan khi mở app!).
-  2. **Bảo mật `openUrl(String url)`:**
-     ```java
-     @JavascriptInterface
-     public void openUrl(String url) {
-         if (url == null || url.isEmpty()) return;
-         Uri parsed;
-         try {
-             parsed = Uri.parse(url);
-         } catch (Exception e) {
-             return;
-         }
-         String scheme = parsed.getScheme();
-         if (scheme == null || (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http"))) return;
-         final Uri safeUri = parsed;
-         runOnUiThread(new Runnable() {
-             @Override
-             public void run() {
-                 try {
-                     Intent intent = new Intent(Intent.ACTION_VIEW, safeUri);
-                     intent.addCategory(Intent.CATEGORY_BROWSABLE);
-                     startActivity(intent);
-                 } catch (Exception ignored) {
-                     // Không có trình duyệt hoặc app xử lý -> không crash!
-                 }
-             }
-         });
-     }
-     ```
-  3. **Thêm JavascriptInterface trả Safe-Area Insets cho P2.3:**
-     ```java
-     private int insetTopPx = 0;
-     private int insetBotPx = 0;
-     @JavascriptInterface
-     public int getInsetTop() {
-         float density = getResources().getDisplayMetrics().density;
-         return density > 0 ? Math.round(insetTopPx / density) : 0;
-     }
-     @JavascriptInterface
-     public int getInsetBottom() {
-         float density = getResources().getDisplayMetrics().density;
-         return density > 0 ? Math.round(insetBotPx / density) : 0;
-     }
-     ```
-     (Gắn `web.setOnApplyWindowInsetsListener(...)` API 28+ lấy `displayCutout.getSafeInsetTop()` và `WindowInsets.Type.systemBars()` / fallback `0`.)
-  4. **Nút Back Android (`onBackPressed()`):**
-     ```java
-     @Override
-     public void onBackPressed() {
-         if (web == null) { super.onBackPressed(); return; }
-         web.evaluateJavascript("window.jbHandleBack ? window.jbHandleBack() : false", value -> {
-             if (!"true".equals(value)) {
-                 MainActivity.super.onBackPressed();
-             }
-         });
-     }
-     ```
-     (Lưu ý: `javac --release 8` tương thích hoàn hảo lambda Java 8!)
-  5. **WebSettings cứng cáp hơn:**
-     - `settings.setAllowFileAccess(false);` (WebView **vẫn** đọc `file:///android_asset/*` bình thường!).
-     - `settings.setAllowContentAccess(false);`
-     - `settings.setSupportZoom(false);`
-     - `settings.setBuiltInZoomControls(false);`
-     - `settings.setTextZoom(100);`
-     - `settings.setCacheMode(WebSettings.LOAD_NO_CACHE);` (local assets không cần cache rác!).
-     - Chặn WebView điều hướng lạc sang URL ngoài trong `WebViewClient.shouldOverrideUrlLoading`: nếu URL bắt đầu `file:///android_asset/` thì cho nạp, còn `https://`/`http://` mở qua `openUrl()`.
-  6. **Audio Focus / Pin:** chỉ giữ `FLAG_KEEP_SCREEN_ON` khi đang foreground (`onResume` add, `onPause` clear), và yêu cầu/nhả `AudioManager.AUDIOFOCUS_GAIN` trong `onPause()`/`onResume()`. (Cũng gọi `web.evaluateJavascript("if(window.jbOnNativePause)window.jbOnNativePause();", null)` trong `onPause()` để chắc chắn dừng nhạc/SFX/brake ngay cả khi `visibilitychange` bắn trễ!)
-- **Bẫy:** Giữ `class ExitAction` hoặc chuyển sang lambda sạch; kiểm `javac --release 8` biên dịch 0 lỗi với `sdk/android.jar` (API 33 — đừng gọi API 34+ chưa có trong `sdk/android.jar`!).
-- **Checklist:** `[x]` `#0e0720` background · `[x]` `openUrl` allowlist + try/catch · `[x]` `onBackPressed` · `[x]` `getInsetTop`/`Bottom` · `[x]` Compile 0 lỗi với `sdk/android.jar`
-
-#### Task P9.2 — Cập nhật `styles.xml` & `AndroidManifest.xml` (`P2`)
-- **File:** `flappy/android/res/values/styles.xml`, `flappy/android/AndroidManifest.xml`
-- **Thực thi:**
-  - `styles.xml`: đổi `android:windowBackground` từ `#4ec0ca` → `#0e0720`, parent sang `@android:style/Theme.Material.NoActionBar` (dark theme chuẩn!).
-  - `AndroidManifest.xml`: giữ `INTERNET` (cần cho `checkUpdate()`), thêm comment rõ `<!-- Used only for optional GitHub update check -->`, giữ `allowBackup="false"`, `hardwareAccelerated="true"`, `screenOrientation="portrait"`.
-  - **Không** nâng `--target-sdk-version` vượt `33` nếu `sdk/android.jar` vẫn là API 33 (tránh lỗi `aapt2`/`javac`!). Ghi chú trong `README.md` nếu muốn lên Play Store API 35 cần cập nhật `android.jar` và đăng ký `OnBackInvokedCallback`.
-- **Checklist:** `[x]` `styles.xml` màu `#0e0720` · `[x]` `AndroidManifest` có comment lý do quyền mạng
-
-#### Task P9.3 — Tối ưu `build.sh` (Cache `icon.py`, Verify APK Signature & Zipalign) (`P2`)
-- **File:** `flappy/build.sh`
-- **Thực thi:**
-  1. Chỉ chạy `python3 icon.py` khi thiếu PNG đầu ra HOẶC `icon.py` mới hơn file PNG (hoặc có cờ `--icons`):
-     ```bash
-     if [ "${1:-}" = "--icons" ] || [ ! -f android/res/mipmap-xxxhdpi/ic_launcher.png ] || [ icon.py -nt android/res/mipmap-xxxhdpi/ic_launcher.png ]; then
-       python3 icon.py
-     fi
-     ```
-  2. Hỗ trợ override keystore password qua biến môi trường (fallback giá trị cũ để không phá workflow cục bộ!):
-     ```bash
-     KS_PASS="${JB_KS_PASS:-flappy123}"
-     KEY_PASS="${JB_KEY_PASS:-$KS_PASS}"
-     ```
-  3. Sau `APKSIGNER sign`, chạy: `APKSIGNER verify --print-certs ../JupiterBird2011.apk | head -n 4` để đảm bảo chữ ký hợp lệ 100%!
-  4. In kích thước APK cuối + danh sách mọi file trong `assets/`!
-- **Checklist:** `[x]` Skip `icon.py` khi chưa đổi · `[x]` Verify chữ ký APK · `[x]` Đọc `version.json`
-
-#### Task P9.4 — Kiểm tra `add_dex.py` với `assets/*` (giữ invariant 4-byte alignment) (`P2`)
-- Giữ nguyên logic `ZIP_STORED` + `EXTRA_ID = 0xD935` alignment cho `resources.arsc` & `classes.dex` trong `add_dex.py`. Chạy test xác nhận không có entry trùng tên (vì `build.sh` xoá `build/` sạch trước mỗi build).
-
-#### Task P9.5 — Viết lại `flappy/README.md` đầy đủ & chính xác (`P3`)
-- Cập nhật mô tả game (Story 30 màn, 3 độ khó, Boss Red Key Phase 2, Màn 27/28, Endless, Daily Challenge, Journal, 16 Skin có nội tại, Mixer âm thanh + Ambient, Cài đặt Đồ hoạ chi tiết 4 preset + 9 toggle, Song ngữ VI/EN).
-- Ghi rõ quyền `INTERNET` chỉ dùng để kiểm tra cập nhật `version.json` trên GitHub (không thu thập dữ liệu, game chơi offline hoàn toàn).
-- Ghi hướng dẫn chạy test (`node tests/smoke.js`, `node tests/i18n.js`, và các test mới ở P11.1) + lệnh build (`./build.sh` và `./build.sh --icons`).
-- **Commit cuối Phase 9:** `git add -A && git commit -m "feat(phase9): harden MainActivity, dark launch theme, back button, build verify & README"`
-
----
-
-### PHASE 10: TÁCH KIẾN TRÚC MODULE (`assets/css/*` + `assets/js/*`, KHÔNG NPM/BUNDLER)
-
-**Mục tiêu:** Chia file `index.html` khổng lồ (~12,000+ dòng) thành **16 file nhỏ gọn, rõ trách nhiệm** chạy trực tiếp trong WebView offline qua `<script src="js/...">` — cực kỳ dễ đọc, dễ bảo trì cho cả người và AI!
-
-> **CẢNH BÁO CỰC KỲ QUAN TRỌNG CHO AI YẾU:**
-> Trước khi cắt 1 dòng nào, **PHẢI** chạy `git commit` sạch ở cuối Phase 9 và tạo tag cục bộ `git tag pre-modularize`. Nếu có bất kỳ lỗi runtime nào sau khi cắt, có thể đối chiếu lại 1-1 với `git show pre-modularize:assets/index.html`!
-
-#### Task P10.1 — Chuẩn bị Loader đa file cho `tests/smoke.js` và `tests/i18n.js` TRƯỚC khi cắt (`P1`)
-- **File:** `flappy/tests/smoke.js` (dòng 15–20), `flappy/tests/i18n.js` (dòng 13–18).
-- **Thiết kế thông minh (Zero-Risk):** Viết helper chung `flappy/tests/load_game.js` đọc `assets/index.html`:
-  - Nếu tìm thấy `<script src="js/...">`: đọc từng file theo đúng thứ tự thẻ `<script src>` trong HTML và ghép lại thành 1 chuỗi JS duy nhất!
-  - Nếu vẫn là inline `<script>...</script>`: đọc inline như cũ!
-  ```js
-  // flappy/tests/load_game.js
-  'use strict';
-  const fs = require('fs');
-  const path = require('path');
-
-  function loadGameScript(root) {
-    const htmlPath = path.join(root, 'assets', 'index.html');
-    const html = fs.readFileSync(htmlPath, 'utf8');
-    const srcMatches = [...html.matchAll(/<script\s+src="([^"]+)"><\/script>/g)];
-    if (srcMatches.length > 0) {
-      return srcMatches.map(m => fs.readFileSync(path.join(root, 'assets', m[1]), 'utf8')).join('\n');
-    }
-    const inline = html.match(/<script>([\s\S]*?)<\/script>/);
-    if (!inline) throw new Error('No script found in index.html');
-    return inline[1];
+    return spec;
   }
 
-  module.exports = { loadGameScript };
+  function fireBossEmberBurst(idx) {
+    var spec = (bossSkill && bossSkill.spec) || bossEmberSpec();
+    var m = redThingPos();
+    // Liên thanh có nhịp: đợt lẻ/chẵn xen kẽ số viên nhưng LUÔN giữ góc chia đều
+    var n = (idx % spec.cycle === spec.cycle - 1) ? spec.alt : spec.n;
+    // Khóa tâm quạt dao động sin mượt -> tạo hành lang uốn lượn đọc trước được!
+    var base = Math.atan2(bird.y - m.y, bird.x - m.x) * 0.45 + Math.PI * 0.55;
+    base = Math.atan2(clamp(bird.y, 120, FLOOR - 120) - m.y, bird.x - m.x)
+      + Math.sin(idx * 0.75) * spec.sweepAmp;
+    // So le nửa bước giữa các đợt chẵn/lẻ (bullet-hell fair pattern!)
+    var parityShift = (idx % 2 === 0 ? 0 : spec.laneStep * 0.5);
+    var spd = spec.speed || spec.speedMin || 245;
+    for (var e = 0; e < n; e++) {
+      var a = base + (e - (n - 1) / 2) * spec.laneStep + parityShift;
+      bossFx.push({
+        kind: 'ember', x: m.x - 14, y: m.y - 2,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        r: 8, t: 0, seed: idx * 7.3 + e * 19.1
+      });
+    }
+    if (idx % 2 === 0) sfxHazard('meteor');
+    shakeScreen(0.06);
+  }
   ```
-- **Chiến thuật bọc scope khi tách module:**
-  - Chọn **1 trong 2 cách** — với AI yếu, **CÁCH A** dưới đây ít lỗi nhất 100 lần:
-    - Mở `js/00_header.js` chứa `(function () { 'use strict';`? **KHÔNG** — trình duyệt báo SyntaxError khi thẻ `<script>` khác file!
-    - **CÁCH CHUẨN CHẠY ĐƯỢC CẢ TRÌNH DUYỆT LẪN `vm.runInContext`:**
-      Đưa 1 object namespace duy nhất `window.JB = window.JB || {};`? **Quá dễ sai** nếu sửa 2,000 tham chiếu biến!
-      **Giải pháp tối ưu thực tế (Zero-bug, không cần npm, không đổi 2,000 tham chiếu biến!):**
-      Giữ nguyên **global lexical scope của từng file `<script src="...">`**? Trên trình duyệt, `var` top-level của tất cả classic `<script src="js/01_config.js"> ... <script src="js/99_boot.js">` **tự động chia sẻ chung scope**, KHÔNG cần sửa 2,000 chỗ biến `bird`/`score`/`ctx`! (Chỉ bỏ vỏ `(function () { 'use strict'; ... })();` và đặt `'use strict';` đầu mỗi file — **nhớ** kiểm trùng tên với biến built-in `window` như `name`, `status`, `screen`, `parent`, `top`, `history`, `state`, `time`, `last`, `mode` -> check bằng `window.X`!).
-      - Với `smoke.js` / `i18n.js`: inject `window.__dbg = { ... };` **vào cuối chuỗi nối** (không cần `lastIndexOf('})();')` nữa!), chạy trong `vm.createContext(sandbox)` hoàn toàn cô lập!
-      - Riêng để tránh đè `window.top`/`window.name`/`window.status`, dùng Node check nhanh trước khi bỏ IIFE: kiểm trong 280 hàm + top-level `var` xem có tên nào trùng global DOM nhạy cảm (`location`, `name`, `parent`, `top`, `self`, `status`, `event`, `frames`, `history`, `screen`, `window`, `document`, `navigator`, `localStorage`, `closed`) hay không! (Nếu có biến tên `top` hoặc `status` ở top-level thì đổi sang `jbTop`/`jbStatus` trước!).
-      - **Cách thay thế an toàn hơn nữa (nếu muốn 0 rò rỉ global):** dùng `var JB = window.JB = window.JB || {};` chỉ cho `window.__dbg` và chạy script Python ghép `src/*.js` thành `assets/index.html` — nhưng user đã chọn **load trực tiếp `js/*.js` trong WebView**, nên classic `<script src>` + kiểm collision global + `'use strict';` là **hoàn toàn đúng yêu cầu user**!
-- **Checklist:** `[x]` `tests/load_game.js` hoạt động với cả inline & multi-file · `[x]` Check collision global = 0 trùng · `[x]` `smoke.js` & `i18n.js` PASS
+- **Lưu ý tương thích `tests/smoke.js`:** Vẫn giữ `speedMin`, `speedMax`, `spread`, `dur`, `gap` trong object trả về từ `bossEmberSpec()` để mọi kiểm tra so sánh `easy/normal/hard` đều chạy chuẩn!
 
-#### Task P10.2 — Tách CSS ra `flappy/assets/css/style.css` (`P2`)
-- Di chuyển toàn bộ `<style>...</style>` trong `index.html` ra `flappy/assets/css/style.css` và thay bằng `<link rel="stylesheet" href="css/style.css">`.
-- **Kiểm chứng:** `smoke.js` + `i18n.js` PASS.
+#### Task `P5.3` — Telegraph nạp nhiệt quanh miệng Boss trước loạt phun lửa
+- **File:** `assets/js/10_boss.js` (dòng 1901–1940 trong `drawBossAttacks()`, nhánh `bossSkill.kind === 'ember'`).
+- **Thêm vào pha `tell` của `ember`:** Vòng năng lượng cam-trắng thu nhỏ dần về miệng Boss (`m.x - 14, m.y - 2`) + 3 chấm lửa xoáy tụ lại + đường định hướng góc trung tâm cực mảnh mờ (`alpha 0.22`)! Người chơi thấy Boss hít lửa trước `0.68–0.78s` là tự phản xạ mượt ngay!
 
-#### Task P10.3 — Tách JS thành 15 file `flappy/assets/js/01_config.js` → `99_boot.js` (`P2`)
-- **Thực hiện theo TỪNG NHÓM 3 file một, mỗi nhóm xong chạy `node tests/smoke.js && node tests/i18n.js`!**
-  - Đợt 1: `01_config.js`, `02_i18n.js`, `03_storage.js`, `04_story_data.js` (toàn data & pure helpers — rủi ro thấp nhất!).
-  - Đợt 2: `05_state.js`, `06_audio.js`, `07_layers.js`, `08_fx.js`.
-  - Đợt 3: `09_world.js`, `10_boss.js`, `11_render_world.js`.
-  - Đợt 4: `12_ui_layout.js`, `13_ui_draw.js`, `14_input.js`, `15_update_main.js`, `99_boot.js`.
-- **Kiểm soát chặt:**
-  - Tổng số dòng của `01..99` ≈ tổng dòng JS cũ (chênh lệch chỉ vài chục dòng `'use strict';` & comment header).
-  - Không trùng khai báo hàm (chạy script node đếm duplicate function name xuyên tất cả `assets/js/*.js`).
-  - `assets/index.html` cuối cùng chỉ còn `<head>`, `<link>`, `<canvas id="game"></canvas>`, và danh sách `<script src="js/...">` theo thứ tự!
-- **Checklist:** `[x]` Đủ 16 file JS (10_boss 2323L / 11_render_world 2907L / 13_ui_draw 1708L vượt mốc 1,100 — hàm gốc khổng lồ giữ nguyên, P10.4 skipped) · `[x]` 0 duplicate fn · `[x]` `smoke.js` & `i18n.js` PASS
+#### Task `P5.4` — Rà soát Phase 2 không bít kín kẽ hở
+- **Kiểm tra:** Trong `bossSkillCooldown()`, `bossBeamSpec()`, `bossWaveSpec()`: đảm bảo `isBossPhase2()` chỉ tăng tốc/nhịp hợp lý (`gap >= 0.20`, `wave.gapW >= 1.15`). Không bao giờ cho phép 2 đạn `ember` cùng góc chồng lên nhau ở khoảng cách nhỏ hơn `2.6 × BIRD_R × 2`.
 
-#### Task P10.4 — Chia nhỏ 3 hàm khổng lồ bên trong module tương ứng (tùy chọn an toàn) (`P3`)
-- Trong `11_render_world.js`: tách `drawBirdBody()` (962L!) thành `drawBirdSkin_<group>()` theo từng skin đặc biệt (`nonla`, `ufo`, `ring`, `whale`, `robot`, `phoenix`, `banhmi`, `jupiter`, `galileo`, `defaultBase`) dùng lookup map `SKIN_DRAWERS[skin]`.
-- Trong `14_input.js`: tách `handleTap()` (491L!) thành `PANEL_TAP_HANDLERS[panel](lx, ly)` gọn sạch!
-- Trong `10_boss.js`: tách `drawBossAttacks()` (490L!) thành 6 hàm `drawBossTell*`/`drawBossFx*`.
-- **Bẫy:** Mỗi lần tách 1 hàm phải chạy `node tests/smoke.js && node tests/i18n.js` ngay!
-
-#### Task P10.5 — Kiểm chứng `./build.sh` đóng gói toàn bộ `assets/css/` và `assets/js/` (`P0`)
-- Chạy `./build.sh` và kiểm `unzip -l ../JupiterBird2011.apk | grep assets/` thấy đủ `assets/index.html`, `assets/keys_alert.mp3`, `assets/css/style.css`, và cả 16 file `assets/js/*.js`!
-- **Commit cuối Phase 10:** `git add -A && git commit -m "refactor(phase10): modularize index.html into css/ and 16 js/ modules (no bundler)"`
+#### Task `P5.5` — Kiểm toán nhịp rơi chìa & độ dễ đọc của lỗ khoá
+- **File:** `assets/js/10_boss.js` (`spawnBossKeyhole()`). Đảm bảo khoảng cách thời gian giữa 3 lỗ khoá đủ dài để người chơi né `ember` xong vẫn kịp luồn vào lỗ khoá.
+- **Commit cuối Phase 5:** `git add -A && git commit -m "feat(phase5): rebalance Boss 30 stamina/timing & deterministic rapid ember lanes"`
 
 ---
 
-### PHASE 11: MỞ RỘNG TEST TỰ ĐỘNG, BUMP VERSION, BUILD APK CUỐI & BÀN GIAO
+### PHASE 6 — HỆ THỐNG 6 BẬC MÀU RARITY & NÂNG CẤP SHOP SKIN v3.0 (`V3-16`)
 
-#### Task P11.1 — Tạo bộ test tự động mới `flappy/tests/audit_suite.js` (`P1`)
-Kiểm tra bằng Node headless tất cả tính năng mới mà `smoke.js`/`i18n.js` cũ chưa bao phủ:
-1. **Data integrity:** 16 skin khớp đủ `skins`/`SKIN_NAMES`/`SKIN_PRICES`/`SKIN_ACCENT`; 30 màn khớp `PIPE_THEMES`/`GROUND_THEMES`; không trùng tên function xuyên `assets/js/*.js`.
-2. **Safe Storage:** corrupt JSON từng key (`owned`, `mixer`, `stars`, `daily`, `gfx`) không làm hỏng các key còn lại.
-3. **UI Time & 2-Tap Reset:** mở `settings`, tap `reset` 1 lần, tua 200 frame (3.3s), tap lại → save **KHÔNG** bị xoá; toast trong panel tự tắt sau `> 1.2s`.
-4. **Graphics Settings:** cycle đủ 4 preset + 9 toggle, persist vào `localStorage['flappy.gfx.v1']`, `particles=0` không push crumbs, `trail=0` giữ `trailPts.length=0`, `fpsCap=30` skip frame cách `< 31ms`, Auto-FPS guard bắn đúng 1 toast khi FPS < 38 trong 3s.
-5. **Boss Phase 2 & Hitbox:** giảm `bossHP` xuống 50% → bắn luồng mới & toast nổi giận; `jaw` ở `dy = 38px` không chết oan; `ring` ở `dy = 20px` (tâm mở) an toàn; `phoenix` hồi sinh khi `reason === 'faint'`.
-6. **Responsive & Safe Area:** test qua 3 kích thước `320×568`, `360×780`, `1024×768` → `modeRects()` không giao `skinRect()` ở bất kỳ kích thước nào, `W <= 480` trên tablet!
-7. **Android Back Handler:** `window.jbHandleBack()` đóng lần lượt `confirmSkin` → `skins`, `graphics` → `settings`, `intro` → `levels`, `play` → `pause`, `ready` → `false`.
-8. **Update URL Safety:** `compareVer('1.3-beta', '1.2') > 0`, `isSafeHttpsUrl('javascript:alert(1)') === false`.
-9. **Chạy đủ 3 suite:**
-   ```bash
-   cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
-   node tests/smoke.js && node tests/i18n.js && node tests/audit_suite.js
-   ```
+#### Task `P6.1` — Định nghĩa `SKIN_TIERS`, `SKIN_TIER_ORDER`, `SKIN_TIER` và helper `skinTierInfo(key)`
+- **File:** `assets/js/04_story_data.js` (đặt ngay trên `SKIN_ORDER`).
+- **Dán nguyên khối code ở PHẦN 4.1!** (gồm đủ 6 bậc màu: `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic` và ánh xạ cho toàn bộ **32 skin**).
 
-#### Task P11.2 — Bump Version (đúng quy trình 3 chỗ → nay thống nhất qua `version.json`!) (`P1`)
-- Đề xuất bump **Major/Minor**: **`2.0`** (`versionCode: 4`) — vì đây là đợt nâng cấp toàn diện cả đồ hoạ, cài đặt, Boss Phase 2, UX và kiến trúc module! (Hoặc `1.3` nếu muốn giữ minor — hỏi user 1 câu nếu cần chọn giữa `1.3` và `2.0`, mặc định ghi `2.0`).
-- Cập nhật **đúng 2 file nguồn** (vì `build.sh` đã tự đọc từ `version.json` ở P0.4!):
-  1. `flappy/version.json`:
-     ```json
-     {"version":"2.0","versionCode":4,"url":"https://github.com/Dat-12/JupiterBird/releases/tag/v2.0","note":"JupiterBird v2.0 - Graphics Settings, Boss Phase 2, UI Overhaul & Modular Core"}
-     ```
-  2. `flappy/assets/js/01_config.js` (hoặc `15_update_main.js`): `var CURRENT_VERSION = '2.0';`
-- Kiểm tra `grep -rn "CURRENT_VERSION\|versionName\|version-name" flappy/` không còn số cũ `'1.2'` rải rác!
+#### Task `P6.2` — Thêm thanh Tab Lọc Bậc Màu trong Shop Skin
+- **File:** `assets/js/05_state.js` (thêm `var skinFilter = 'all';`), `assets/js/12_ui_layout.js` (`skinPanelLayout()`), `assets/js/14_input.js` (nhận chạm tab lọc).
+- **Thiết kế responsive cho cả `W=320` lẫn `W=412`:**
+  - Hàng tab đặt tại `y = L.py + 70`, chiều cao `24px`, gồm **7 nút tròn/pill** ngang nhau (`All` + 6 chấm màu bậc `xám`, `lá`, `lam`, `vàng`, `đỏ`, `tím` có viền sáng khi chọn!).
+  - Vùng list dịch xuống `view.y = L.py + 100`, `view.h = L.ph - 122`.
+  - Helper `filteredSkinOrder()` trả về mảng skin theo `skinFilter` (`'all'` → toàn bộ `SKIN_ORDER`).
+  - Khi đổi tab lọc nhớ reset `skinScroll = 0`!
 
-#### Task P11.3 — Build APK Cuối & Kiểm chứng gói (`P0`)
+#### Task `P6.3` — Nâng cấp giao diện từng card skin theo bậc màu
+- **File:** `assets/js/13_ui_draw.js` (`drawSkinPanel()`).
+- **Mỗi card skin hiển thị:**
+  1. Dải viền/accent màu bên trái + border ngoài đúng `tier.color` (sáng hơn khi `selected`).
+  2. Preview chim: **đã mở** = `skinPreviewLayers[key]` trên nền sáng/aura màu tier; **chưa mở** = `drawMysteryPreview(key, pvx, pvy, 21)`.
+  3. Tên skin + **pill badge bậc màu nhỏ** (`THƯỜNG`, `ÍT GẶP`, `HIẾM`, `SỬ THI`, `HUYỀN THOẠI`, `THẦN THOẠI`).
+  4. Giá xu (căn chỉnh không đè nút `?` góc phải trên) hoặc nhãn `ĐANG DÙNG` / `ĐÃ MỞ`.
+
+#### Task `P6.4` — Hiển thị bậc màu trong `drawSkinConfirm()` & popup `?` `SKIN_INFO`
+- **File:** `assets/js/13_ui_draw.js`.
+- **Nâng cấp:**
+  - Viền thẻ `drawSkinConfirm()` ánh nhẹ màu `tier.color` (thay vì luôn 1 màu vàng chung).
+  - Thêm badge bậc màu ngay dưới tên skin (`L.py + 128`, đẩy 3 dòng giá/xu xuống nhẹ `+10px` và tăng `skinConfirmLayout().ph` từ `286` → `304` để bố cục thoáng đẹp không chạm nhau!).
+  - Nút `?` mở popup thông tin skin hiện đúng tiêu đề + badge bậc màu + 2 dòng mô tả nội tại.
+- **Commit cuối Phase 6:** `git add -A && git commit -m "feat(phase6): 6-tier rarity system, color filter tabs & themed skin shop cards"`
+
+---
+
+### PHASE 7 — THÊM 16 SKIN MỚI (TỔNG 32 SKIN) & TÁI CÂN BẰNG GIÁ (`V3-17`)
+
+#### Task `P7.1` — Thêm 16 bảng màu mới vào `skins` (`assets/js/01_config.js`)
+- **Quy tắc:** GIỮ NGUYÊN 16 key cũ (`default` → `phoenix`). Thêm đủ 16 key mới từ **PHẦN 4.2**:
+  `paperplane`, `moss`, `jade`, `scout`, `glacier`, `cobalt`, `diver`, `solar`, `clockwork`, `valkyrie`, `magma`, `crimson`, `supernova`, `voidwalker`, `nebula`, `celestial`.
+
+#### Task `P7.2` — Cập nhật `SKIN_ORDER`, `SKIN_NAMES`, `SKIN_INFO`, `SKIN_PRICES` (32 skin)
+- **File:** `assets/js/04_story_data.js` (`SKIN_ORDER`, `SKIN_NAMES`, `SKIN_INFO`, `SKIN_TIER`), `assets/js/02_i18n.js` (`SKIN_PRICES`).
+- **Dán chính xác 100% từ PHẦN 4.1 & 4.2!** Kiểm tra giá dao động đúng `0 → 3,200 xu` (đúng thang giá vừa phải user đã chốt!).
+
+#### Task `P7.3` — Vẽ phụ kiện đặc trưng cho 16 skin mới trong `drawBirdBody()` (`assets/js/11_render_world.js`)
+- **Đặt ngay sau khối `if (skin === 'banhmi')` (dòng 2225+).**
+- **Gợi ý thiết kế riêng cho từng skin (nhỏ gọn 8–18 dòng/skin, tuyệt đối đẹp trong cả preview 72×72 lẫn in-game!):**
+  - `paperplane`: cánh tam giác gấp giấy origami + đường nếp gấp xanh nhạt
+  - `moss`: lá mầm xanh nhú trên đỉnh đầu + đốm rêu phát quang trên thân
+  - `jade`: ấn ngọc tròn lấp lánh trên ngực + dải lụa ngọc nhỏ phía sau
+  - `scout`: kính phi công 1 mắt xanh lá phát sáng + ăng-ten nhỏ trên mũ
+  - `glacier`: tinh thể băng nhô ở đuôi & mào + sương lạnh mờ quanh thân
+  - `cobalt`: cặp tia sét xanh dương cách điệu sau cánh + mắt điện sáng
+  - `diver`: mũ lặn đồng tròn kính xanh + 2 ống thở nhỏ sau lưng
+  - `solar`: vành hào quang tia nắng xoay/phóng quanh thân vàng rực
+  - `clockwork`: bánh răng đồng xoay bên hông + chìa dây cót nhỏ sau lưng
+  - `valkyrie`: mũ giáp cánh thiên thần vàng + vệt ánh kim sắc sảo
+  - `magma`: vết nứt dung nham phát sáng cam-đỏ chạy dọc thân đá đen + sừng nhỏ
+  - `crimson`: bờm lông lửa đỏ thẫm + đôi cánh nhọn chim ưng rực viền
+  - `supernova`: nhân sao chói lọi ở ngực + vòng xung kích nóng rực bao quanh
+  - `voidwalker`: khăn/choàng bóng tối tím đen + cặp mắt hư không trắng sáng rực
+  - `nebula`: bụi tinh vân tím-lam-hồng điểm quanh thân + vòng sáng thiên hà mảnh
+  - `celestial`: vương miện 3 ngôi sao vàng-tím lơ lửng + hào quang hoàng gia 2 lớp!
+
+#### Task `P7.4` — Thêm Aura, Flap Particle & Ribbon Trail (`assets/js/08_fx.js`)
+- **Mở rộng `SKIN_FX`, `TRAIL_SKINS`, `TRAIL_COLORS`:**
+  - Mọi skin từ bậc `rare` trở lên có vỗ cánh particle (`flap`).
+  - Mọi skin từ bậc `epic` trở lên có **ribbon trail** độc quyền (`solar` vàng rực, `clockwork` đồng-kem, `valkyrie` vàng-trắng, `magma` cam-đỏ than, `crimson` đỏ thẫm-hồng, `supernova` trắng-cam-tím, `voidwalker` tím đen-trắng, `nebula` tím-lam-hồng, `celestial` dải ngân hà đa sắc!).
+
+#### Task `P7.5` — Lập trình nội tại thực chiến cho skin mới & tinh chỉnh nhẹ skin cũ
+- **Thêm cờ state trong `assets/js/05_state.js` & reset trong `09_world.js` (`startGame` / `resetRun`):**
+  - `var magmaCdUntil = 0;` (`magma`: hồi `10s`)
+  - `var novaCdUntil = 0;` (`supernova`: hồi `18s`)
+  - `var voidCdUntil = 0;` (`voidwalker`: hồi `20s`)
+  - `var celestialShieldUsed = false;` (`celestial`: 1 khiên hồi sinh/lán chắn vũ trụ mỗi ván)
+  - `var clockCdUntil = 0;` (`clockwork`: mỗi `15s` làm chậm hazard `1.5s`)
+  - `var valkyrieHeals = 0; var valkyrieCoinStreak = 0;` (`valkyrie`: mỗi `12` xu hồi `+1 HP`, tối đa `2`/ván)
+  - `var jadePipeCount = 0;` (`jade`: mỗi `10` ống tặng `+3` xu)
+- **Áp dụng chính xác từng nội tại ở đúng điểm hook:**
+  - `09_world.js` (trong `updatePowerups` / `updateHazards` / `hitHazard` / `birdR`):
+    - `neon`: `ringCombo >= 2` thưởng thêm `+10%` xu (làm tròn lên)
+    - `redeyes`: bán kính nhặt power-up `+10%`
+    - `moss`: trọng lực rơi nhẹ `GRAVITY * 0.85` khi `bird.vy > 0`
+    - `jade`: cứ mỗi 10 điểm ống (`score % 10 === 0`) cộng `+3` xu + toast ngắn
+    - `scout`: bán kính va chạm thân chim `× 0.92`
+    - `ufo`: tầm cảnh báo ra-đa tăng `150 → 180`
+    - `ring`: bán kính hút xu tăng `90 → 115`
+    - `glacier`: thời gian choáng/chậm `× 0.75`
+    - `cobalt`: nhặt power-up cộng `+0.4s` bonus + hồi `20%` `brakeEnergy`
+    - `diver`: lực gió/đẩy từ bão/storm giảm `35%`
+    - `whale`: hồi chiêu phun nước giảm `8.5s → 7.5s`
+    - `solar`: `+15%` xu nhặt (`Math.ceil(val * 1.15)`)
+    - `clockwork`: mỗi `15s` tự kích hoạt `slowUntil = time + 1.5` khi có nguy hiểm gần (`d < 160`)
+    - `valkyrie`: cộng `valkyrieCoinStreak` khi nhặt xu; đạt `12` và `stamina > 0 && stamina < staminaMax && valkyrieHeals < 2` → `+1 HP`, `valkyrieHeals++`
+    - `jupiter`: giảm `50%` lực hút `vortex` + miễn 1 mảnh `shards` đầu tiên
+    - `magma`: khi vỗ cánh lúc `time >= magmaCdUntil`, tự huỷ thiên thạch/ember trong `42px` → đặt `magmaCdUntil = time + 10`
+    - `crimson`: tiêu hao phanh `-35%` + cộng `+20%` xu thưởng clear màn
+    - `supernova`: lần đầu dính hit khi `time >= novaCdUntil`, nổ sóng xung kích đẩy lùi `chaseGap += 65` & xoá `hazards` nhỏ (`meteor`, `plasma`, `shards`) trong `110px`, đặt `novaCdUntil = time + 18`
+    - `voidwalker`: bán kính hitbox chim `× 0.82` + pha mờ né 1 đòn sét/Boss mỗi `20s`
+    - `nebula`: hút xu `150px` + `+25%` xu + power-up kéo dài `+30%`
+    - `celestial`: 1 khiên hồi sinh/lá chắn vũ trụ mỗi ván (giống Phoenix/Robot nhưng tách cờ riêng) + giảm `40%` lực hút `vortex`!
+- **Bẫy cực quan trọng:** Đừng làm nội tại `supernova`, `voidwalker` hay `celestial` kích hoạt trước khi `robotShieldUsed` hoặc gây xung đột với `phoenixRevived` trong test! Chỉ kích hoạt khi `skin === '<key>'`!
+
+#### Task `P7.6` — Đồng bộ 100% i18n (`STRINGS.en`) & Chạy script kiểm toán 32 skin
+- **File:** `assets/js/02_i18n.js` — dán toàn bộ key mới ở **PHẦN 4.3**.
+- **Chạy lệnh kiểm toán nhanh:**
+  ```bash
+  cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
+  node -e "
+    const fs = require('fs'), vm = require('vm');
+    const c = { window:{}, document:{documentElement:{},getElementById:()=>({getContext:()=>({})})}, console, Math, Date, JSON, Object, Array, Number, String, Boolean, RegExp, parseInt, parseFloat, isFinite, setTimeout, clearTimeout, localStorage:{getItem:()=>null,setItem:()=>{}} };
+    c.window = c;
+    vm.createContext(c);
+    for (const f of ['01_config.js','02_i18n.js','04_story_data.js']) {
+      vm.runInContext(fs.readFileSync('assets/js/' + f, 'utf8'), c);
+    }
+    const order = vm.runInContext('SKIN_ORDER', c);
+    const prices = vm.runInContext('SKIN_PRICES', c);
+    const names = vm.runInContext('SKIN_NAMES', c);
+    const info = vm.runInContext('SKIN_INFO', c);
+    const tier = vm.runInContext('SKIN_TIER', c);
+    const skins = vm.runInContext('skins', c);
+    const errs = [];
+    if (order.length !== 32) errs.push('SKIN_ORDER length=' + order.length);
+    for (const k of order) {
+      if (!skins[k]) errs.push('missing skins.' + k);
+      if (typeof prices[k] !== 'number') errs.push('missing SKIN_PRICES.' + k);
+      if (!names[k]) errs.push('missing SKIN_NAMES.' + k);
+      if (!tier[k]) errs.push('missing SKIN_TIER.' + k);
+      if (tier[k] !== 'common' && !info[k]) errs.push('missing SKIN_INFO.' + k);
+    }
+    if (errs.length) { console.error(errs); process.exit(1); }
+    console.log('OK: 32/32 skins fully synced!');
+  "
+  ```
+- **Commit cuối Phase 7:** `git add -A && git commit -m "feat(phase7): 16 new skins (32 total), rebalanced prices, perks, trails & i18n"`
+
+---
+
+### PHASE 8 — KIỂM THỬ, TỐI ƯU FPS, BUMP v3.0 & BUILD APK
+
+#### Task `P8.1` — Cập nhật assertion cũ & bổ sung test v3.0
+- **Xem bảng dòng chính xác ở PHẦN 4.5!** Cập nhật:
+  - `tests/audit_suite.js:220` (`16` → `32`)
+  - `tests/smoke.js:1692–1735` (Boss 30 `staminaMax`: `20/16/15`, `bossKeyWait`: `16/20/22`)
+  - Thêm test mới kiểm chứng trực tiếp 5 yêu cầu của user:
+    1. `drawLevelSelect()` KHÔNG vẽ text `'9'` đơn lẻ làm header chương, và CÓ `'CHƯƠNG I — SỰ CỐ'`!
+    2. `panel === 'story'` khi `state === 'ready'` KHÔNG gọi `drawSkinButton()`!
+    3. `drawStoryCard()` trên Boss 30 hiện đúng `'15 HP'` (Hard) / `'16 HP'` (Normal) / `'20 HP'` (Easy)!
+    4. `drawSkinConfirm()` cho skin chưa mở gọi `drawMysteryPreview` (dấu `?` + bóng mờ), KHÔNG vẽ trực tiếp `skinPreviewLayers[key]`!
+    5. `bossEmberSpec()` có `speedMin === speedMax` (tốc độ wave ổn định, không đâm đè kín khe hở)!
+
+#### Task `P8.2` — Chạy full test suite
 ```bash
 cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
-./build.sh --icons
-unzip -l ../JupiterBird2011.apk
-python3 -c "
-import zipfile, struct, sys
-p = '../JupiterBird2011.apk'
-with open(p, 'rb') as f: blob = f.read()
-with zipfile.ZipFile(p) as z:
-  names = set(z.namelist())
-  assert 'assets/index.html' in names, 'missing index.html'
-  assert 'assets/keys_alert.mp3' in names, 'missing keys_alert.mp3'
-  assert 'assets/css/style.css' in names, 'missing style.css'
-  assert any(n.startswith('assets/js/') for n in names), 'missing js modules'
-  for fn in ('resources.arsc', 'classes.dex'):
-    it = z.getinfo(fn)
-    off = it.header_offset
-    _, _, _, _, _, _, _, _, _, nl, el = struct.unpack_from('<IHHHHHIIIHH', blob, off)
-    assert it.compress_type == zipfile.ZIP_STORED, fn + ' not stored'
-    assert (off + 30 + nl + el) % 4 == 0, fn + ' not 4-byte aligned'
-print('FINAL APK CHECK PASS:', len(names), 'entries')
+node tests/smoke.js && node tests/i18n.js && node tests/audit_suite.js
+```
+Yêu cầu: **3/3 PASS, 0 lỗi**.
+
+#### Task `P8.3` — Kiểm toán cân đối `save`/`restore`, `globalCompositeOperation` & FPS
+```bash
+cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
+node -e "
+  const fs = require('fs');
+  for (const f of fs.readdirSync('assets/js').filter(x=>x.endsWith('.js')).sort()) {
+    const t = fs.readFileSync('assets/js/'+f, 'utf8');
+    const s = (t.match(/ctx\.save\(\)/g)||[]).length;
+    const r = (t.match(/ctx\.restore\(\)/g)||[]).length;
+    const gco = (t.match(/globalCompositeOperation\s*=\s*'(?!source-over)[^']+'/g)||[]).length;
+    const rst = (t.match(/globalCompositeOperation\s*=\s*'source-over'/g)||[]).length;
+    const bad = (t.match(/ctx\.filter\s*=|roundRect\(|createConicGradient\(/g)||[]).length;
+    console.log(f, 'save='+s, 'restore='+r, 'gco='+gco+'/'+rst, 'forbidden='+bad);
+  }
 "
 ```
+Đảm bảo `forbidden=0` ở tất cả các file và mọi chỗ dùng `globalCompositeOperation` đều có reset `'source-over'` (bên trong cặp `save`/`restore` hoặc ngay sau đó)!
 
-#### Task P11.4 — Commit cuối & Báo cáo bàn giao (KHÔNG TỰ `git push`!) (`P1`)
-- `git status --short` sạch.
-- `git add -A && git commit -m "release(v2.0): full audit suite, version bump and verified APK build"`
-- Báo cáo rõ cho user:
-  - Danh sách mọi Phase/Task hoàn thành,
-  - Số liệu kết quả 3 test suite (`smoke.js`, `i18n.js`, `audit_suite.js`),
-  - Đường dẫn, dung lượng, `versionCode`/`versionName` của `JupiterBird2011.apk`,
-  - **Các bước test thủ công trên điện thoại thật chưa chạy được trong Node** (Mục 4.2 bên dưới),
-  - Xin phép user trước nếu muốn `git push` / tạo GitHub Release!
+#### Task `P8.4` — Bump version `3.0` (`versionCode: 5`)
+- `flappy/version.json`:
+  ```json
+  {"version":"3.0","versionCode":5,"url":"https://github.com/Dat-12/JupiterBird/releases/tag/v3.0","note":"JupiterBird v3.0 - Cinematic Hazards & World FX, Boss 30 Rebalance, Mystery Skin Confirm, 6-Tier Rarity & 32 Skins"}
+  ```
+- `flappy/assets/js/15_update_main.js`: `var CURRENT_VERSION = '3.0';`
 
----
-
-## PHẦN 4: MA TRẬN KIỂM THỬ HỒI QUY (AUTOMATED + MANUAL QA)
-
-### 4.1. Automated (Bắt buộc chạy bằng Node trước mỗi Commit)
-- `node tests/smoke.js` → phải in `PASS: ...` (exit 0)
-- `node tests/i18n.js` → phải in `PASS: i18n screens, dictionary coverage and persistence` (exit 0)
-- `node tests/audit_suite.js` (từ Phase 11) → phải in `PASS: audit_suite` (exit 0)
-- `./build.sh` → exit 0, `APK asset check OK`, `mod 4 = 0`, chữ ký hợp lệ.
-
-### 4.2. Manual QA trên Android WebView thật (Ghi rõ chưa tự chạy nếu không có máy thật)
-1. **Khởi động lạnh (Cold start):** không còn chớp màn xanh `#4ec0ca`, hiện nền `#0e0720` mượt.
-2. **Đa kích thước màn hình:** máy nhỏ (`320×568` / `360×640`), màn dài có tai thỏ (`360×800`, `1080×2400`), tablet ngang/split-screen → kiểm tra nút menu không chồng `SKIN`, HUD không bị tai thỏ che, chữ đọc rõ.
-3. **Đồ hoạ chi tiết:** thử cả 4 preset `Siêu thấp` → `Thấp` → `Vừa` → `Cao`, bật/tắt từng toggle lẻ (`Tùy chỉnh`), thoát app mở lại kiểm lưu `localStorage`. Kiểm FPS trên máy yếu.
-4. **Shop Skin & Economy:** mở shop cuộn mượt, bấm `?` không dính preview chim, mở xác nhận mua thấy rõ nội tại & số tiền sau mua, mua xong ở lại shop, test `9999+` xu không tràn pill.
-5. **Story & Boss:**
-   - Mở Story Intro bấm `×` quay về Level Select.
-   - Màn 24 nghe 3 tiếng gõ khớp chấm sáng và không đè toast.
-   - Màn 27 luồn tâm vòng thép combo, nghe pitch tăng dần, chạm mép vành ngoài chết đúng vị trí.
-   - Màn 28 dùng nút PHANH + đa chạm vỗ cánh đồng thời; thả khi quá nhiệt; lách trên/dưới hàm sắt đóng không chết oan.
-   - Màn 30 nghe `keys_alert.mp3` intro đúng giọng trầm; hạ HP ≤ 50% thấy Boss Phase 2 + đòn mới; phá Boss thấy rung + hitstop + MP3 fade hết đúng lúc mảnh vỡ tan biến!
-6. **Audio & Interruptions:** đang chơi mở cuộc gọi / nhấn Home / kéo thanh thông báo / xoay màn → tự Pause, tắt MP3 & ambient, không kẹt phanh; quay lại tiếp tục mượt.
-7. **Nút Back Android:** từ `confirmSkin` → `skins` → `ready`; từ `graphics` → `settings`; từ `play` → `pause`; từ `ready` thoát app sạch.
-8. **Song ngữ VI ↔ EN:** đổi ngôn ngữ ở Pause và Settings; không còn 1 chữ Việt lọt trong EN hay chữ Anh lọt trong VI (`ĐIỂM`, `KỶ LỤC`, `CHẠM ĐỂ CHƠI LẠI`, `VỖ CÁNH`, `CHẤN ĐỘNG!`).
+#### Task `P8.5` — Build & kiểm chứng APK cuối
+```bash
+cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
+./build.sh
+unzip -l build/unsigned.apk | grep -E "assets/(index\.html|css/|js/|keys_alert\.mp3)" | head -n 30
+git status --short
+git add -A && git commit -m "release(v3.0): cinematic hazards, boss 30 rebalance, mystery confirm & 32 tiered skins"
+```
+> **NHẮC LẠI:** Dừng sau `git commit` và báo cáo cho user! **KHÔNG `git push`, KHÔNG tạo Release trên GitHub** khi chưa có lệnh rõ ràng từ user!
 
 ---
 
-## PHẦN 5: PHỤ LỤC THAM CHIẾU NHANH CHO AI THỰC THI
+## PHẦN 4 — PHỤ LỤC COPY-PASTE AN TOÀN CHO AI YẾU
 
-### 5.1. Template Commit Message cho từng Phase
-- **Phase 0:** `chore(phase0): backup baseline, fix gitignore and build.sh asset sync`
-- **Phase 1:** `fix(phase1): power icons NaN, uiTime freeze, storage hardening, XSS banner, i18n typos`
-- **Phase 2:** `perf(phase2): frame dt/substep fix, visualViewport resize, safe-area, input & back handler`
-- **Phase 3:** `perf(phase3): lazy theme/skin caches, glow sprites, object pools, font cache, coin flush`
-- **Phase 4:** `feat(phase4): detailed graphics settings (presets, 9 toggles, live FPS, auto-FPS guard)`
-- **Phase 5:** `feat(phase5): cosmos/classic UI theme, centralized shakeScreen, hitstop, VFX polish & cached parallax`
-- **Phase 6:** `feat(phase6): responsive ready/menu layout, scrollable shop, story close, journal & dead panel UX`
-- **Phase 7:** `feat(phase7): boss phase 2, fair ring/jaw hitboxes, difficulty fix, brake polish, skin/economy rebalance`
-- **Phase 8:** `feat(phase8): audio compressor, delay-scheduled SFX, boss MP3 sync, UI/rhythm SFX & ambient drone`
-- **Phase 9:** `feat(phase9): harden MainActivity, dark launch theme, back button, build verify & README`
-- **Phase 10:** `refactor(phase10): modularize index.html into css/ and 16 js/ modules (no bundler)`
-- **Phase 11:** `release(v2.0): full audit suite, version bump and verified APK build`
-
-### 5.2. Danh sách `localStorage` Keys & Migration Contract
-| Key | Kiểu | Migration / Ghi chú |
-| :--- | :--- | :--- |
-| `flappy.best.v1` | integer string | `>= 0` |
-| `flappy.coins.v1` | integer string | `>= 0` |
-| `flappy.owned.v1` | JSON string[] | Phải check `Array.isArray`, lọc key có trong `skins` |
-| `flappy.skin.v1` | string | Nếu không owned → fallback `'default'` & save |
-| `flappy.volume.v1` | float string | Clamp `[0, 1]` |
-| `flappy.mixer.v1` | JSON object | Check object, clamp vol `[0, 1.5]`, whitelist `wave` |
-| `flappy.lang.v1` | `'vi'\|'en'` | Default `'vi'` |
-| `flappy.story.v1` | integer string | Clamp `[0, STORY_LEVELS.length - 1]` |
-| `flappy.storyend.v1` | `'0'\|'1'` | `migrateStoryEnd()` giữ nguyên |
-| `flappy.storystars.v1` | JSON object | Check object, clamp `[1, 3]` |
-| `flappy.daily.v1` | JSON object | Check object, clamp `plays` `[0, DAILY_PLAYS]` |
-| **`flappy.gfx.v1`** *(mới P4)* | JSON object | Validate preset + 9 toggle, default `'high'`/`'low'` theo máy |
-| **`flappy.bgm.v1`** *(mới P8)* | `'0'\|'1'` | Default `'1'` (bật ambient drone) |
-
-### 5.3. Bảng Tham chiếu Nhanh 16 Skin & Giá đề xuất sau P7.6
-| STT | Key | Tên VI | Giá cũ | Giá mới | Nội tại | Trail |
-| :---: | :--- | :--- | :---: | :---: | :--- | :---: |
-| 1 | `default` | Mặc định | 0 | 0 | Trang trí | — |
-| 2 | `retro` | Cổ điển | 18 | 18 | Trang trí | — |
-| 3 | `pink` | Hồng | 38 | 38 | Trang trí | — |
-| 4 | `blackbird` | Chim đen | 38 | 38 | Trang trí | — |
-| 5 | `vest` | Vest | 56 | 56 | Trang trí | — |
-| 6 | `neon` | Neon | 56 | 56 | Trang trí | ✓ |
-| 7 | `nonla` | Nón lá | 141 | **88** | Giảm 50% thời gian choáng | ✓ |
-| 8 | `redeyes` | Mắt đỏ | 94 | 94 | Trang trí | — |
-| 9 | `banhmi` | Bánh Mì | 108 | 108 | +0.6s bất tử sau choáng | **✓ (mới)** |
-| 10 | `ufo` | Đĩa Bay | 116 | 116 | Ra-đa cảnh báo 150px | ✓ |
-| 11 | `ring` | Vành Đai | 124 | 124 | Hút xu 90px | ✓ |
-| 12 | `whale` | Cá Voi Trời | 138 | 138 | Phun nước phá thiên thạch/đá vụn (8.5s) | ✓ |
-| 13 | `galileo` | Galileo | 154 | 154 | Power-up +25% thời gian | ✓ |
-| 14 | `robot` | Robot 2011 | 161 | 161 | 1 khiên sắt + miễn sét/plasma | ✓ |
-| 15 | `jupiter` | Sao Mộc | 176 | 176 | Giảm 50% lực hút vortex | ✓ |
-| 16 | `phoenix` | Phượng Hoàng | 214 | 214 | Hồi sinh 1 lần (**gồm cả `'faint'`!**) | ✓ |
-
-### 5.4. Danh sách Hợp đồng `window.__dbg` (KHÔNG ĐƯỢC làm gãy!)
-Các biến/hàm mà `tests/smoke.js` và `tests/i18n.js` đang đọc trực tiếp:
-`bird`, `state`, `score`, `best`, `pipes`, `volume`, `coins`, `owned`, `panel`, `time`, `S`, `W`, `FLOOR`, `chaseGap`, `chaseShown`, `monstersVisible`, `CATCH_GAP`, `stunned`, `stunPowerUntil`, `skin`, `skinPanelLayout`, `pauseRect`, `settingsRect`, `pausePanelLayout`, `settingsPanelLayout`, `deadMenuRect`, `shield`, `shieldUntil`, `powerups`, `hazards`, `coinPickups`, `monsters`, `deathReason`, `attackHits`, `attackHome`, `attackLean`, `boostUntil`, `magnetUntil`, `x2Until`, `miniUntil`, `ghostUntil`, `beamUntil`, `radarUntil`, `rocketShots`, `birdR`, `SKIN_PRICES`, `crumbs`, `trailPts`, `robotShieldUsed`, `phoenixRevived`, `ufoWarnCount`, `whaleCdUntil`, `whaleJet`, `invincibleUntil`, `mode`, `storyLevelIdx`, `storyPlayIdx`, `storyDiff`, `storyStars`, `storyEnded`, `migrateStoryEnd`, `level`, `levelTimer`, `storyCard`, `outroT`, `outroCrew`, `introT`, `introDone`, `endlessGap`, `endlessSpeedMult`, `powerChance`, `storyLevelConfig`, `DIFFICULTIES`, `spawnCursor`, `stamina`, `update`, `daily`, `dailySeed`, `dailyPanelLayout`, `bossPhase`, `bossHP`, `bossMaxHP`, `bossKey`, `bossKeyholes`, `bossKeyWait`, `bossStrike`, `bossFx`, `bossSkill`, `bossDefeated`, `staminaMax`, `brakeHeld`, `brakeRect`, `bossKeyholesLeft`, `bossSkillCycle`, `beginBossSkill`, `fireBossSkill`, `bossTick`, `startDaily`, `syncDaily`, `todayKey`, `yesterdayKey`, `die`, `modeRects`, `levelSelectLayout`, `storyCardLayout`, `journalLayout`, `STORY_LEVELS`, `openStoryClear`, `hitPipe`, `grantPower`, `redThingPos`, `redThingEyes`, `bossEmberSpec`, `bossRainSpec`, `bossTentacleSpec`, `bossBeamSpec`, `bossPullSpec`, `bossWaveSpec`, `bossPullUntil`, `bossSkillBag`, `bossLastSkill`, `endStunPower`, `resetProgress`, `maybeSpawnHazard`, `maybeSpawnPowerup`, `nextDiagAt`, `confirmSkin`, `skinConfirmLayout`, `keysAlertCount`, `bossRoarCount`, `lastKeysAlertTag`, `lastKeysPlaybackRate`, `keysEntered`, `ringCombo`, `brakeEnergy`, `brakeTouchId`, `stopKeysAlert`, `startGame`, `bossShatter`, `LANG`, `STRINGS.en`, `LANG_OPTIONS`, `setLang`, `languagePanelLayout`, `languageRows`, `mixerPanelLayout`.
-
-### 5.5. Giao thức Rollback an toàn khi kẹt lỗi
-1. **Nếu mới sửa 1 task mà test fail 2 lần liên tiếp:** chạy `git diff` đọc đúng chỗ lệch; nếu rối quá, chỉ revert **1 file vừa sửa** về commit Phase trước (`git checkout <phase_commit> -- <file>`). **Chỉ dùng sau khi chắc chắn đã commit Phase trước ở P0.1!**
-2. **Nếu kẹt nặng ở Phase 10 (tách file):** `git reset --hard pre-modularize` (chỉ sau khi xác nhận không có việc dở khác chưa commit!) rồi làm lại từng đợt 2 file một.
-3. **Không bao giờ** tự ý sửa/tắt assertion cũ chỉ để qua bài — chỉ sửa khi chính tài liệu này chỉ rõ (`smoke.js:930`, `smoke.js:2237`, `load_game.js` ở P10.1, và kiểm `buySkin` UX ở P6.4).
-
-### 5.6. Danh sách File không được chạm / không được xoá
-- `flappy/keys/flappy.keystore` — tuyệt đối giữ nguyên!
-- `flappy/sdk/android.jar` — giữ nguyên!
-- `flappy/assets/keys_alert.mp3` — giữ nguyên file âm thanh gốc!
-- `/storage/emulated/0/Agents/Opencode/JupiterBird/opencode_forward.js` — không thuộc game, không đụng vào!
-- `flappy/shots/*.png` — giữ nguyên làm tư liệu tham khảo!
-
----
-
-## PHẦN 6: BỘ CODE MẪU COPY-PASTE & BẢNG ĐẶC TẢ ĐẦY ĐỦ CHO AI THỰC THI
-
-> Phần này cung cấp **code mẫu sẵn sàng dán**, **đúng từng key `STRINGS.en`**, và **chính xác số dòng `tests/smoke.js` phải cập nhật** để AI yếu không bao giờ phải đoán mò hay tự chế sai chuẩn!
-
----
-
-### 6.1. Danh sách ĐẦY ĐỦ các dòng `tests/smoke.js` cần cập nhật theo Plan (ĐÃ XÁC MINH!)
-
-| Dòng `smoke.js` | Assertion hiện tại | Task gây thay đổi | Hành động bắt buộc |
-| :---: | :--- | :---: | :--- |
-| `435` | `assert(dbg.confirmSkin === null, 'buy closes the confirm popup');` | P6.4 | **Không cần sửa** (test KHÔNG ép `panel === null`, giữ shop mở vẫn PASS!). |
-| `542` | `assert(store['flappy.coins.v1'] === String(dbg.coins), 'coin balance is saved');` | P3.5 | Trong `updateCoins()`/`update()`, gọi `flushCoins()` cuối mỗi `frame()` khi `coinsDirty` → **PASS nguyên vẹn!** |
-| `930` | `assert(dbg.coinPickups.length === 1 && dbg.coins === ghostCoins, 'ghost cannot collect coins');` | P7.4 | **ĐỔI THÀNH:** `assert(dbg.coinPickups.length === 0 && dbg.coins === ghostCoins + 1, 'ghost can collect coins');` |
-| `1401-1402` | `assert(dbg.diffHits('easy') === 15 && dbg.diffHits('normal') === 15 && dbg.diffHits('hard') === 15, ...)` | P7.1 | **ĐỔI THÀNH:** `assert(dbg.diffHits('easy') === 18 && dbg.diffHits('normal') === 12 && dbg.diffHits('hard') === 8, 'stamina scales with difficulty');` |
-| `1682` | `assert(dbg.staminaMax === 15, 'the final boss gives 15 stamina on normal');` | P7.1 | Giữ `15` (nếu chọn `easy:18, normal:15, hard:12`) → nếu đổi `normal:14` thì sửa thành `14`! **Khuyến nghị dùng `easy: 18, normal: 15, hard: 12`** để giảm tối thiểu diff test. |
-| `1692` | `assert(dbg.staminaMax === 10, 'the final boss gives 10 stamina on easy');` | P7.1 | **ĐỔI THÀNH:** `assert(dbg.staminaMax === 18, 'the final boss gives 18 stamina on easy');` |
-| `1708` & `1725` | `assert(dbg.staminaMax === 20, 'the final boss gives 20 stamina on hard');` | P7.1 | **ĐỔI THÀNH:** `assert(dbg.staminaMax === 12, 'the final boss gives 12 stamina on hard');` |
-| `2237` | `assert(dbg.W > 200 && drawn.some(s => s.indexOf('SCORE') !== -1), ...)` | P1.7 | **ĐỔI THÀNH:** `assert(dbg.W > 200 && drawn.some(s => s.indexOf('ĐIỂM') !== -1), 'endless dead panel draws on a 320px screen');` |
-| `16-20` | `html.match(/<script>([\s\S]*?)<\/script>/)[1]` + `lastIndexOf('})();')` | P10.1 | Chuyển sang dùng `const { loadGameScript } = require('./load_game');` |
-
-> **KIỂM TRA NHANH SAU P7.1:** Trước khi sửa `tests/smoke.js`, chạy `grep -n "diffHits\|staminaMax\|ghost cannot" tests/smoke.js` để chắc chắn không sót dòng nào (cả `1708` lẫn `1725`!).
-
----
-
-### 6.2. Code mẫu hoàn chỉnh: Hệ thống Cài đặt Đồ hoạ (PHASE 4 — P4.1, P4.2, P4.3)
-
-Dán khối này vào `assets/index.html` (sau khai báo `MIXER_GROUPS`), rồi đấu nối `loadGfx()` vào `loadStores()`, `checkAutoFps` vào `frame()`, `'graphics'` vào `handleTap()` và `render()`:
+### 4.1. `SKIN_TIERS`, `SKIN_ORDER` (32), `SKIN_TIER` (32), `SKIN_NAMES` (32), `SKIN_INFO` (32)
+*(Dán thay thế phần đầu file `assets/js/04_story_data.js`, trước `var DIFFICULTIES`.)*
 
 ```js
-  var GFX_KEY = 'flappy.gfx.v1';
-  var GFX_PRESET_ORDER = ['ultra_low', 'low', 'medium', 'high'];
-  var GFX_PRESETS = {
-    ultra_low: { preset: 'ultra_low', resScale: 0.65, dprCap: 1.0,  fpsCap: 30, particles: 0, trail: 0, bgDetail: 0, glow: 0, shake: 0.0, visualTheme: 'cosmos', autoFps: true },
-    low:       { preset: 'low',       resScale: 0.75, dprCap: 1.25, fpsCap: 60, particles: 1, trail: 1, bgDetail: 1, glow: 0, shake: 0.5, visualTheme: 'cosmos', autoFps: true },
-    medium:    { preset: 'medium',    resScale: 1.0,  dprCap: 1.5,  fpsCap: 60, particles: 2, trail: 2, bgDetail: 1, glow: 1, shake: 1.0, visualTheme: 'cosmos', autoFps: true },
-    high:      { preset: 'high',      resScale: 1.0,  dprCap: 2.0,  fpsCap: 0,  particles: 2, trail: 2, bgDetail: 2, glow: 2, shake: 1.0, visualTheme: 'cosmos', autoFps: true }
+  var SKIN_TIER_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+  var SKIN_TIERS = {
+    common:    { key: 'common',    label: 'THƯỜNG',       short: 'XÁM',  color: '#a3aec2', edge: '#4f5869', glow: 'rgba(163,174,194,0.35)', bg: 'rgba(163,174,194,0.12)' },
+    uncommon:  { key: 'uncommon',  label: 'ÍT GẶP',       short: 'LÁ',   color: '#3dd68c', edge: '#166e43', glow: 'rgba(61,214,140,0.42)',  bg: 'rgba(61,214,140,0.13)' },
+    rare:      { key: 'rare',      label: 'HIẾM',         short: 'LAM',  color: '#4da6ff', edge: '#164f96', glow: 'rgba(77,166,255,0.46)',  bg: 'rgba(77,166,255,0.14)' },
+    epic:      { key: 'epic',      label: 'SỬ THI',       short: 'VÀNG', color: '#ffd04d', edge: '#996a06', glow: 'rgba(255,208,77,0.52)',  bg: 'rgba(255,208,77,0.14)' },
+    legendary: { key: 'legendary', label: 'HUYỀN THOẠI',  short: 'ĐỎ',   color: '#ff5252', edge: '#8a1414', glow: 'rgba(255,82,82,0.56)',   bg: 'rgba(255,82,82,0.15)' },
+    mythic:    { key: 'mythic',    label: 'THẦN THOẠI',   short: 'TÍM',  color: '#c06cff', edge: '#5b1996', glow: 'rgba(192,108,255,0.64)', bg: 'rgba(192,108,255,0.16)' }
   };
-  var GFX_PRESET_LABELS = {
-    ultra_low: 'SIÊU THẤP',
-    low: 'THẤP',
-    medium: 'VỪA',
-    high: 'CAO'
+
+  var SKIN_TIER = {
+    'default': 'common', retro: 'common', pink: 'common', blackbird: 'common', vest: 'common', paperplane: 'common',
+    neon: 'uncommon', nonla: 'uncommon', redeyes: 'uncommon', moss: 'uncommon', jade: 'uncommon', scout: 'uncommon',
+    banhmi: 'rare', ufo: 'rare', ring: 'rare', glacier: 'rare', cobalt: 'rare', diver: 'rare',
+    whale: 'epic', galileo: 'epic', solar: 'epic', clockwork: 'epic', valkyrie: 'epic',
+    robot: 'legendary', jupiter: 'legendary', magma: 'legendary', crimson: 'legendary', supernova: 'legendary',
+    phoenix: 'mythic', voidwalker: 'mythic', nebula: 'mythic', celestial: 'mythic'
   };
-  var GFX_RES_OPTS = [0.65, 0.75, 1.0];
-  var GFX_FPS_OPTS = [30, 60, 90, 120, 0];
-  var GFX_SHAKE_OPTS = [0.0, 0.5, 1.0];
-  var gfxReturn = 'settings';
-  var gfxScroll = 0;
-  var gfxDrag = null;
 
-  function cloneGfx(obj) {
-    return {
-      preset: obj.preset,
-      resScale: obj.resScale,
-      dprCap: obj.dprCap,
-      fpsCap: obj.fpsCap,
-      particles: obj.particles,
-      trail: obj.trail,
-      bgDetail: obj.bgDetail,
-      glow: obj.glow,
-      shake: obj.shake,
-      visualTheme: obj.visualTheme,
-      autoFps: obj.autoFps
-    };
+  function skinTierInfo(key) {
+    return SKIN_TIERS[SKIN_TIER[key] || 'common'] || SKIN_TIERS.common;
   }
 
-  function detectDefaultGfxPreset() {
-    try {
-      var mem = (typeof navigator === 'object' && navigator && navigator.deviceMemory) || 0;
-      if (mem > 0 && mem <= 2) return 'low';
-      var cores = (typeof navigator === 'object' && navigator && navigator.hardwareConcurrency) || 0;
-      if (cores > 0 && cores <= 2) return 'low';
-    } catch (e) {}
-    return 'high';
-  }
-
-  var gfx = cloneGfx(GFX_PRESETS[detectDefaultGfxPreset()]);
-
-  function validateGfx(raw) {
-    var base = cloneGfx(GFX_PRESETS[detectDefaultGfxPreset()]);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
-    if (raw.preset && (GFX_PRESETS[raw.preset] || raw.preset === 'custom')) base.preset = raw.preset;
-    if (GFX_RES_OPTS.indexOf(raw.resScale) >= 0) base.resScale = raw.resScale;
-    if (raw.dprCap === 1.0 || raw.dprCap === 1.25 || raw.dprCap === 1.5 || raw.dprCap === 2.0) base.dprCap = raw.dprCap;
-    if (GFX_FPS_OPTS.indexOf(raw.fpsCap) >= 0) base.fpsCap = raw.fpsCap;
-    if (raw.particles === 0 || raw.particles === 1 || raw.particles === 2) base.particles = raw.particles;
-    if (raw.trail === 0 || raw.trail === 1 || raw.trail === 2) base.trail = raw.trail;
-    if (raw.bgDetail === 0 || raw.bgDetail === 1 || raw.bgDetail === 2) base.bgDetail = raw.bgDetail;
-    if (raw.glow === 0 || raw.glow === 1 || raw.glow === 2) base.glow = raw.glow;
-    if (GFX_SHAKE_OPTS.indexOf(raw.shake) >= 0) base.shake = raw.shake;
-    if (raw.visualTheme === 'cosmos' || raw.visualTheme === 'classic') base.visualTheme = raw.visualTheme;
-    if (typeof raw.autoFps === 'boolean') base.autoFps = raw.autoFps;
-    return base;
-  }
-
-  function saveGfx() {
-    try { localStorage.setItem(GFX_KEY, JSON.stringify(gfx)); } catch (e) {}
-  }
-
-  function applyGfx(needResize) {
-    gfxFpsCap = gfx.fpsCap;
-    if (gfx.trail === 0) {
-      trailPts.length = 0;
-      trailTimer = 0;
-    } else if (gfx.trail === 1 && trailPts.length > 5) {
-      trailPts.length = 5;
-    }
-    if (gfx.particles === 0) {
-      crumbs.length = 0;
-    }
-    if (needResize) resize(true);
-    else makeClouds();
-  }
-
-  function setGfxPreset(name) {
-    if (!GFX_PRESETS[name]) return;
-    var oldTheme = gfx.visualTheme;
-    var oldRes = gfx.resScale;
-    var oldDpr = gfx.dprCap;
-    gfx = cloneGfx(GFX_PRESETS[name]);
-    // Keep player's chosen UI style across perf presets.
-    gfx.visualTheme = oldTheme;
-    saveGfx();
-    applyGfx(oldRes !== gfx.resScale || oldDpr !== gfx.dprCap);
-  }
-
-  function cycleGfxOption(key) {
-    var needResize = false;
-    if (key === 'resScale') {
-      var ri = (GFX_RES_OPTS.indexOf(gfx.resScale) + 1) % GFX_RES_OPTS.length;
-      gfx.resScale = GFX_RES_OPTS[ri];
-      gfx.dprCap = gfx.resScale <= 0.65 ? 1.0 : (gfx.resScale <= 0.75 ? 1.25 : 2.0);
-      needResize = true;
-    } else if (key === 'fpsCap') {
-      gfx.fpsCap = GFX_FPS_OPTS[(GFX_FPS_OPTS.indexOf(gfx.fpsCap) + 1) % GFX_FPS_OPTS.length];
-    } else if (key === 'particles' || key === 'trail' || key === 'bgDetail' || key === 'glow') {
-      gfx[key] = (gfx[key] + 1) % 3;
-    } else if (key === 'shake') {
-      gfx.shake = GFX_SHAKE_OPTS[(GFX_SHAKE_OPTS.indexOf(gfx.shake) + 1) % GFX_SHAKE_OPTS.length];
-    } else if (key === 'visualTheme') {
-      gfx.visualTheme = gfx.visualTheme === 'cosmos' ? 'classic' : 'cosmos';
-      fontFitCache = {};
-    } else if (key === 'autoFps') {
-      gfx.autoFps = !gfx.autoFps;
-    }
-    if (key !== 'visualTheme' && key !== 'autoFps') gfx.preset = 'custom';
-    saveGfx();
-    applyGfx(needResize);
-  }
-
-  function gfxOptionValueLabel(key) {
-    if (key === 'resScale') return Math.round(gfx.resScale * 100) + '%';
-    if (key === 'fpsCap') return gfx.fpsCap === 0 ? tr('TỰ ĐỘNG') : (gfx.fpsCap + ' FPS');
-    if (key === 'particles') return gfx.particles === 0 ? tr('TẮT') : (gfx.particles === 1 ? tr('ÍT') : tr('ĐẦY ĐỦ'));
-    if (key === 'trail') return gfx.trail === 0 ? tr('TẮT') : (gfx.trail === 1 ? tr('GỌN') : tr('ĐẦY ĐỦ'));
-    if (key === 'bgDetail') return gfx.bgDetail === 0 ? tr('TĨNH') : (gfx.bgDetail === 1 ? tr('CƠ BẢN') : tr('ĐẦY ĐỦ'));
-    if (key === 'glow') return gfx.glow === 0 ? tr('TẮT') : (gfx.glow === 1 ? tr('NHẸ') : tr('ĐẦY ĐỦ'));
-    if (key === 'shake') return gfx.shake === 0 ? tr('TẮT') : (gfx.shake < 1 ? tr('VỪA') : tr('MẠNH'));
-    if (key === 'visualTheme') return gfx.visualTheme === 'cosmos' ? 'COSMOS' : tr('CỔ ĐIỂN');
-    if (key === 'autoFps') return gfx.autoFps ? tr('BẬT') : tr('TẮT');
-    return '';
-  }
-
-  var GFX_ROWS = [
-    { key: 'resScale', label: 'ĐỘ PHÂN GIẢI' },
-    { key: 'fpsCap', label: 'GIỚI HẠN FPS' },
-    { key: 'particles', label: 'HẠT HIỆU ỨNG' },
-    { key: 'trail', label: 'VỆT ĐUÔI' },
-    { key: 'bgDetail', label: 'CHI TIẾT NỀN' },
-    { key: 'glow', label: 'ÁNH SÁNG & GLOW' },
-    { key: 'shake', label: 'RUNG MÀN HÌNH' },
-    { key: 'visualTheme', label: 'PHONG CÁCH UI' },
-    { key: 'autoFps', label: 'CẢNH BÁO FPS THẤP' }
+  var SKIN_ORDER = [
+    // XÁM — Thường (6)
+    'default', 'retro', 'pink', 'blackbird', 'vest', 'paperplane',
+    // XANH LÁ — Ít gặp (6)
+    'neon', 'nonla', 'redeyes', 'moss', 'jade', 'scout',
+    // XANH DƯƠNG — Hiếm (6)
+    'banhmi', 'ufo', 'ring', 'glacier', 'cobalt', 'diver',
+    // VÀNG — Sử thi (5)
+    'whale', 'galileo', 'solar', 'clockwork', 'valkyrie',
+    // ĐỎ — Huyền thoại (5)
+    'robot', 'jupiter', 'magma', 'crimson', 'supernova',
+    // TÍM — Thần thoại (4)
+    'phoenix', 'voidwalker', 'nebula', 'celestial'
   ];
 
-  function graphicsPanelLayout() {
-    var pw = Math.min(W - 24, 326);
-    var ph = Math.min(H - 36, 560);
-    var px = (W - pw) / 2;
-    var py = (H - ph) / 2;
-    var presetGap = 6;
-    var presetW = (pw - 24 - presetGap * 3) / 4;
-    var presets = [];
-    for (var i = 0; i < GFX_PRESET_ORDER.length; i++) {
-      presets.push({
-        key: GFX_PRESET_ORDER[i],
-        x: px + 12 + i * (presetW + presetGap),
-        y: py + 52,
-        w: presetW,
-        h: 30
-      });
-    }
-    var view = { x: px + 12, y: py + 94, w: pw - 24, h: ph - 166 };
-    var rowH = 40;
-    var contentH = GFX_ROWS.length * rowH;
-    var maxScroll = Math.max(0, contentH - view.h);
-    var scroll = clamp(gfxScroll, 0, maxScroll);
-    var rows = [];
-    for (var r = 0; r < GFX_ROWS.length; r++) {
-      var ry = view.y + r * rowH - scroll;
-      rows.push({
-        key: GFX_ROWS[r].key,
-        label: GFX_ROWS[r].label,
-        y: ry,
-        h: rowH,
-        btn: { x: view.x + view.w - 102, y: ry + 5, w: 100, h: 30 }
-      });
-    }
-    return {
-      px: px, py: py, pw: pw, ph: ph,
-      presets: presets, view: view, rows: rows, maxScroll: maxScroll,
-      close: { x: px + pw - 40, y: py + 8, w: 32, h: 32 },
-      reset: { x: px + 24, y: py + ph - 62, w: pw - 48, h: 38 }
-    };
-  }
+  var SKIN_NAMES = {
+    'default': 'Mặc định',
+    retro: 'Cổ điển',
+    pink: 'Hồng',
+    blackbird: 'Chim đen',
+    vest: 'Vest',
+    paperplane: 'Chim Giấy',
+    neon: 'Neon',
+    nonla: 'Nón lá',
+    redeyes: 'Mắt đỏ',
+    moss: 'Rêu Europa',
+    jade: 'Ngọc Bích',
+    scout: 'Trinh Sát',
+    banhmi: 'Bánh Mì',
+    ufo: 'Đĩa Bay',
+    ring: 'Vành Đai',
+    glacier: 'Băng Hà',
+    cobalt: 'Tia Chớp Lam',
+    diver: 'Thợ Lặn',
+    whale: 'Cá Voi Trời',
+    galileo: 'Galileo',
+    solar: 'Mặt Trời Nhỏ',
+    clockwork: 'Đồng Hồ Cát',
+    valkyrie: 'Chim Sắt Vàng',
+    robot: 'Robot 2011',
+    jupiter: 'Sao Mộc',
+    magma: 'Dung Nham',
+    crimson: 'Huyết Ưng',
+    supernova: 'Siêu Tân Tinh',
+    phoenix: 'Phượng Hoàng',
+    voidwalker: 'Kẻ Dạo Hư Không',
+    nebula: 'Tinh Vân Odyssey',
+    celestial: 'Thần Mộc Tinh'
+  };
+
+  var SKIN_INFO = {
+    // Ít gặp (Xanh lá)
+    neon:       ['Phát quang:', 'combo luồn vòng +10% xu.'],
+    nonla:      ['Nón lá bền bỉ:', 'hồi phục choáng nhanh gấp đôi.'],
+    redeyes:    ['Mắt săn mồi:', 'tăng 10% tầm nhặt power-up.'],
+    moss:       ['Lá mầm nhẹ:', 'giảm 15% lực rơi khi lượn.'],
+    jade:       ['Lộc ngọc:', 'mỗi 10 cột tặng thêm 3 xu.'],
+    scout:      ['Thân gọn:', 'hitbox chim nhỏ hơn 8%.'],
+    // Hiếm (Xanh dương)
+    banhmi:     ['Vụn bánh che chở:', 'sau choáng thêm 0.6s bất tử.'],
+    ufo:        ['Ra-đa đĩa bay:', 'cảnh báo mối nguy trong 180px.'],
+    ring:       ['Vành đai hút xu:', 'kéo xu gần trong 115px.'],
+    glacier:    ['Áo băng:', 'giảm 25% thời gian choáng/chậm.'],
+    cobalt:     ['Sạc điện:', 'nhặt buff +0.4s và hồi 20% phanh.'],
+    diver:      ['Giáp áp suất:', 'giảm 35% lực đẩy bão gió.'],
+    // Sử thi (Vàng)
+    whale:      ['Phun nước:', 'diệt thiên thạch/đá vụn, hồi 7.5s.'],
+    galileo:    ['Thấu kính:', 'mọi power-up kéo dài +25%.'],
+    solar:      ['Hào quang vàng:', 'tăng 15% xu nhặt được.'],
+    clockwork:  ['Chậm thời gian:', 'mỗi 15s làm chậm nguy hiểm 1.5s.'],
+    valkyrie:   ['Hồi sức bền:', '12 xu hồi 1 HP (tối đa 2/ván).'],
+    // Huyền thoại (Đỏ)
+    robot:      ['Khiên sắt:', 'miễn 1 va chạm + sét/plasma.'],
+    jupiter:    ['Vết đỏ lớn:', 'giảm 50% hút vortex + miễn 1 đá.'],
+    magma:      ['Vỏ dung nham:', 'đốt ember/meteor gần, hồi 10s.'],
+    crimson:    ['Cánh huyết ưng:', 'phanh -35% hao, +20% xu màn.'],
+    supernova:  ['Sóng xung kích:', 'bị đánh nổ đẩy khoá 110px, hồi 18s.'],
+    // Thần thoại (Tím)
+    phoenix:    ['Hồi sinh lửa:', 'sống lại 1 lần cả khi cạn HP.'],
+    voidwalker: ['Bước hư không:', 'hitbox -18%, né 1 sét/boss mỗi 20s.'],
+    nebula:     ['Từ trường sao:', 'hút xu 150px, +25% xu, +30% buff.'],
+    celestial:  ['Vương miện Mộc:', '1 khiên vũ trụ + giảm 40% vortex.']
+  };
 ```
 
-*(Trong `handleTap` khi `panel === 'graphics'`: check `close` → `panel = gfxReturn`, check `presets[i]` → `setGfxPreset(p.key)`, check `reset` → `setGfxPreset(detectDefaultGfxPreset())`, check `inRect(lx, ly, L.view)` và từng `rows[i].btn` → `cycleGfxOption(rows[i].key)`! Thêm drag scroll giống `levels`/`language`!)*
+### 4.2. `SKIN_PRICES` (32 skin — thang giá chống lạm phát vừa phải) + 16 bảng màu mới
 
----
-
-### 6.3. Khối `STRINGS.en` BỔ SUNG ĐẦY ĐỦ (Paste trực tiếp trước dấu `}` đóng của `STRINGS.en`)
-
-> **Bẫy AI yếu:** Trước khi dán, kiểm tra **không trùng key** có sẵn (dùng `node -e` kiểm duplicate keys sau khi dán — kết quả phải là `DUP KEYS: []`!).
-
-```json
-      "mới": "new",
-      "Cập nhật mới:": "New update:",
-      "Chạm để tải": "Tap to download",
-      "ĐIỂM": "SCORE",
-      "KỶ LỤC": "BEST",
-      "CHẠM ĐỂ CHƠI LẠI": "TAP TO RETRY",
-      "VỖ CÁNH": "FLAP",
-      "CHẤN ĐỘNG!": "SHOCKWAVE!",
-      "ĐỒ HOẠ": "GRAPHICS",
-      "SIÊU THẤP": "ULTRA LOW",
-      "THẤP": "LOW",
-      "VỪA": "NORMAL",
-      "CAO": "HIGH",
-      "TUỲ CHỈNH": "CUSTOM",
-      "ĐỘ PHÂN GIẢI": "RESOLUTION",
-      "GIỚI HẠN FPS": "FPS LIMIT",
-      "HẠT HIỆU ỨNG": "PARTICLES",
-      "VỆT ĐUÔI": "TRAIL",
-      "CHI TIẾT NỀN": "BG DETAIL",
-      "ÁNH SÁNG & GLOW": "LIGHT & GLOW",
-      "RUNG MÀN HÌNH": "SCREEN SHAKE",
-      "PHONG CÁCH UI": "UI STYLE",
-      "CẢNH BÁO FPS THẤP": "LOW FPS ALERT",
-      "TỰ ĐỘNG": "AUTO",
-      "TẮT": "OFF",
-      "ÍT": "LOW",
-      "GỌN": "SIMPLE",
-      "ĐẦY ĐỦ": "FULL",
-      "TĨNH": "STATIC",
-      "CƠ BẢN": "BASIC",
-      "NHẸ": "LITE",
-      "MẠNH": "HIGH",
-      "CỔ ĐIỂN": "CLASSIC",
-      "BẬT": "ON",
-      "FPS THẤP — GIẢM ĐỒ HOẠ TRONG CÀI ĐẶT": "LOW FPS — LOWER GRAPHICS IN SETTINGS",
-      "FPS HIỆN TẠI": "LIVE FPS",
-      "CHỌN MÀN": "LEVELS",
-      "NÓNG": "HOT",
-      "VÒNG THÉP": "STEEL RINGS",
-      "HÀM RĂNG": "IRON JAWS",
-      "CHÌA KHÓA ĐỎ NỔI GIẬN!": "THE RED KEY ENRAGES!",
-      "ĐÃ MỞ KHÓA:": "UNLOCKED:",
-      "NHẠC NỀN": "AMBIENT",
-      "SKIN": "SKINS",
-      "HẾT": "OUT",
-      "BA TIẾNG GÕ": "THREE KNOCKS"
-```
-*(Ghi chú: nếu `"VỪA"`, `"MẶC ĐỊNH"`, `"BA TIẾNG GÕ"` đã có sẵn trong `STRINGS.en`, xoá bản trùng khi kiểm bằng node!)*
-
----
-
-### 6.4. Code mẫu Boss Phase 2 + Smooth Strike (P7.3)
+*(Cập nhật `SKIN_PRICES` trong `assets/js/02_i18n.js`)*:
 
 ```js
-  var bossPhase2Announced = false;
-  // Reset trong initBossFight(): bossPhase2Announced = false;
-
-  function bossEnraged() {
-    return bossHP > 0 && bossMaxHP > 0 && bossHP <= Math.ceil(bossMaxHP * 0.5);
-  }
-
-  // Trong updateBossFight(dt):
-  if (bossEnraged() && !bossPhase2Announced) {
-    bossPhase2Announced = true;
-    shakeScreen(1.0);
-    showToast(tr('CHÌA KHÓA ĐỎ NỔI GIẬN!'), '#ff5c6c');
-    playKeysAlert('boss_intro', { bossMode: true, maxMs: 2200, fadeMs: 500 });
-  }
-
-  // Trong bossSkillCooldown():
-  var cd = level.diff === 'easy' ? 5.0 : (level.diff === 'hard' ? 2.2 : 3.4);
-  return bossEnraged() ? cd * 0.8 : cd;
-
-  // Trong fireBossBeamVolley() — thêm tia thứ 3 đón đầu ở Phase 2:
-  if (bossEnraged()) {
-    var mouth = redThingMouth();
-    var predY = clamp(bird.y + bird.vy * 0.25, 60, FLOOR - 60);
-    var pEnd = bossRayEnd(mouth.x, mouth.y, bird.x, predY);
-    bossFx.push({
-      kind: 'beam', x1: mouth.x, y1: mouth.y, x2: pEnd.x, y2: pEnd.y, t: 0,
-      dur: ((bossSkill && bossSkill.beamDur) || 0.45) * 0.9,
-      r: ((bossSkill && bossSkill.beamR) || 10) * 0.85,
-      enraged: true
-    });
-  }
-
-  // Smooth strike return (thay cho teleport cứng ở st >= 0.55):
-  var rk = clamp((st - 0.55) / 0.40, 0, 1);
-  var re = rk * rk * (3 - 2 * rk);
-  bird.x = mouth.x + (W * 0.42 - mouth.x) * re;
-  bird.y = mouth.y + (H * 0.45 - mouth.y) * re;
-  bird.vy = 0;
-  bird.rot = (1 - re) * -0.5;
+  var SKIN_PRICES = {
+    // XÁM — Thường (0–150)
+    'default': 0,
+    retro: 60,
+    pink: 90,
+    blackbird: 110,
+    vest: 130,
+    paperplane: 150,
+    // XANH LÁ — Ít gặp (200–350)
+    neon: 210,
+    nonla: 240,
+    redeyes: 270,
+    moss: 290,
+    jade: 320,
+    scout: 350,
+    // XANH DƯƠNG — Hiếm (450–700)
+    banhmi: 480,
+    ufo: 540,
+    ring: 600,
+    glacier: 640,
+    cobalt: 670,
+    diver: 700,
+    // VÀNG — Sử thi (850–1,200)
+    whale: 900,
+    galileo: 1000,
+    solar: 1080,
+    clockwork: 1140,
+    valkyrie: 1200,
+    // ĐỎ — Huyền thoại (1,400–2,000)
+    robot: 1480,
+    jupiter: 1620,
+    magma: 1740,
+    crimson: 1860,
+    supernova: 2000,
+    // TÍM — Thần thoại (2,400–3,200)
+    phoenix: 2450,
+    voidwalker: 2700,
+    nebula: 2950,
+    celestial: 3200
+  };
 ```
 
----
-
-### 6.5. Bảng tham chiếu đầy đủ 30 Màn Story (Chỉnh sửa P7.7 ở Màn 19, 20, 21)
-
-| Màn | Tên | Theme | Loại | Speed | Gap | Goal cũ (E/N/H) | Ghi chú / Thay đổi |
-| :-: | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
-| 1 | Cape Canaveral | `pad` | Pipes, noKeys | 0.90 | 180 | 8/12/18 | Tutorial nhẹ nhàng |
-| 2 | Khoang Nhiên Liệu | `cabin` | Pipes, noKeys | 0.92 | 178 | 9/14/21 | cameo: oalgo |
-| 3 | Callisto | `cabin` | Pipes, noKeys | 0.94 | 176 | 10/16/24 | meteor, satellite |
-| 4 | 39 Giây Cuối | `alarm` | Timed 39s, keys | 1.02 | 160 | 39s | cameo: oalgo |
-| 5 | Sơ Tán | `storm` | Pipes, keys | 0.98 | 174 | 12/18/27 | cameo: caseoh |
-| 6 | Xác Tàu Bỏ Hoang | `wreck` | Pipes, noKeys | 1.00 | 172 | 13/20/30 | shards, vortex |
-| 7 | Khoang Lạc | `wreck` | Pipes, keys | 1.02 | 170 | 13/20/30 | ◆ Kỷ vật 1 |
-| 8 | Khoang Máy | `cabin` | Pipes, noKeys | 1.04 | 168 | 14/22/33 | ◆ Kỷ vật 2 |
-| 9 | Tín Hiệu Từ Europa | `ice` | Pipes, noKeys | 1.06 | 166 | 14/22/33 | storm, satellite |
-| 10 | Buồng Khoa Học | `bridge` | Pipes, noKeys | 1.08 | 164 | 16/24/36 | ◆ Kỷ vật 3 |
-| 11 | Xác Đội Tìm Kiếm | `wreck` | Pipes, keys | 1.10 | 162 | 16/24/36 | meteor, shards |
-| 12 | Cánh Cổng Băng | `ice` | Pipes, noKeys | 1.12 | 160 | 17/26/39 | shards, vortex |
-| 13 | Hầm Nhiên Liệu | `cabin` | Pipes, keys | 1.14 | 158 | 17/26/39 | meteor |
-| 14 | Buồng Lái | `bridge` | Pipes, keys | 1.16 | 156 | 18/28/42 | cameo: kreek |
-| 15 | Dấu Vết Đỏ | `deep` | Pipes, noKeys | 1.18 | 154 | 18/28/42 | vortex, storm |
-| 16 | Vành Mây Sét | `storm` | Pipes, keys | 1.20 | 152 | 20/30/45 | storm, meteor |
-| 17 | Tín Hiệu Từ Trái Đất | `earth` | noPipes, noKeys | 1.22 | 150 | 27/45/65 | satellite |
-| 18 | Khoang Ký Ức | `wreck` | Pipes, noKeys | 1.24 | 148 | 21/32/48 | shards |
-| **19** | Hộp Đen Thứ Hai | `bridge` | noPipes, bolts | 1.26 | 146 | 34/50/87 → **28/40/60** | ◆ Kỷ vật 4 (bớt lê thê) |
-| **20** | Mặt Trận Cuối | `deep` | noPipes, bolts | 1.30 | 144 | 40/70/109 → **34/52/78** | HẾT PHẦN 1 (gọn hơn) |
-| **21** | Trang Xé Rời | `bridge` | Pipes, noKeys | 0.98→**1.06** | 176→**164** | 14/18/26 → **16/22/32** | ◆ Kỷ vật 5 (hết gãy nhịp!) |
-| 22 | Giọng Còn Sót | `cabin` | Pipes, noKeys | 1.00 | 174 | 15/20/30 | ◆ Kỷ vật 6 |
-| 23 | Lối Xuống | `deep` | Pipes, keys, trap | 1.03 | 172 | 18/24/36 | Trap sập khi hết intro |
-| 24 | Đáy Hố | `deep` | noPipes, rhythm | 1.06 | 168 | 16/22/34 | P7.7 dời pips + P8.4 tiếng gõ |
-| 25 | Giao Kèo | `deep` | noPipes, bolts | 1.10 | 164 | 19/26/40 | cameo: joe |
-| 26 | Khe Nứt Đỏ | `deep` | noPipes, bolts | 1.14 | 162 | 20/28/44 | redThing 0.72 |
-| **27** | Vòng Thép | `deep` | noPipes, boss:`rings` | 1.12 | 160 | 22/30/48 | P7.2 hitbox `rimThick=6`, `|dx|<16` |
-| **28** | Hàm Răng Khoá | `deep` | noPipes, boss:`jaw` | 1.02 | 158 | 24/32/52 | P7.2 `jry=0.36r+r`, P7.4 Brake |
-| 29 | Lối Thoát Cuối | `deep` | noPipes, bolts | 1.28 | 156 | 26/36/58 | redThing 1.0 |
-| **30** | Chìa Khóa Đỏ | `deep` | noPipes, boss:`key` | 0.85 | 156 | Boss HP 5/8/10 | P7.1 stamina 18/15/12, P7.3 Phase 2 |
-
----
-
-### 6.6. Khung `flappy/assets/index.html` sau Phase 10 & Script kiểm trùng tên global/hàm
-
-```html
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0e0720">
-<title>Jupiter Bird 2011</title>
-<link rel="stylesheet" href="css/style.css">
-</head>
-<body>
-<canvas id="game"></canvas>
-<script src="js/01_config.js"></script>
-<script src="js/02_i18n.js"></script>
-<script src="js/03_storage.js"></script>
-<script src="js/04_story_data.js"></script>
-<script src="js/05_state.js"></script>
-<script src="js/06_audio.js"></script>
-<script src="js/07_layers.js"></script>
-<script src="js/08_fx.js"></script>
-<script src="js/09_world.js"></script>
-<script src="js/10_boss.js"></script>
-<script src="js/11_render_world.js"></script>
-<script src="js/12_ui_layout.js"></script>
-<script src="js/13_ui_draw.js"></script>
-<script src="js/14_input.js"></script>
-<script src="js/15_update_main.js"></script>
-<script src="js/99_boot.js"></script>
-</body>
-</html>
-```
-
-Lệnh kiểm tra **trùng tên function / trùng tên biến DOM global nguy hiểm** trước & sau Phase 10:
-
-```bash
-cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
-node -e '
-const fs = require("fs"), path = require("path");
-const dir = "assets/js";
-const files = fs.readdirSync(dir).filter(f => f.endsWith(".js")).sort();
-const BAD_GLOBALS = new Set(["location","name","parent","top","self","status","event","frames","history","screen","window","document","navigator","localStorage","closed","length","origin"]);
-const fns = {}, vars = {};
-for (const f of files) {
-  const txt = fs.readFileSync(path.join(dir, f), "utf8");
-  for (const m of txt.matchAll(/^(?:  )?function\s+([A-Za-z0-9_$]+)\s*\(/gm)) {
-    (fns[m[1]] = fns[m[1]] || []).push(f);
-  }
-  for (const m of txt.matchAll(/^(?:  )?var\s+([A-Za-z0-9_$]+)\s*[=;]/gm)) {
-    if (BAD_GLOBALS.has(m[1])) console.log("BAD GLOBAL VAR:", m[1], "in", f);
-    (vars[m[1]] = vars[m[1]] || []).push(f);
-  }
-}
-console.log("DUP FNS:", Object.entries(fns).filter(([,v]) => v.length > 1));
-console.log("DUP VARS:", Object.entries(vars).filter(([,v]) => v.length > 1));
-console.log("TOTAL JS FILES:", files.length);
-'
-```
-
-*(Tiêu chí PASS: `BAD GLOBAL VAR` = không có dòng nào, `DUP FNS: []`, `DUP VARS: []`!)*
-
----
-
-### 6.7. Script `flappy/build.sh` đích hoàn chỉnh (sau Phase 0.3 + 0.4 + 9.3)
-
-```bash
-#!/data/data/com.termux/files/usr/bin/bash
-set -e
-cd "$(dirname "$0")"
-
-command -v javac >/dev/null || { echo "javac missing"; exit 1; }
-command -v python3 >/dev/null || { echo "python3 missing"; exit 1; }
-
-if [ -x /opt/termux-libs/aapt2 ]; then
-  AAPT2() { LD_LIBRARY_PATH=/opt/termux-libs /opt/termux-libs/aapt2 "$@"; }
-elif command -v aapt2 >/dev/null; then
-  AAPT2() { aapt2 "$@"; }
-else
-  echo "aapt2 missing"; exit 1
-fi
-
-BT=/opt/android-sdk/build-tools/35.0.0
-D8() { java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 "$@"; }
-APKSIGNER() { java -jar "$BT/lib/apksigner.jar" "$@"; }
-
-command -v java >/dev/null || { echo "java missing"; exit 1; }
-[ -f "$BT/lib/d8.jar" ] || { echo "d8.jar missing"; exit 1; }
-[ -f "$BT/lib/apksigner.jar" ] || { echo "apksigner.jar missing"; exit 1; }
-[ -f sdk/android.jar ] || { echo "sdk/android.jar missing"; exit 1; }
-
-# Only regenerate launcher icons when needed (or pass --icons).
-if [ "${1:-}" = "--icons" ] || [ ! -f android/res/mipmap-xxxhdpi/ic_launcher.png ] || [ icon.py -nt android/res/mipmap-xxxhdpi/ic_launcher.png ]; then
-  python3 icon.py
-fi
-
-# Read single source of truth for version from version.json.
-VER_NAME="$(python3 -c "import json; print(json.load(open('version.json'))['version'])")"
-VER_CODE="$(python3 -c "import json; print(json.load(open('version.json')).get('versionCode', 3))")"
-
-# Full mirror assets/ -> android/android_asset/ on every build.
-rm -rf android/android_asset
-mkdir -p android/android_asset
-cp -a assets/. android/android_asset/
-
-rm -rf build
-mkdir -p build/classes build/dex build/gen
-
-AAPT2 compile --dir android/res -o build/res.zip
-AAPT2 link \
-  --manifest android/AndroidManifest.xml \
-  -I sdk/android.jar \
-  --java build/gen \
-  --min-sdk-version 23 \
-  --target-sdk-version 33 \
-  --version-code "$VER_CODE" \
-  --version-name "$VER_NAME" \
-  --auto-add-overlay \
-  -o build/base.apk \
-  build/res.zip
-
-javac --release 8 -classpath sdk/android.jar -d build/classes \
-  build/gen/com/dtd/jupiterbird/R.java \
-  android/src/com/dtd/jupiterbird/MainActivity.java
-
-D8 --release --min-api 23 --lib sdk/android.jar \
-  --output build/dex \
-  $(find build/classes -name '*.class')
-
-python3 add_dex.py build/base.apk build/dex/classes.dex build/unsigned.apk
-
-# Pack every file under android/android_asset/ recursively.
-python3 -c "
-import os, zipfile
-src = 'android/android_asset'
-with zipfile.ZipFile('build/unsigned.apk', 'a') as z:
-  for root, _, files in os.walk(src):
-    for f in sorted(files):
-      full = os.path.join(root, f)
-      rel = os.path.relpath(full, src).replace(os.sep, '/')
-      ctype = zipfile.ZIP_STORED if f.lower().endswith(('.mp3', '.ogg', '.wav')) else zipfile.ZIP_DEFLATED
-      z.write(full, 'assets/' + rel, ctype)
-"
-
-KS_PASS="${JB_KS_PASS:-flappy123}"
-KEY_PASS="${JB_KEY_PASS:-$KS_PASS}"
-APKSIGNER sign \
-  --ks keys/flappy.keystore \
-  --ks-key-alias flappy \
-  --ks-pass "pass:$KS_PASS" \
-  --key-pass "pass:$KEY_PASS" \
-  --out ../JupiterBird2011.apk \
-  build/unsigned.apk
-
-APKSIGNER verify --print-certs ../JupiterBird2011.apk | head -n 4
-python3 -c "
-import zipfile, struct, sys
-p = '../JupiterBird2011.apk'
-with open(p, 'rb') as f: blob = f.read()
-with zipfile.ZipFile(p) as z:
-  names = set(z.namelist())
-  for req in ('assets/index.html', 'assets/keys_alert.mp3', 'classes.dex', 'resources.arsc'):
-    if req not in names: sys.exit('MISSING IN APK: ' + req)
-  for fn in ('resources.arsc', 'classes.dex'):
-    it = z.getinfo(fn)
-    off = it.header_offset
-    _, _, _, _, _, _, _, _, _, nl, el = struct.unpack_from('<IHHHHHIIIHH', blob, off)
-    if it.compress_type != zipfile.ZIP_STORED or (off + 30 + nl + el) % 4 != 0:
-      sys.exit('BAD ALIGN: ' + fn)
-print('APK VERIFY OK:', len(names), 'entries')
-"
-AAPT2 dump badging ../JupiterBird2011.apk | head -3
-ls -lh ../JupiterBird2011.apk
-```
-
----
-
-### 6.8. Khung test tự động `flappy/tests/audit_suite.js` (P11.1)
-
-Sau khi xong Phase 10, tạo file `flappy/tests/audit_suite.js` kiểm tự động toàn bộ tiêu chí nâng cấp:
+*(Thêm 16 palette vào cuối object `skins` trong `assets/js/01_config.js`)*:
 
 ```js
-/*
- * Comprehensive regression suite covering upgrades from UPGRADE_MASTER_PLAN.md:
- * corrupt storage, uiTime confirm expiry, graphics presets/toggles, FPS cap,
- * boss phase 2, fair jaw/ring hitboxes, phoenix faint revive, responsive layout,
- * Android back handler, and update URL safety.
- *
- * Run from flappy/: node tests/audit_suite.js
- */
-'use strict';
-
-const path = require('path');
-const vm = require('vm');
-const { loadGameScript } = require('./load_game');
-
-const root = path.join(__dirname, '..');
-let js = loadGameScript(root);
-js += '\nwindow.__audit = {' +
-  ' get W(){return W;}, get S(){return S;}, get panel(){return panel;},' +
-  ' get state(){return state;}, get coins(){return coins;}, get best(){return best;},' +
-  ' get gfx(){return gfx;}, setGfxPreset: setGfxPreset, cycleGfxOption: cycleGfxOption,' +
-  ' get trailPts(){return trailPts;}, get crumbs(){return crumbs;},' +
-  ' get bossHP(){return bossHP;}, get bossMaxHP(){return bossMaxHP;},' +
-  ' get bossPhase2Announced(){return bossPhase2Announced;},' +
-  ' get modeRects(){return modeRects();}, get skinRect(){return skinRect();},' +
-  ' get settingsLayout(){return settingsPanelLayout();},' +
-  ' get storyCardLayout(){return storyCardLayout();},' +
-  ' get settingsRect(){return settingsRect();},' +
-  ' get uiTime(){return uiTime;}, get resetArmedAt(){return resetArmedAt;},' +
-  ' get lang(){return LANG;}, get stamina(){return stamina;},' +
-  ' get toast(){return toast;},' +
-  ' hitsLethalHazard: hitsLethalHazard,' +
-  ' get hazards(){return hazards;}, get bird(){return bird;},' +
-  ' setBossHP: function(v){bossHP = v;},' +
-  ' setMode: function(v){mode = v;}, setStoryLevel: function(v){storyLevelIdx=v; storyPlayIdx=v;},' +
-  ' startGame: startGame, setSkin: function(v){skin = v;}, die: die,' +
-  ' compareVer: compareVer, isSafeHttpsUrl: isSafeHttpsUrl,' +
-  ' setInvincible: function(v){invincibleUntil = v;}' +
-  '};\n';
-
-const listeners = {};
-const raf = [];
-const gradient = { addColorStop() {} };
-const ctx = new Proxy({}, {
-  get(t, p) {
-    if (p === 'createLinearGradient' || p === 'createRadialGradient') return () => gradient;
-    if (p === 'measureText') return () => ({ width: 10 });
-    if (!(p in t)) t[p] = () => {};
-    return t[p];
+  paperplane: {
+    ink: '#34495e', yellow: '#f4f7fb', belly: '#dfe8f2', bellyLo: '#c5d4e6',
+    orange: '#e67e22', orangeLo: '#c06113', gray: '#b8c9dc', darkgray: '#7b92ad', red: '#e74c3c'
   },
-  set(t, p, v) { t[p] = v; return true; }
-});
-const canvas = { width: 0, height: 0, style: {}, getContext: () => ctx, addEventListener: (n, f) => { listeners[n] = f; } };
-// Deliberately inject corrupt JSON in owned/mixer/stars/gfx to prove fault isolation!
-const store = {
-  'flappy.best.v1': '42',
-  'flappy.coins.v1': '123',
-  'flappy.owned.v1': 'null',
-  'flappy.mixer.v1': '{broken',
-  'flappy.storystars.v1': '999',
-  'flappy.gfx.v1': '{not-json'
-};
-const win = {
-  innerWidth: 360, innerHeight: 780, devicePixelRatio: 2,
-  addEventListener: (n, f) => { listeners[n] = f; },
-  requestAnimationFrame: cb => { raf.push(cb); },
-  setTimeout, clearTimeout, setInterval, clearInterval,
-  AudioContext: undefined, webkitAudioContext: undefined
-};
-const sandbox = {
-  window: win,
-  document: { hidden: false, getElementById: () => canvas, createElement: () => ({ width: 0, height: 0, getContext: () => ctx }), addEventListener: (n, f) => { listeners[n] = f; } },
-  localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
-  canvas, requestAnimationFrame: win.requestAnimationFrame, setTimeout, clearTimeout, console, Math
-};
-vm.createContext(sandbox);
-vm.runInContext(js, sandbox);
-const a = sandbox.window.__audit;
+  moss: {
+    ink: '#1d3321', yellow: '#6ab04c', belly: '#dff2d8', bellyLo: '#bde0b4',
+    orange: '#b7950b', orangeLo: '#8c7007', gray: '#557d4d', darkgray: '#2f4d29', red: '#eb4d4b'
+  },
+  jade: {
+    ink: '#0d362d', yellow: '#26c29d', belly: '#d8fff4', bellyLo: '#aef2e1',
+    orange: '#f0b23a', orangeLo: '#bf851d', gray: '#4ea894', darkgray: '#1e6e5d', red: '#ff6b6b'
+  },
+  scout: {
+    ink: '#1a2b1f', yellow: '#7ea650', belly: '#dce8cf', bellyLo: '#b8cca6',
+    orange: '#e69a2e', orangeLo: '#b57116', gray: '#5a6e4f', darkgray: '#314229', red: '#4dff9c'
+  },
+  glacier: {
+    ink: '#16354d', yellow: '#9be4ff', belly: '#eefaff', bellyLo: '#c8ecfa',
+    orange: '#5bb4e5', orangeLo: '#3282b8', gray: '#73b8d9', darkgray: '#366f8f', red: '#6cf0ff'
+  },
+  cobalt: {
+    ink: '#0c1f4a', yellow: '#2f7bff', belly: '#d8e8ff', bellyLo: '#a9ccff',
+    orange: '#ffd34e', orangeLo: '#d19a1b', gray: '#4f86d6', darkgray: '#1d4485', red: '#5ce1ff'
+  },
+  diver: {
+    ink: '#241b12', yellow: '#d49a4c', belly: '#a8d8e6', bellyLo: '#6faec4',
+    orange: '#e8762c', orangeLo: '#b04e10', gray: '#8a6842', darkgray: '#4d3720', red: '#ff6f3c'
+  },
+  solar: {
+    ink: '#4d2200', yellow: '#ffd447', belly: '#fff6c2', bellyLo: '#ffe07d',
+    orange: '#ff8c24', orangeLo: '#d95800', gray: '#ffb84d', darkgray: '#c96f0a', red: '#ff4e1a'
+  },
+  clockwork: {
+    ink: '#2b1b0e', yellow: '#cfa052', belly: '#f5e6c4', bellyLo: '#dec695',
+    orange: '#a86b2d', orangeLo: '#704215', gray: '#997a4f', darkgray: '#5c4326', red: '#e0a93a'
+  },
+  valkyrie: {
+    ink: '#2e2108', yellow: '#ffe07a', belly: '#ffffff', bellyLo: '#e6ecf5',
+    orange: '#f2a629', orangeLo: '#b8740c', gray: '#c9b37e', darkgray: '#7d6838', red: '#ffdf6b'
+  },
+  magma: {
+    ink: '#1a0a06', yellow: '#402621', belly: '#ff7b29', bellyLo: '#c93814',
+    orange: '#ffaa33', orangeLo: '#d95300', gray: '#5e352c', darkgray: '#29120e', red: '#ff3b14'
+  },
+  crimson: {
+    ink: '#24050a', yellow: '#d62839', belly: '#ffd6da', bellyLo: '#f59fa8',
+    orange: '#ff5d47', orangeLo: '#b81d18', gray: '#8f2534', darkgray: '#4d0d17', red: '#ff1f40'
+  },
+  supernova: {
+    ink: '#1f0b2e', yellow: '#fff1a8', belly: '#ff9654', bellyLo: '#d6457d',
+    orange: '#ff4f9a', orangeLo: '#a11b63', gray: '#ffcb70', darkgray: '#70204d', red: '#ff365e'
+  },
+  voidwalker: {
+    ink: '#090314', yellow: '#2b144d', belly: '#6a3ca8', bellyLo: '#3a1b66',
+    orange: '#a366ff', orangeLo: '#6329b8', gray: '#492a75', darkgray: '#1a0b30', red: '#e0b3ff'
+  },
+  nebula: {
+    ink: '#180833', yellow: '#9d5cff', belly: '#4de8ff', bellyLo: '#ff69d9',
+    orange: '#ff78c8', orangeLo: '#a82b88', gray: '#7a63c4', darkgray: '#351f75', red: '#ff5ec4'
+  },
+  celestial: {
+    ink: '#210e3d', yellow: '#ffe680', belly: '#f5e8ff', bellyLo: '#d3a8ff',
+    orange: '#ff9b42', orangeLo: '#c95a9e', gray: '#b38cff', darkgray: '#5629a3', red: '#ff6bff'
+  }
+```
 
-let clock = 0;
-function step(dtMs) { clock += dtMs; const cb = raf.shift(); if (cb) cb(clock); }
-function assert(ok, msg) { if (!ok) { console.error('FAIL:', msg); process.exit(1); } }
-function tapRect(r) {
-  const t = { clientX: (r.x + r.w / 2) * a.S, clientY: (r.y + r.h / 2) * a.S };
-  listeners.touchstart({ preventDefault() {}, changedTouches: [t] });
-  listeners.touchend({ preventDefault() {}, changedTouches: [t] });
-}
-function rectsOverlap(r1, r2) {
-  return r1.x < r2.x + r2.w && r1.x + r1.w > r2.x && r1.y < r2.y + r2.h && r1.y + r1.h > r2.y;
-}
+### 4.3. Các key mới bắt buộc thêm vào `STRINGS.en` (`assets/js/02_i18n.js`)
 
-// 1. Corrupt storage isolation
-step(16.7);
-assert(a.best === 42 && a.coins === 123, 'corrupt JSON keys do not break valid best/coins');
+```js
+    "THƯỜNG": "COMMON",
+    "ÍT GẶP": "UNCOMMON",
+    "HIẾM": "RARE",
+    "SỬ THI": "EPIC",
+    "HUYỀN THOẠI": "LEGENDARY",
+    "THẦN THOẠI": "MYTHIC",
+    "TẤT CẢ": "ALL",
+    "Chim Giấy": "Paper Bird",
+    "Rêu Europa": "Europa Moss",
+    "Ngọc Bích": "Jade",
+    "Trinh Sát": "Scout",
+    "Băng Hà": "Glacier",
+    "Tia Chớp Lam": "Cobalt Bolt",
+    "Thợ Lặn": "Cloud Diver",
+    "Mặt Trời Nhỏ": "Mini Sun",
+    "Đồng Hồ Cát": "Clockwork",
+    "Chim Sắt Vàng": "Gold Valkyrie",
+    "Dung Nham": "Magma",
+    "Huyết Ưng": "Crimson Hawk",
+    "Siêu Tân Tinh": "Supernova",
+    "Kẻ Dạo Hư Không": "Voidwalker",
+    "Tinh Vân Odyssey": "Odyssey Nebula",
+    "Thần Mộc Tinh": "Celestial Jupiter",
+    "Phát quang:": "Bioluminescent:",
+    "combo luồn vòng +10% xu.": "ring combo grants +10% coins.",
+    "Mắt săn mồi:": "Predator eyes:",
+    "tăng 10% tầm nhặt power-up.": "+10% power-up pickup range.",
+    "Lá mầm nhẹ:": "Soft moss:",
+    "giảm 15% lực rơi khi lượn.": "-15% fall gravity while gliding.",
+    "Lộc ngọc:": "Jade fortune:",
+    "mỗi 10 cột tặng thêm 3 xu.": "every 10 pipes grants +3 coins.",
+    "Thân gọn:": "Compact frame:",
+    "hitbox chim nhỏ hơn 8%.": "bird hitbox is 8% smaller.",
+    "cảnh báo mối nguy trong 180px.": "warns hazards within 180px.",
+    "kéo xu gần trong 115px.": "pulls coins within 115px.",
+    "Áo băng:": "Frost coat:",
+    "giảm 25% thời gian choáng/chậm.": "-25% stun and slow duration.",
+    "Sạc điện:": "Surge charge:",
+    "nhặt buff +0.4s và hồi 20% phanh.": "pickups add +0.4s & 20% brake.",
+    "Giáp áp suất:": "Pressure hull:",
+    "giảm 35% lực đẩy bão gió.": "-35% storm wind push.",
+    "diệt thiên thạch/đá vụn, hồi 7.5s.": "clears meteors/shards, 7.5s cd.",
+    "Hào quang vàng:": "Solar halo:",
+    "tăng 15% xu nhặt được.": "+15% coins collected.",
+    "Chậm thời gian:": "Time warp:",
+    "mỗi 15s làm chậm nguy hiểm 1.5s.": "slows hazards 1.5s every 15s.",
+    "Hồi sức bền:": "Vital wing:",
+    "12 xu hồi 1 HP (tối đa 2/ván).": "12 coins heal 1 HP (max 2/run).",
+    "giảm 50% hút vortex + miễn 1 đá.": "-50% vortex pull + 1 shard block.",
+    "Vỏ dung nham:": "Magma shell:",
+    "đốt ember/meteor gần, hồi 10s.": "burns nearby ember/meteor, 10s cd.",
+    "Cánh huyết ưng:": "Crimson wings:",
+    "phanh -35% hao, +20% xu màn.": "-35% brake drain, +20% clear coins.",
+    "Sóng xung kích:": "Shockwave:",
+    "bị đánh nổ đẩy khoá 110px, hồi 18s.": "blast knocks keys 110px, 18s cd.",
+    "sống lại 1 lần cả khi cạn HP.": "revives once even from faint.",
+    "Bước hư không:": "Void step:",
+    "hitbox -18%, né 1 sét/boss mỗi 20s.": "-18% hitbox, phase 1 hit / 20s.",
+    "Từ trường sao:": "Nebula pull:",
+    "hút xu 150px, +25% xu, +30% buff.": "150px magnet, +25% coin, +30% buff.",
+    "Vương miện Mộc:": "Jupiter crown:",
+    "1 khiên vũ trụ + giảm 40% vortex.": "1 cosmic shield + -40% vortex pull."
+```
 
-// 2. Responsive no-overlap across 320, 360, 1024 widths
-for (const [iw, ih] of [[320, 568], [360, 780], [1024, 768]]) {
-  win.innerWidth = iw; win.innerHeight = ih;
-  listeners.resize(); step(16.7);
-  const mr = a.modeRects, sr = a.skinRect;
-  assert(!rectsOverlap(mr.endless, sr) && !rectsOverlap(mr.story, sr) && !rectsOverlap(mr.daily, sr) && !rectsOverlap(mr.journal, sr),
-    'skin button does not overlap menu buttons at ' + iw + 'x' + ih);
-  if (iw >= 900) assert(a.W <= 480, 'tablet width clamped to <= 480');
-}
-win.innerWidth = 360; win.innerHeight = 780; listeners.resize(); step(16.7);
+> **LƯU Ý QUAN TRỌNG:** Khi thay đổi text của các key `SKIN_INFO` cũ (`ufo`, `ring`, `whale`, `jupiter`, `phoenix`), nhớ **giữ nguyên hoặc thêm key EN mới** và chạy `node tests/i18n.js` để đảm bảo 0 missing key!
 
-// 3. uiTime expiry on Reset Progress (2.5s)
-tapRect(a.settingsRect); step(16.7);
-tapRect(a.settingsLayout.reset); step(16.7);
-assert(a.resetArmedAt > 0, 'first tap arms reset');
-for (let i = 0; i < 180; i++) step(16.7); // ~3.0s
-tapRect(a.settingsLayout.reset); step(16.7);
-assert(a.best === 42 && a.coins === 123, 'stale reset tap after 3s does NOT wipe progress');
+### 4.4. Bảng dòng chính xác cần cập nhật trong `tests/*.js` (Task `P8.1`)
 
-// 4. Graphics presets persist + ultra_low clears trail & particles
-a.setGfxPreset('ultra_low');
-assert(a.gfx.preset === 'ultra_low' && JSON.parse(store['flappy.gfx.v1']).preset === 'ultra_low', 'gfx preset saved');
-a.cycleGfxOption('visualTheme');
-assert(a.gfx.visualTheme === 'classic', 'ui theme toggles to classic');
-a.setGfxPreset('high');
+| File | Dòng | Assertion cũ | Cập nhật thành |
+|---|---|---|---|
+| `tests/audit_suite.js` | `220` | `assert(d.SKIN_ORDER.length === 16, ...)` | `32` |
+| `tests/smoke.js` | `1693` | `assert(dbg.staminaMax === 14, ...)` | `16` |
+| `tests/smoke.js` | `1694` | `Math.abs(dbg.bossKeyWait - 24) < 0.5` | `20` |
+| `tests/smoke.js` | `1701` | `Math.abs(dbg.bossKeyWait - 18) < 0.5` | `16` |
+| `tests/smoke.js` | `1703` | `assert(dbg.staminaMax === 18, ...)` | `20` |
+| `tests/smoke.js` | `1716` | `Math.abs(dbg.bossKeyWait - 30) < 0.5` | `22` |
+| `tests/smoke.js` | `1718` & `1735` | `assert(dbg.staminaMax === 10, ...)` | `15` |
 
-// 5. Fair jaw hitbox (dy = 38px should NOT kill!)
-a.setMode('story'); a.setStoryLevel(27); a.startGame(); step(16.7);
-a.hazards.length = 0;
-a.hazards.push({ type: 'jaw', x: a.bird.x + 30, y: a.bird.y - 38, r: 58, t: 1.05 });
-assert(!a.hitsLethalHazard(), 'closed jaw does not kill bird 38px away in empty air');
+### 4.5. Ma trận QA thủ công 20 tình huống bắt buộc (trước khi bàn giao)
 
-// 6. Phoenix revives on faint
-a.setSkin('phoenix'); a.setStoryLevel(0); a.startGame(); step(16.7);
-a.die('faint');
-assert(a.state === 'play' && a.stamina >= 2, 'phoenix revives on stamina faint');
+- [ ] 1. Mở **Cốt Truyện**: tiêu đề hiện đúng `CHƯƠNG I — SỰ CỐ`, `CHƯƠNG II`, `CHƯƠNG III`, `CHƯƠNG IV` — **TUYỆT ĐỐI KHÔNG** còn chữ `"9"`.
+- [ ] 2. Dòng `.../90 SAO` nằm gọn trong pill vàng, không đè lên header chương 1 khi kéo lên đầu.
+- [ ] 3. Chạm màn **30 (`Chìa Khóa Đỏ`)**: nút `SKIN` và bánh răng góc phải **biến mất hoàn toàn** khỏi nền tối.
+- [ ] 4. Thẻ màn 30 hiện đúng `20 HP` (Dễ), `16 HP` (Vừa), `15 HP` (Khó) nằm gọn trong viền nút; vào trận thực tế khớp đúng số HP đó!
+- [ ] 5. Mở **Shop Skin**, bấm vào skin **chưa sở hữu** (ví dụ `Robot 2011`): hộp thoại `XÁC NHẬN MUA` hiện **bóng mờ bí ẩn + aura màu đỏ + sương mù + `?`**, KHÔNG lộ chi tiết mắt/giáp!
+- [ ] 6. Chuyển qua 7 tab lọc màu (`All`, `Xám`, `Lá`, `Lam`, `Vàng`, `Đỏ`, `Tím`): số lượng skin đúng `32 / 6 / 6 / 6 / 5 / 5 / 4`.
+- [ ] 7. Kiểm tra màn hình hẹp `W=320`: không chữ/nút nào tràn hoặc chồng lên nhau ở Menu, Shop, Story, Boss 30.
+- [ ] 8. Kiểm tra ngôn ngữ **English**: toàn bộ 32 skin, 6 tier, story headers dịch đủ, không lọt tiếng Việt.
+- [ ] 9. Ngắm **`vortex`**: đĩa bồi tụ xoắn nhiều tầng, chân trời sự kiện đen + vành photon sáng, bụi bị hút vào tâm (0 mũi tên que).
+- [ ] 10. Ngắm **`storm`**: siêu bão sấm sét nhiều cuộn mây + mưa ion + tia sét nhánh nội bộ (0 hình elip tím phẳng!).
+- [ ] 11. Ngắm **`meteor`**: đá bazan có sáng/tối 3D + nứt dung nham + sóng xung kích mũi + đuôi lửa khói.
+- [ ] 12. Ngắm **`plasma`**: lõi nhiệt + 2 vòng từ trường nghiêng 3D + hồ quang điện sống động.
+- [ ] 13. Ngắm **`diagbolt`**: pha nạp rõ ràng + tia giật phân nhánh fractal rực sáng.
+- [ ] 14. Ngắm **`satellite`**: thân bọc foil vàng + pin năng lượng chia ô + ăng-ten + đèn đỏ + tia lửa chập.
+- [ ] 15. Ngắm **`ring`**: 2 nửa 3D trước/sau, chim bay **xuyên qua giữa**, luồn tâm bừng cực quang cyan.
+- [ ] 16. Ngắm **`jaw`** & **`shards`**: thép sọc vàng-đen + pittông + răng 2 mặt sáng/tối; đá có mặt tinh thể băng.
+- [ ] 17. Test **Boss 30 (`ember`)**: bắn liên thanh theo nhịp nhưng **luôn nhìn thấy và luồn qua được kẽ hở** ở cả Easy, Normal, Hard & Phase 2!
+- [ ] 18. Test **thời lượng Boss 30**: Normal ~2.5–3.5 phút, Hard ~3.5–4.5 phút (không còn lê thê 10 phút!).
+- [ ] 19. Kiểm tra cài đặt đồ hoạ **Low / Medium / High / Ultra**: trên Low tắt bớt glow/particle nhưng gameplay vẫn rõ nét 100%, trên High/Ultra "ồ wow" rực rỡ.
+- [ ] 20. `./build.sh` thành công, `unzip -l build/unsigned.apk` chứa đủ `assets/index.html`, `assets/css/style.css`, 16 file `assets/js/*.js`, `assets/keys_alert.mp3`, `versionName=3.0`.
 
-// 7. Boss Phase 2 triggers at <= 50% HP
-a.setSkin('default'); a.setStoryLevel(29); a.startGame(); step(16.7);
-a.setBossHP(Math.floor(a.bossMaxHP * 0.5));
-step(16.7);
-assert(a.bossPhase2Announced === true, 'boss phase 2 triggers at 50% HP');
+### 4.6. Prompt 1 đoạn copy gửi thẳng cho AI thực thi
 
-// 8. Android back handler
-assert(win.jbHandleBack() === true && a.panel === 'pause', 'back during play opens pause');
-assert(win.jbHandleBack() === true && a.panel === null, 'back closes pause');
-
-// 9. Update URL safety
-assert(a.compareVer('1.3-beta', '1.2') > 0, 'compareVer handles pre-release suffix');
-assert(a.isSafeHttpsUrl('javascript:alert(1)') === false, 'rejects non-https update url');
-
-console.log('PASS: audit_suite (all 9 groups)');
+```text
+Hãy thực hiện nâng cấp Jupiter Bird 2011 từ v2.0 lên v3.0 theo ĐÚNG từng bước trong file
+/storage/emulated/0/Agents/Opencode/JupiterBird/flappy/UPGRADE_MASTER_PLAN.md.
+Bắt đầu từ Task P0.1, đọc kỹ PHẦN 0 (10 luật tuyệt đối & 12 bẫy chết người) trước khi sửa.
+Làm tuần tự từng task (P0.1 -> P8.5), không bỏ qua task nào, không sáng tạo sai đặc tả.
+Sau mỗi Phase phải chạy `node tests/smoke.js && node tests/i18n.js && node tests/audit_suite.js`
+đạt 100% PASS, tick [x] checklist ở mục 0.5, rồi mới `git commit`.
+Tuyệt đối KHÔNG `git push` hoặc tạo Release khi chưa hỏi tôi.
+Nếu gặp bẫy hoặc lỗi test không rõ nguyên nhân, dừng lại kiểm tra đúng dòng code và báo cáo ngắn gọn.
 ```
 
 ---
 
-### 6.9. Prompt ngắn để giao cho AI yếu hơn bắt đầu đúng Phase
+## PHẦN 5 — BỔ SUNG CHÍNH THỨC (BẢN CHỈNH SỬA `v2.0` — KHÔNG THAY THẾ PHẦN 0→4)
 
-Khi chuyển giao file này cho AI yếu hơn thực thi, người dùng chỉ cần nhắn:
+> **QUY TẮC ƯU TIÊN CAO NHẤT CHO PHẦN 5:**
+> Các yêu cầu dưới đây được **bổ sung thêm** vào kế hoạch trên theo yêu cầu trực tiếp của user (ngày `2026-12-21`). **KHÔNG xóa, KHÔNG bỏ qua** bất kỳ task nào từ `P0.1 → P8.3`. Riêng phần **version ở `P8.4` / `P8.5`** phải **tuân theo Mục 5.0** dưới đây!
 
-> *"Đọc kỹ `flappy/UPGRADE_MASTER_PLAN.md` (đặc biệt PHẦN 0 — 15 bẫy chí mạng và giao thức 6 bước). Thực hiện lần lượt từng Task bắt đầu từ **P0.1**. Hoàn thành xong Task nào thì chạy test kiểm chứng, tick `[x]` trong Mục 0.4 và báo cáo ngắn rồi mới qua Task tiếp theo. TUYỆT ĐỐI không `git push` khi chưa hỏi tôi."*
+### 5.0. Hiệu chỉnh Phiên bản — GIỮ NGUYÊN `v2.0` (`versionCode: 4`)
+
+- **KHÔNG bump lên `3.0` / `versionCode: 5`!** Toàn bộ nâng cấp trong sổ tay này là **bản chỉnh sửa hoàn thiện của `v2.0`**.
+- `flappy/version.json` giữ nguyên:
+  ```json
+  {"version":"2.0","versionCode":4,"url":"https://github.com/Dat-12/JupiterBird/releases/tag/v2.0","note":"JupiterBird v2.0 (Revised) - Cinematic Hazards, Cosmos UI Consistency, Car-Brake L28, 10 Story Mechanics, Boss 30 Rebalance, Mystery Confirm & 32 Tiered Skins"}
+  ```
+- `flappy/assets/js/15_update_main.js`: giữ nguyên `var CURRENT_VERSION = '2.0';`.
+- Thông điệp commit cuối cùng ở `P8.5` (và sau Phase 9–11): dùng tiền tố `fix(v2.0-rev): ...` (KHÔNG dùng `release(v3.0)`!).
+- Checklist bổ sung (tick `[x]` khi hoàn tất):
+  - [ ] `P9.1` Đồng bộ `drawDeadPanel()` sang `uiPalette()` + tăng độ tương phản nút `CHẠM ĐỂ CHƠI LẠI`
+  - [ ] `P9.2` Đồng bộ `drawStoryCard()` (cả `clear`, `intro`, `end`) sang `uiPalette()` — KHÔNG ép giấy vàng `#fdf5d8` khi chọn `cosmos`!
+  - [ ] `P9.3` Đồng bộ `drawLevelSelect()` sang `uiPalette()`
+  - [ ] `P9.4` Đồng bộ khung ngoài, scrim, nút `‹`/`›` của `drawJournalPanel()` sang `uiPalette()`
+  - [ ] `P9.5` Audit sạch mọi mã màu `#fdf5d8` / `#fff7dd` / `#0d0a14` cứng còn sót ở UI panel
+  - [ ] `P10.1` Giảm tốc độ nền Màn 28 (`STORY_LEVELS[27].speed`): `1.02 → 0.82`
+  - [ ] `P10.2` Chuyển phanh Màn 28 sang giảm tốc mạnh có quán tính như phanh đĩa xe (`brakeFactor` ease-out `~0.42s` dừng hẳn, thả `~0.50s` tăng tốc lại)
+  - [ ] `P10.3` Thêm FX phanh (mũi chim chúi nhẹ, khói/tia lửa ma sát sau thân chim, vòng màu nhiệt trên nút `PHANH`)
+  - [ ] `P10.4` Cập nhật test Màn 28 kiểm tra tốc độ giảm mượt thay vì về `0` ngay frame đầu
+  - [ ] `P11.1` Khai báo `MECHANIC_HINTS` (VI + EN) cho toàn bộ 13 cơ chế (10 mới + 3 cũ Màn 27/28/30)
+  - [ ] `P11.2` Hiển thị badge **luật chơi cơ chế đặc biệt** ngay trên thẻ chọn độ khó (`drawStoryCard()` khi `c.kind === 'intro'`, tự giãn `bh` không chồng chữ!)
+  - [ ] `P11.3` Gắn metadata cơ chế cho các màn tương ứng trong `STORY_LEVELS` (`assets/js/04_story_data.js`)
+  - [ ] `P11.4` Lập trình toàn bộ **10 cơ chế mới**, trong đó **Màn 24 "Ba tiếng gõ"** (`rhythm`: 2 tiếng báo → tiếng thứ 3 sập đá + vỗ đúng nhịp nhận +1 khiên sóng âm!)
+  - [ ] `P11.5` Viết test cho `cosmos` theme panel, phanh quán tính Màn 28, nhịp "Ba tiếng gõ" Màn 24, và hiển thị badge luật chơi ở menu chọn độ khó; chạy `smoke.js && i18n.js && audit_suite.js` = 100% PASS!
 
 ---
 
-*Hết tài liệu. Mọi line number, hàm, bug và assertion được kiểm chứng trực tiếp trên codebase ngày 2026-12-21.*
+### 5.1. PHASE 9 — Đồng bộ 100% UI Theme `cosmos` / `classic` (`V2R-01 → V2R-05`)
+
+> **Lỗi đã xác nhận từ ảnh chụp mới (`drawDeadPanel`):** Người chơi đang bật theme **`cosmos`** (nền trời tối tím-vũ trụ), nhưng khi thua hiện ra bảng **kem giấy vàng `#fdf5d8` của `classic`** và chữ `CHẠM ĐỂ CHƠI LẠI` mờ nhạt cực khó đọc! Khi thắng màn (`drawStoryCard`), biến `var paper = clear;` cũng luôn ép về `#fdf5d8`!
+
+#### Task `P9.1` — Đồng bộ `drawDeadPanel()` sang `uiPalette()`
+- **File:** `assets/js/13_ui_draw.js` (dòng 944–1065).
+- **Quy tắc sửa:**
+  1. Thêm `var P = uiPalette(); var classic = gfx.visualTheme === 'classic';` ngay đầu hàm `drawDeadPanel()`.
+  2. Thay toàn bộ màu cứng:
+     - Nền panel: `ctx.fillStyle = P.panelBg;` · Viền ngoài: `ctx.strokeStyle = P.panelBorder;` · Viền trong: `ctx.strokeStyle = P.panelInner;`
+     - Tiêu đề `GAME OVER` / `MÀN X THẤT BẠI`: `drawText(..., P.accent, P.accentEdge);`
+     - Lý do chết (`Chim rơi vào mây bão!`,...): `P.textSecondary`
+     - Đường kẻ ngang: `P.panelInner`
+     - Nhãn (`ĐIỂM`, `KỶ LỤC`, `MÀN`, `TIẾN ĐỘ`, `THỜI GIAN`, `ĐỘ KHÓ`): `P.textSecondary`
+     - Giá trị số lớn (`0`, `67`,...): `P.textPrimary` với stroke `classic ? '#5a4a2a' : 'rgba(6,3,16,0.85)'` (để rõ sắc nét trên cả nền tối `cosmos` lẫn nền kem `classic`!).
+     - Xu thưởng (`+runCoins`): `P.gold`
+     - **Sửa triệt để nút `CHẠM ĐỂ CHƠI LẠI` mờ:**
+       - Đổi biên độ nhịp thở `a` từ `0.55 + 0.45 * sin(...)` (bị mờ đục xuống 0.1!) thành **`0.82 + 0.18 * Math.sin(time * 4.5)`**.
+       - Nền pill: `classic ? 'rgba(90,58,26,0.82)' : 'rgba(255,159,67,0.22)'`, viền `1.5px` màu `P.accent`, chữ **`#ffffff`** với stroke `P.accentEdge` → **rõ nét 100% ở mọi khoảnh khắc!**
+     - Nút `CHỌN MÀN` / `QUAY VỀ MENU`: dùng `drawPanelButton(r, label, primary ? P.accent : P.muted, primary ? P.accentEdge : P.mutedEdge, 13)` (đồng bộ hoàn toàn với Pause/Settings/Skin!).
+- **Tiêu chí xong:** Ở `gfx.visualTheme = 'cosmos'`, menu thua là **bảng tím vũ trụ tối `#161028` viền sáng `#6a55a8`**, chữ trắng sắc nét; ở `classic`, vẫn là bảng kem vàng `#fdf5d8` đẹp đẽ!
+
+#### Task `P9.2` — Đồng bộ `drawStoryCard()` (Thắng / Giới thiệu / Kết thúc) sang `uiPalette()`
+- **File:** `assets/js/13_ui_draw.js` (dòng 1344–1460).
+- **Code cũ (lỗi):**
+  ```js
+  var paper = clear;
+  ctx.fillStyle = paper ? '#fdf5d8' : '#0d0a14';
+  ctx.strokeStyle = paper ? '#c9b46a' : '#c99a4a';
+  ```
+- **Sửa thành:**
+  ```js
+  var P = uiPalette();
+  var classic = gfx.visualTheme === 'classic';
+  var paper = clear && classic;
+  ctx.fillStyle = P.backdrop;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+  // Bóng đổ + thẻ panel dùng đúng palette hiện hành:
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  rr(L.bx + 4, L.by + 6, L.bw, L.bh, 16);
+  ctx.fill();
+  ctx.fillStyle = paper ? '#fdf5d8' : P.panelBg;
+  ctx.strokeStyle = clear ? (classic ? '#c9b46a' : P.gold) : P.panelBorder;
+  ctx.lineWidth = 2.5;
+  rr(L.bx, L.by, L.bw, L.bh, 16);
+  ctx.fill();
+  ctx.stroke();
+  var titleColor = paper ? '#8a4a12' : (clear ? P.gold : P.accent);
+  var ink = P.textPrimary;
+  var subColor = P.textSecondary;
+  ```
+  - Cập nhật đường kẻ chia, nút `BẮT ĐẦU` / `MÀN TIẾP THEO` / `CHƠI LẠI` / `MENU CHÍNH` / các nút `DỄ`/`VỪA`/`KHÓ` chưa chọn (`rgba(255,255,255,0.06)` trên `cosmos`, `rgba(0,0,0,0.05)` trên `classic`) đều theo `P`!
+- **Tiêu chí xong:** Thắng màn ở chế độ `cosmos` hiện thẻ **tím vũ trụ tối viền vàng `#ffd75e` + sao rực rỡ** — đồng bộ tuyệt đối 100%!
+
+#### Task `P9.3` — Đồng bộ `drawLevelSelect()` sang `uiPalette()`
+- **File:** `assets/js/13_ui_draw.js` (dòng 1166–1260).
+- Thay `rgba(0,0,0,0.66)`, `#0d0a14`, `#c99a4a`, `#ffe9b0`, `#efe2c4` cứng bằng `P.backdrop`, `P.panelBg`, `P.panelBorder`, `P.accent`, `P.textPrimary`, `P.textSecondary` (vẫn giữ màu riêng của từng Chương `chapterColor(i)` cho vạch viền trái mỗi ô màn!).
+
+#### Task `P9.4` — Đồng bộ khung ngoài & điều hướng `drawJournalPanel()` sang `uiPalette()`
+- **File:** `assets/js/13_ui_draw.js` (dòng 1645–1708).
+- Scrim nền dùng `P.backdrop`; tiêu đề dùng `P.accent`; nút `‹` / `›` dùng `P.muted`/`P.accent` theo `uiPalette()`; trên `cosmos` có thể giữ bìa da nâu cổ điển + viền ánh tím/vàng hài hoà với trang giấy bên trong.
+
+#### Task `P9.5` — Audit toàn bộ màu nền cứng trong `assets/js/13_ui_draw.js`
+- Chạy:
+  ```bash
+  cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
+  grep -nE "#fdf5d8|#fff7dd|#0d0a14|#c9b46a" assets/js/13_ui_draw.js
+  ```
+- Mọi kết quả còn lại **chỉ được phép** nằm trong nhánh `classic ? ... : ...` hoặc `paper ? ... : ...` (khi `classic === true`)!
+
+---
+
+### 5.2. PHASE 10 — Phanh đĩa xe có quán tính & giảm tốc Màn 28 (`V2R-06`, `V2R-07`)
+
+> **Cảm giác người chơi mục tiêu:** Màn 28 (`Hàm Răng Khoá`) chậm lại đầm tay hơn (`1.02 → 0.82`); giữ `PHANH` **giảm tốc mạnh theo quán tính rồi mới dừng hẳn** (`~0.42s` giống phanh đĩa xe hơi!), thả ra tăng tốc mượt lại (`~0.50s`), có khói/tia lửa phanh + mũi chim hơi chúi nhẹ!
+
+#### Task `P10.1` — Giảm tốc độ nền Màn 28
+- **File:** `assets/js/04_story_data.js` (dòng 282, màn `Hàm Răng Khoá`, `STORY_LEVELS[27]`):
+  - Đổi `speed: 1.02` → **`speed: 0.82`**.
+
+#### Task `P10.2` — Vật lý `brakeFactor` mượt như phanh xe
+- **File 1:** `assets/js/05_state.js` (ngay sau `brakeEnergy`):
+  ```js
+  var brakeFactor = 1; // 1 = chạy bình thường, 0 = dừng hẳn (giảm tốc mượt như phanh xe)
+  var BRAKE_DECEL_TIME = 0.42; // giữ PHANH ~0.42s để dừng hẳn
+  var BRAKE_ACCEL_TIME = 0.50; // thả PHANH ~0.50s để tăng tốc lại
+  ```
+- **File 2:** `assets/js/09_world.js` (ngay sau `brakeEnergy = 1;`):
+  ```js
+  brakeFactor = 1;
+  ```
+- **File 3:** `assets/js/15_update_main.js` (dòng 92–94, thay dòng `if (braking) worldSpeed = 0;`):
+  ```js
+    if (level && level.boss === 'jaw') {
+      if (braking) {
+        // Phanh đĩa xe: giảm mạnh ban đầu (cảm giác ăn phanh), rồi ghìm êm về 0.
+        var decel = (2.6 + (1 - brakeFactor) * 1.4) / BRAKE_DECEL_TIME;
+        brakeFactor = Math.max(0, brakeFactor - dt * Math.min(decel, 3.2) * (0.45 + 0.55 * brakeFactor));
+        // Ép dừng sạch trong ~0.42s tránh trôi mãi ở 0.01
+        if (brakeFactor < 0.03) brakeFactor = 0;
+        // Dựng khói/tia lửa ma sát phanh khi đang hãm tốc
+        if (brakeFactor > 0.05 && Math.random() < dt * 28) {
+          spawnCrumbs(1, ['#ffd39a', '#cfd8e3', '#ff8a4d'], {
+            x: bird.x - 8, y: bird.y + 8,
+            vx0: -120 * brakeFactor - 35, vx1: -40 * brakeFactor - 15,
+            vy0: -18, vy1: 28, life: 0.35, s: 0.75, shape: 'circle'
+          });
+        }
+      } else {
+        // Thả phanh: hồi tốc êm có quán tính
+        brakeFactor = Math.min(1, brakeFactor + dt / BRAKE_ACCEL_TIME);
+      }
+      worldSpeed *= brakeFactor;
+    } else {
+      brakeFactor = 1;
+    }
+  ```
+  *(Kiểm tra toán học tích phân nhanh: với `dt = 0.016s`, `brakeFactor` đi từ `1.0 → ~0.35` trong `0.15s`, `→ ~0.10` trong `0.28s`, và chạm `0` ở `~0.42s` — cảm giác **ăn phanh gắt đầu rồi đầm êm về đứng yên** cực kỳ thật tay!)*
+
+#### Task `P10.3` — Phản hồi thị giác: mũi chim chúi nhẹ + vòng nhiệt nút `PHANH`
+- **File 1:** `assets/js/11_render_world.js` (khi vẽ `drawBird(bird.x, bird.y, bird.rot, wing, stunned > 0)`):
+  - Nếu `level && level.boss === 'jaw' && brakeFactor < 0.98`: cộng thêm góc chúi nhẹ **`(1 - brakeFactor) * (brakeHeld || brakeKeyHeld ? 0.14 : 0.04)`** (chỉ ảnh hưởng hiển thị, KHÔNG đổi vật lý rơi!).
+- **File 2:** `assets/js/10_boss.js` (dòng ~2290–2310 nơi vẽ nút `PHANH`):
+  - Hiển thị màu viền & tia nhiệt dựa trên mức ăn phanh `1 - brakeFactor` (vàng khi đang hãm → đỏ cam rực khi gần dừng hẳn / năng lượng thấp).
+
+#### Task `P10.4` — Cập nhật test phanh Màn 28
+- Tìm `grep -n "brake\|PHANH\|jaw" tests/smoke.js`: nếu có assert kiểm tra thế giới dừng ngay ở frame đầu khi giữ `PHANH`, đổi thành kiểm tra **`worldSpeed` giảm mạnh khi giữ `PHANH` trong 0.2s và về `0` sau `0.5s`**, rồi hồi tốc khi thả ra!
+
+---
+
+### 5.3. PHASE 11 — 10 Cơ chế gameplay mới rải rác 30 màn + Luật chơi trên thẻ chọn độ khó (`V2R-08 → V2R-18`)
+
+#### 5.3.1. Bản đồ phân bổ cơ chế toàn bộ 30 màn Story
+
+| Màn | Tên | Chương | Cơ chế đặc biệt (key) | Luật chơi hiển thị ở thẻ chọn độ khó |
+|---|---|---|---|---|
+| 1 | Cape Canaveral | I | *(thuần dễ học)* | — |
+| 2 | Khoang Nhiên Liệu | I | *(thuần dễ học + vệ tinh nhẹ)* | — |
+| 3 | **Callisto** | I | `lowGrav` | `Trọng lực yếu`: rơi chậm & lượn xa hơn 28% |
+| 4 | **39 Giây Cuối** | I | `alarmStrobe` | `Báo động đỏ`: đếm ngược gấp gáp, 10s cuối nháy cảnh báo nhanh |
+| 5 | **Sơ Tán** | I | `crosswind` | `Gió bão ngang`: luồng gió đổi chiều đẩy chim theo chu kỳ |
+| 6 | **Xác Tàu Bỏ Hoang** | I | `blackout` | `Đèn pha khoang tối`: tầm nhìn hẹp trong hình nón ánh sáng |
+| 7 | Khoang Lạc | II | *(thuần + săn kỷ vật)* | — |
+| 8 | **Khoang Máy** | II | `driftPipes` | `Cột trượt nhịp`: khe hở dao động lên xuống theo chu kỳ |
+| 9 | **Tín Hiệu Từ Europa** | II | `sonar` | `Sóng Sonar`: phát xung quét làm hiện chướng ngại vật phía trước |
+| 10 | Buồng Khoa Học | II | *(thuần + săn kỷ vật)* | — |
+| 11 | **Xác Đội Tìm Kiếm** | II | `sonar` | `Sóng Sonar`: quét rõ mảnh vỡ & thiên thạch trong sương mù |
+| 12 | **Cánh Cổng Băng** | II | `lowGrav` | `Trọng lực yếu`: băng mỏng làm chim bay bổng & khó ghìm hơn |
+| 13 | **Hầm Nhiên Liệu** | II | `driftPipes` | `Cột trượt nhịp`: ống máy rung chuyển theo nhịp động cơ |
+| 14 | Buồng Lái | II | *(keys dồn dập)* | — |
+| 15 | **Dấu Vết Đỏ** | III | `thermal` | `Dòng khí nhiệt`: cột khí ấm nâng nhẹ chim khi bay xuyên qua |
+| 16 | **Vành Mây Sét** | III | `crosswind` | `Gió bão ngang`: gió sét thổi giật từng đợt có vệt gió báo trước |
+| 17 | Tín Hiệu Từ Trái Đất | III | *(noPipes + satellite dày)* | — |
+| 18 | **Khoang Ký Ức** | III | `invGravPulse` | `Đảo trọng lực`: có báo trước rồi đảo lực hút trong 2.2s |
+| 19 | Hộp Đen Thứ Hai | III | *(noPipes + plasma/bolts)* | — |
+| 20 | Mặt Trận Cuối | III | *(đại tiệc hazard)* | — |
+| 21 | **Trang Xé Rời** | IV | `blackout` | `Đèn pha khoang tối`: chiếu sáng hình nón qua khoang cháy |
+| 22 | **Giọng Còn Sót** | IV | `mirage` | `Ảo ảnh nhiễu`: bóng Keys mờ vô hại xuất hiện gây nhiễu |
+| 23 | **Lối Xuống** | IV | `mirage` | `Ảo ảnh nhiễu`: phân biệt bóng Keys mờ với Keys thật đang săn |
+| 24 | **Đáy Hố** | IV | **`rhythm` (Ba tiếng gõ!)** | **`Ba tiếng gõ`**: 2 tiếng báo → tiếng 3 sập đá! Vỗ đúng nhịp nhận khiên! |
+| 25 | **Giao Kèo** | IV | `thermal` | `Dòng khí nhiệt`: luồng hơi nóng đáy hố đẩy bổng chim lên |
+| 26 | **Khe Nứt Đỏ** | IV | `invGravPulse` | `Đảo trọng lực`: khe nứt hút ngược trong 2.2s (có mũi tên báo!) |
+| 27 | **Vòng Thép** | IV | `ring` *(boss cũ)* | `Cổng thép 3D`: luồn đúng tâm vòng; chạm vành là tử nạn |
+| 28 | **Hàm Răng Khoá** | IV | `jaw` *(nâng cấp phanh xe!)* | `Phanh đĩa`: giữ PHANH giảm tốc mượt rồi dừng chờ hàm mở |
+| 29 | Lối Thoát Cuối | IV | *(noPipes nước rút)* | — |
+| 30 | **Chìa Khóa Đỏ** | IV | `key` *(Boss cuối!)* | `Boss cuối`: né đòn lửa có khe hở & dẫn chìa vàng vào 3 ổ khoá |
+
+#### Task `P11.1` — Khai báo `MECHANIC_HINTS` & helper `levelMechanicKey(cfg)` (`assets/js/04_story_data.js`)
+
+```js
+  var MECHANIC_HINTS = {
+    lowGrav:      { icon: '🪶', title: 'Trọng lực yếu',       desc: 'Rơi chậm và lượn xa hơn 28%.' },
+    alarmStrobe:  { icon: '🚨', title: 'Báo động đỏ',         desc: '10s cuối nháy cảnh báo tăng nhịp.' },
+    crosswind:    { icon: '💨', title: 'Gió bão ngang',       desc: 'Gió đổi chiều đẩy nhẹ chim theo đợt.' },
+    blackout:     { icon: '🔦', title: 'Đèn pha khoang tối',  desc: 'Tầm nhìn giới hạn trong nón đèn.' },
+    driftPipes:   { icon: '↕',  title: 'Cột trượt nhịp',      desc: 'Khe cột trôi lên xuống theo sóng sin.' },
+    sonar:        { icon: '📡', title: 'Sóng Sonar',          desc: 'Xung quét làm lộ vật cản phía trước.' },
+    thermal:      { icon: '♨',  title: 'Dòng khí nhiệt',      desc: 'Cột khí ấm nâng nhẹ chim khi đi qua.' },
+    invGravPulse: { icon: '⇅',  title: 'Đảo trọng lực',       desc: 'Có báo trước rồi đảo lực hút 2.2s.' },
+    mirage:       { icon: '👻', title: 'Ảo ảnh nhiễu',        desc: 'Bóng Keys mờ là giả, Keys sáng là thật.' },
+    rhythm:       { icon: '🔔', title: 'Ba tiếng gõ',         desc: 'Tiếng 3 sập đá! Vỗ đúng nhịp nhận khiên!' },
+    ring:         { icon: '◎',  title: 'Cổng thép 3D',        desc: 'Luồn qua tâm vòng, chạm vành là thua.' },
+    jaw:          { icon: '🛑', title: 'Phanh đĩa',           desc: 'Giữ PHANH hãm tốc mượt rồi dừng hẳn.' },
+    key:          { icon: '🗝', title: 'Boss Chìa Khoá Đỏ',   desc: 'Dẫn chìa vàng vào ổ khoá, né khe lửa.' }
+  };
+
+  function levelMechanicKey(cfg) {
+    if (!cfg) return null;
+    if (cfg.boss === 'key') return 'key';
+    if (cfg.boss === 'jaw') return 'jaw';
+    if (cfg.boss === 'rings') return 'ring';
+    if (cfg.rhythm) return 'rhythm';
+    return cfg.mechanic || null;
+  }
+```
+> **Nhớ thêm toàn bộ `title` & `desc` tiếng Việt trên vào `STRINGS.en` trong `assets/js/02_i18n.js`!**
+> **Lưu ý an toàn font:** Nếu trên WebView cũ emoji có nguy cơ vẽ xấu, có thể thay bằng ký hiệu hình học/Unicode gọn như `◈`, `!`, `≈`, `◉`, `↕`, `◎`, `♨`, `⇅`, `◇`, `♪`, `○`, `■`, `✦` (hoặc vẽ icon nhỏ Canvas2D!). Khuyến nghị **không phụ thuộc emoji** để đồng bộ phong cách Cosmos!
+
+#### Task `P11.2` — Hiển thị badge **luật chơi cơ chế đặc biệt** ngay trên thẻ chọn độ khó (`drawStoryCard()` + `storyCardLayout()`)
+- **File:** `assets/js/13_ui_draw.js` (`storyCardLayout()` dòng ~1290–1340 và `drawStoryCard()` dòng ~1420–1455).
+- **Thiết kế bố cục:**
+  - Khi `c.kind === 'intro'` và `var mk = levelMechanicKey(L.cfg)` tồn tại:
+    - Tính `hintLines = wrapText(tr(MECHANIC_HINTS[mk].desc), bw - 54, 8.5)` (tối đa 2 dòng).
+    - Chiều cao hộp badge: `hintH = 22 + hintLines.length * 12`.
+    - Cộng `hintH + 10` vào `L.bh`, đặt `L.mechRect = { x: bx + 18, y: L.by + 78 + lines.length * lh + 8, w: bw - 36, h: hintH }`.
+    - Đẩy `diffY = L.mechRect.y + hintH + 22` và `L.start.y = diffY + 72`! (Kiểm tra `L.bh <= H - 24` để không bao giờ tràn màn nhỏ!)
+  - Trong `drawStoryCard()`:
+    - Vẽ hộp `L.mechRect` nền `P.panelInner` (trên `cosmos`: `rgba(110,85,200,0.16)`, viền `P.info` / `P.accent` `1.4px`).
+    - Dòng 1: `tr('CƠ CHẾ:') + ' ' + tr(h.title)` màu `P.gold`, chữ đậm `9px`.
+    - Dòng 2+: `hintLines` màu `P.textPrimary`, `8.5px`.
+- **Tiêu chí xong:** Mở bất kỳ màn nào có cơ chế đặc biệt (như Màn 3, 24, 27, 28, 30) đều đọc được rõ ràng luật chơi ngay trên thẻ trước khi bấm `BẮT ĐẦU`!
+
+#### Task `P11.3` — Gắn `mechanic: '...'` vào `STORY_LEVELS` (`assets/js/04_story_data.js`)
+- Thêm đúng key vào các index (0-based):
+  - `[2]` Màn 3: `mechanic: 'lowGrav'`
+  - `[3]` Màn 4: `mechanic: 'alarmStrobe'`
+  - `[4]` Màn 5: `mechanic: 'crosswind'`
+  - `[5]` Màn 6: `mechanic: 'blackout'`
+  - `[7]` Màn 8: `mechanic: 'driftPipes'`
+  - `[8]` Màn 9: `mechanic: 'sonar'`
+  - `[10]` Màn 11: `mechanic: 'sonar'`
+  - `[11]` Màn 12: `mechanic: 'lowGrav'`
+  - `[12]` Màn 13: `mechanic: 'driftPipes'`
+  - `[14]` Màn 15: `mechanic: 'thermal'`
+  - `[15]` Màn 16: `mechanic: 'crosswind'`
+  - `[17]` Màn 18: `mechanic: 'invGravPulse'`
+  - `[20]` Màn 21: `mechanic: 'blackout'`
+  - `[21]` Màn 22: `mechanic: 'mirage'`
+  - `[22]` Màn 23: `mechanic: 'mirage'`
+  - `[23]` Màn 24: đã có `rhythm: true`!
+  - `[24]` Màn 25: `mechanic: 'thermal'`
+  - `[25]` Màn 26: `mechanic: 'invGravPulse'`
+  - *(Màn 27, 28, 30 tự động lấy từ `boss: 'rings' | 'jaw' | 'key'`!)*
+
+#### Task `P11.4` — Lập trình chi tiết 10 cơ chế gameplay (gọn, sạch, 60 FPS!)
+- **State mới** trong `assets/js/05_state.js` (reset hết trong `startGame()` ở `09_world.js`!):
+  ```js
+  var knockCycleT = 0;         // Màn 24: chu kỳ 1.8s
+  var knockStage = -1;         // -1/0/1/2 trong chu kỳ hiện tại
+  var knockShieldUntil = 0;    // > time khi vỗ trúng nhịp tiếng thứ 3
+  var knockLastBonusCycle = -1;
+  var knockCycleCount = 0;
+  var sonarWaveT = 0;          // Màn 9/11: sóng sonar lan ra mỗi 1.7s
+  var invGravPhase = 'off';    // Màn 18/26: 'off' | 'warn' | 'on'
+  var invGravTimer = 0;
+  var windDir = 1;             // Màn 5/16: hướng gió ngang
+  var thermalCols = [];        // Màn 15/25: cột khí nhiệt
+  var mirageKeys = [];         // Màn 22/23: bóng Keys ảo ảnh vô hại
+  ```
+- **Triển khai từng cơ chế ngắn gọn, chuẩn xác:**
+  1. **`lowGrav` (Màn 3, 12):** Nhân trọng lực `GRAVITY * 0.72` (và lực vỗ `FLAP * 0.88` cho không bị bay chạm trần quá dễ!).
+  2. **`alarmStrobe` (Màn 4):** Trong 10s cuối (`levelTimer <= 10`), viền màn hình chớp đỏ theo nhịp tăng dần + phát tiếng cảnh báo nhẹ mỗi giây!
+  3. **`crosswind` (Màn 5, 16):** Đổi `windDir = Math.sin(time * 0.55) >= 0 ? 1 : -1`; tác dụng lực gió đứng/ngang nhẹ lên tốc độ trôi của `bird.y` hoặc tốc độ thế giới `±14%` + vẽ **vệt gió mảnh** nghiêng bay theo chiều gió!
+  4. **`blackout` (Màn 6, 21):** Phủ lớp bóng tối `rgba(6,4,16,0.62)` lên thế giới và **tạo vùng sáng đèn pha hình nón** phát ra từ trước mặt chim (dùng `RadialGradient` sáng ở giữa + trong suốt thay vì `destination-out` trên main canvas để tránh xóa nhầm nền WebView — hoặc vẽ trực tiếp 1 radial scrim tối xung quanh chim: trong `r=75px` alpha `0`, ngoài `r=210px` alpha `0.68`!).
+  5. **`sonar` (Màn 9, 11):** Phủ sương xanh tối nhẹ `0.48` phía bên phải `bird.x + 115`; mỗi `1.7s` phát 1 **vòng sóng sonar cyan** nở rộng từ chim (`r: 18 → 340px`), khi mép sóng đi qua vật cản thì bừng viền phát sáng sáng rõ trong `0.9s`!
+  6. **`driftPipes` (Màn 8, 13):** Khi cập nhật `pipes`, mỗi cột có `p.baseGapY` và dịch mượt `p.gapY = p.baseGapY + Math.sin(time * 1.65 + p.x * 0.01) * 32` (giữ kẹp an toàn trong `[110, FLOOR - 110]`).
+  7. **`thermal` (Màn 15, 25):** Spawn 1–2 cột khí nhiệt thẳng đứng (rộng `62px`, vẽ dải hạt hơi nóng bay lên mờ màu cam-vàng) trôi theo thế giới; khi `bird.x` nằm trong cột, cộng lực nâng `bird.vy -= 420 * dt` (tạo cảm giác lướt nhiệt cực sướng!).
+  8. **`invGravPulse` (Màn 18, 26):** Chu kỳ `11s`: `0..7.6s` bình thường (`'off'`), `7.6..8.8s` cảnh báo (`'warn'` + hiện mũi tên `⇅` trên đầu chim + tiếng báo), `8.8..11.0s` đảo nhẹ trọng lực (`'on'`: `bird.vy -= GRAVITY * 1.35 * dt` — cảm giác bay ngược kiểm soát được bằng tap nhẹ hạ xuống, hoặc trọng lực ngược `-0.55 * GRAVITY` để **không làm người chơi chết oan**!). *Khuyến nghị chắc chắn cho AI yếu: ở pha `'on'`, đảo `gravity` thành `-0.48 * GRAVITY` và tap vẫn đẩy lên/ổn định nhẹ — luôn ghi rõ hướng trên màn hình!*
+  9. **`mirage` (Màn 22, 23):** Mỗi `3.5s` spawn 1 bóng Keys mờ (`alpha = 0.28 + 0.14 * sin(...)`, viền tím nhiễu nhẹ, rung ngang nhẹ) trôi ngang từ phải sang trái — **0 sát thương, chỉ làm hồi hộp tâm lý**! Khi đến gần chim, nó vỡ tan thành hạt bụi tím.
+  10. **`rhythm` — "Ba tiếng gõ" (Màn 24 `Đáy Hố` — ĐÃ CHỐT với user!):**
+      - Thay đoạn cũ trong `assets/js/15_update_main.js:63–72` bằng:
+        ```js
+        if (mode === 'story' && level && level.rhythm && state === 'play' && introDone()) {
+          var prevT = knockCycleT;
+          knockCycleT += dt;
+          if (knockCycleT >= 1.8) {
+            knockCycleT -= 1.8;
+            knockCycleCount++;
+            knockStage = -1;
+          }
+          // Tiếng 1 (0.00s) & Tiếng 2 (0.36s): báo nhịp, chớp đỏ vách đá + vòng thu nhỏ quanh chim
+          if (knockCycleT >= 0.0 && knockStage < 0) {
+            knockStage = 0;
+            sfxKnock();
+            shakeScreen(0.08);
+          } else if (knockCycleT >= 0.36 && knockStage < 1) {
+            knockStage = 1;
+            sfxKnock();
+            shakeScreen(0.11);
+          } else if (knockCycleT >= 0.72 && knockStage < 2) {
+            // Tiếng 3 (0.72s): BÙM! Đợt đá vụn sập đúng nhịp từ trần!
+            knockStage = 2;
+            sfxKnock();
+            shakeScreen(0.26);
+            // Thả 1 thiên thạch/đá vụn phía trước có khe an toàn theo độ cao chim
+            if (hazards.length < 6) {
+              var safeY = clamp(bird.y + rand(-60, 60), 110, FLOOR - 110);
+              var rockY = safeY < H * 0.5 ? safeY + 135 : safeY - 135;
+              spawnHazard(W + 46, clamp(rockY, 85, FLOOR - 85), 'meteor');
+            }
+          }
+        }
+        ```
+      - **Hook thưởng kỹ năng khi vỗ cánh (`flap()` trong `assets/js/14_input.js` hoặc `09_world.js`):**
+        ```js
+        if (mode === 'story' && level && level.rhythm && state === 'play' && introDone()) {
+          if (Math.abs(knockCycleT - 0.72) <= 0.16 && knockLastBonusCycle !== knockCycleCount) {
+            knockLastBonusCycle = knockCycleCount;
+            knockShieldUntil = time + 2.5; // +1 khiên sóng âm miễn 1 va đá vụn!
+            sfxRingCombo(2);
+            spawnBurst(bird.x, bird.y, '#7ee8ff', tr('NHỊP CHUẨN!'));
+            showToast(tr('NHỊP CHUẨN! +KHIÊN'), '#7ee8ff');
+          }
+        }
+        ```
+      - **Chặn sát thương đá vụn khi còn `knockShieldUntil > time`:** trong `hitHazard()` (`09_world.js`), nếu `knockShieldUntil > time && (h.type === 'meteor' || h.type === 'shards')`, tiêu hao `knockShieldUntil = 0`, phá viên đá + `spawnBurst` cyan + `shakeScreen(0.18)` + miễn hoàn toàn sát thương!
+      - **Hiển thị trực quan trong `10_boss.js` (cạnh dòng `2312` cũ):** vẽ **vòng tròn nhịp đồng tâm thu nhỏ dần về `bird`** từ `0.0s → 0.72s` (trắng → cam → cyan đúng cửa sổ `0.56..0.88s` để người chơi bấm **100% theo cảm giác thị giác lẫn âm thanh**!), 3 chấm nhịp nhỏ dưới thanh tiến độ (`● ● ●`), và vòng khiên sóng âm cyan quanh chim khi `knockShieldUntil > time`!
+
+#### Task `P11.5` — Kiểm tra Test & Bổ sung `STRINGS.en` cho toàn bộ Phần 5
+- Bổ sung vào `STRINGS.en` (`assets/js/02_i18n.js`) các chuỗi mới:
+  - `"CƠ CHẾ:"`, `"NHỊP CHUẨN!"`, `"NHỊP CHUẨN! +KHIÊN"`
+  - Tất cả 13 cặp `title` & `desc` trong `MECHANIC_HINTS` ở Task `P11.1`!
+- Thêm các assert tự động vào `tests/audit_suite.js` (hoặc `tests/smoke.js`):
+  1. `gfx.visualTheme === 'cosmos'` → `drawDeadPanel()` KHÔNG vẽ màu nền `#fdf5d8`.
+  2. `gfx.visualTheme === 'cosmos'` → `drawStoryCard()` khi `clear` KHÔNG vẽ màu nền `#fdf5d8`.
+  3. Màn 28 (`STORY_LEVELS[27].speed === 0.82`); giữ phanh 1 frame `brakeFactor` **chưa bằng 0** (có quán tính!), giữ 0.5s thì `brakeFactor === 0`.
+  4. Màn 24 (`rhythm`): `knockCycleT` tiến qua `0.72s` kích hoạt tiếng thứ 3; vỗ cánh đúng lúc `knockCycleT === 0.72` cấp `knockShieldUntil > time`.
+  5. Mọi màn trong `STORY_LEVELS` có `levelMechanicKey(cfg)` đều tồn tại entry trong `MECHANIC_HINTS` và hiện chữ luật chơi trên thẻ `intro`.
+- Chạy xác nhận cuối cùng:
+  ```bash
+  cd /storage/emulated/0/Agents/Opencode/JupiterBird/flappy
+  node tests/smoke.js && node tests/i18n.js && node tests/audit_suite.js
+  ```
+- Chạy `./build.sh` và xác nhận `versionName=2.0`, `versionCode=4`!
+
+---
+
+### 5.4. Ma trận QA bổ sung (cộng thêm vào mục 4.5)
+
+- [ ] 21. Chế độ UI **`cosmos`**: thua ván hiện bảng **tím vũ trụ tối `#161028`**, nút `CHẠM ĐỂ CHƠI LẠI` **rõ nét ở mọi frame**, thắng màn Story hiện thẻ **tím vũ trụ viền vàng** (0 còn sót thẻ kem giấy vàng `#fdf5d8`!).
+- [ ] 22. Chế độ UI **`classic`**: menu thua/thắng/chọn màn vẫn giữ đúng tông giấy kem cổ điển đẹp đẽ.
+- [ ] 23. **Màn 28 (`Hàm Răng Khoá`)**: tốc độ nền chậm rõ (`0.82`); bấm giữ `PHANH` **giảm tốc mạnh có quán tính rồi dừng hẳn (~0.42s)** kèm khói/tia lửa phanh và mũi chim hơi chúi nhẹ; thả ra tăng tốc mượt lại (~0.50s).
+- [ ] 24. **Màn 24 (`Đáy Hố` — Ba tiếng gõ)**: nghe rõ nhịp `cộc – cộc – BÙM!`, vòng tròn nhịp thu nhỏ đúng tiếng thứ 3, vỗ cánh trúng nhịp bật **`NHỊP CHUẨN! +KHIÊN`** đỡ được 1 viên đá vụn!
+- [ ] 25. **10 cơ chế rải rác 30 màn**: kiểm tra ngẫu nhiên Màn 3 (`lowGrav`), Màn 5 (`crosswind`), Màn 6 (`blackout`), Màn 8 (`driftPipes`), Màn 9 (`sonar`), Màn 15 (`thermal`), Màn 18 (`invGravPulse`), Màn 22 (`mirage`), Màn 24 (`rhythm`) — đều có **badge luật chơi** ngay trên thẻ chọn độ khó và chạy mượt không lỗi!
+- [ ] 26. **Kiểm tra phiên bản**: `version.json`, `CURRENT_VERSION`, và `build/unsigned.apk` đều giữ đúng **`2.0` (`versionCode: 4`)**!

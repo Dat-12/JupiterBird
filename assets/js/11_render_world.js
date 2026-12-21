@@ -2887,7 +2887,7 @@
     if (state === 'play') drawPlayingHUD();
     if (state === 'dead') drawDeadPanel();
     if (state === 'play') drawPauseButton();
-    if (state === 'ready') {
+    if (state === 'ready' && !panel) {
       drawSettingsButton();
       drawSkinButton();
     }

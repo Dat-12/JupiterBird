@@ -109,11 +109,7 @@
       storyPlayIdx = clamp(storyPlayIdx, 0, Math.max(0, storyLevelIdx));
       level = storyLevelConfig(storyPlayIdx);
       levelTimer = level.time || 0;
-      staminaMax = level.keys === false
-        ? (level.boss === 'key'
-          ? (level.diff === 'easy' ? 18 : (level.diff === 'hard' ? 10 : 14))
-          : ((DIFFICULTIES[level.diff] || DIFFICULTIES.normal).hits || 10))
-        : 0;
+      staminaMax = level.keys === false ? storyStaminaFor(level, level.diff) : 0;
       stamina = staminaMax;
     } else {
       level = null;

@@ -1097,15 +1097,15 @@
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     var cw = (pw - 26 - gap) / cols;
-    var view = { x: px + 6, y: py + 74, w: pw - 12, h: ph - 92 };
+    var view = { x: px + 6, y: py + 84, w: pw - 12, h: ph - 102 };
     var items = [];
     var cursor = 0, col = 0, lastCh = null;
     for (var i = 0; i < STORY_LEVELS.length; i++) {
       var ch = STORY_LEVELS[i].chapter;
       if (ch !== lastCh) {
         if (col > 0) { cursor += cellH + rowsGap; col = 0; }
-        items.push({ header: true, label: ch, idx: i, y0: cursor, h: 22 });
-        cursor += 22;
+        items.push({ header: true, label: ch, idx: i, y0: cursor, h: 24 });
+        cursor += 24;
         lastCh = ch;
       }
       items.push({ idx: i, col: col, y0: cursor });
@@ -1183,7 +1183,14 @@
 
     var earned = 0;
     for (var s = 0; s < STORY_LEVELS.length; s++) earned += storyStars[s] || 0;
-    drawText(earned + '/' + (STORY_LEVELS.length * 3) + ' ' + tr('SAO'), W / 2, L.py + 63, 8, 'rgba(255,233,176,0.7)');
+    var starTxt = earned + '/' + (STORY_LEVELS.length * 3) + ' ' + tr('SAO');
+    ctx.fillStyle = 'rgba(255,215,94,0.12)';
+    ctx.strokeStyle = 'rgba(255,215,94,0.35)';
+    ctx.lineWidth = 1;
+    rr(W / 2 - 46, L.py + 56, 92, 18, 9);
+    ctx.fill();
+    ctx.stroke();
+    drawText('★ ' + starTxt, W / 2, L.py + 65, 8.5, '#ffd75e');
 
     drawPanelClose(L.close);
 
@@ -1193,7 +1200,24 @@
     ctx.clip();
     for (var hi = 0; hi < L.headers.length; hi++) {
       var hd = L.headers[hi];
-      drawText(fitFontSize(hd.label, L.view.w - 16, 9, 8), L.view.x + 8, hd.y + hd.h / 2, 9, chapterColor(hd.idx), 'rgba(10,6,14,0.8)', 'left');
+      var hCol = chapterColor(hd.idx);
+      var hLabel = tr(hd.label);
+      ctx.fillStyle = 'rgba(255,255,255,0.045)';
+      rr(L.view.x + 4, hd.y + 2, L.view.w - 8, hd.h - 4, 6);
+      ctx.fill();
+      ctx.fillStyle = hCol;
+      ctx.fillRect(L.view.x + 4, hd.y + 4, 3, hd.h - 8);
+      drawText(hLabel, L.view.x + 13, hd.y + hd.h / 2,
+        fitFontSize(hd.label, L.view.w - 28, 9.5, 7.5),
+        hCol, 'rgba(10,6,14,0.85)', 'left');
+      ctx.strokeStyle = hCol;
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.view.x + 6, hd.y + hd.h - 2);
+      ctx.lineTo(L.view.x + L.view.w - 8, hd.y + hd.h - 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
     for (var i = 0; i < L.cells.length; i++) {
       var c = L.cells[i];
@@ -1237,6 +1261,19 @@
       }
     }
     ctx.restore();
+
+    // Fade top/bottom so rows scroll out softly instead of a hard clip.
+    var fadeH = 8;
+    var fg = ctx.createLinearGradient(0, L.view.y, 0, L.view.y + fadeH);
+    fg.addColorStop(0, 'rgba(13,10,20,0.9)');
+    fg.addColorStop(1, 'rgba(13,10,20,0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(L.view.x, L.view.y, L.view.w, fadeH);
+    fg = ctx.createLinearGradient(0, L.view.y + L.view.h - fadeH, 0, L.view.y + L.view.h);
+    fg.addColorStop(0, 'rgba(13,10,20,0)');
+    fg.addColorStop(1, 'rgba(13,10,20,0.9)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(L.view.x, L.view.y + L.view.h - fadeH, L.view.w, fadeH);
 
     if (L.maxScroll > 0) {
       var trackX = L.px + L.pw - 12;
@@ -1303,8 +1340,8 @@
     var lines = wrapLines(baseLines, bw - 36, ls);
     var natural;
     if (c.kind === 'intro') {
-      natural = 236 + lines.length * lh;
-      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 236 + lines.length * lh; }
+      natural = 256 + lines.length * lh;
+      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 256 + lines.length * lh; }
     } else {
       natural = 302 + lines.length * lh;
       if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 302 + lines.length * lh; }
@@ -1327,10 +1364,10 @@
           x: bx + 18 + d * (dw + 8),
           y: diffY,
           w: dw,
-          h: 40
+          h: 58
         });
       }
-      L.start = { x: bx + 26, y: diffY + 62, w: bw - 52, h: 46 };
+      L.start = { x: bx + 26, y: diffY + 72, w: bw - 52, h: 46 };
     } else {
       var top = 116 + lines.length * lh + 18;
       L.next = { x: bx + 26, y: L.by + top, w: bw - 52, h: 42 };
@@ -1433,11 +1470,12 @@
         rr(r.x, r.y, r.w, r.h, 10);
         ctx.fill();
         ctx.stroke();
-        drawText(d.label, r.x + r.w / 2, r.y + 14, 10, on ? '#ffffff' : '#c9b46a');
+        drawText(d.label, r.x + r.w / 2, r.y + 13, 10, on ? '#ffffff' : '#c9b46a');
         var st = '';
         for (var q = 0; q < d.stars; q++) st += '★';
-        drawText(st, r.x + r.w / 2, r.y + 29, 8.5, on ? '#fff3d2' : '#9a8a5a');
-        drawText('x' + d.speed.toFixed(1) + ' • ' + d.hits + ' HP', r.x + r.w / 2, r.y + 50, 8, on ? '#ffe9b0' : '#9a8a5a');
+        drawText(st, r.x + r.w / 2, r.y + 27, 8.5, on ? '#fff3d2' : '#9a8a5a');
+        var hpShown = storyStaminaFor(L.cfg, r.key);
+        drawText('x' + d.speed.toFixed(1) + ' • ' + hpShown + ' HP', r.x + r.w / 2, r.y + 41, 8, on ? '#ffe9b0' : '#9a8a5a');
       }
       drawStoryButton(L.start, 'BẮT ĐẦU', '#f6a13a', '#7a4a12', 15);
 
