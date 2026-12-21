@@ -271,6 +271,17 @@
       ph: dpi * 1.7
     });
   }
+  // Foreground cinematic motes: larger + faster (1.35× in drawCinematicPass).
+  var FORE_DUST = [];
+  for (var fdi = 0; fdi < 8; fdi++) {
+    FORE_DUST.push({
+      x: (fdi * 113 + 41) % 349,
+      y: (fdi * 67 + 19) % 420 + 30,
+      vx: 26 + (fdi % 4) * 10,
+      r: 1.4 + (fdi % 3) * 0.7,
+      ph: fdi * 2.3
+    });
+  }
 
   function drawBand(y, h, color, amp, phase) {
     ctx.beginPath();
@@ -558,14 +569,46 @@
     ctx.rect(x, y, w, h);
     ctx.clip();
 
+    // 6-stop forged-steel gradient: cold rim → core → hot highlight → deep seam.
     var g = ctx.createLinearGradient(x, 0, x + w, 0);
-    g.addColorStop(0, P.base);
-    g.addColorStop(0.42, P.mid);
-    g.addColorStop(0.7, P.hi);
+    g.addColorStop(0, P.edge);
+    g.addColorStop(0.06, P.base);
+    g.addColorStop(0.32, P.mid);
+    g.addColorStop(0.55, P.mid);
+    g.addColorStop(0.68, P.hi);
+    g.addColorStop(0.95, P.edge);
     g.addColorStop(1, P.edge);
     ctx.fillStyle = g;
     ctx.fillRect(x, y, w, h);
 
+    // Vertical energy core line down the spine (2× P.line alpha).
+    var coreA = P.line;
+    var mAlpha = /rgba\((.+),([^,]+)\)/.exec(P.line);
+    if (mAlpha) coreA = 'rgba(' + mAlpha[1] + ',' + Math.min(1, parseFloat(mAlpha[2]) * 2).toFixed(2) + ')';
+    ctx.fillStyle = coreA;
+    ctx.fillRect(x + w * 0.5 - 2, y, 4, h);
+
+    // Riveted armor plates every 56px: dark seam + 1px highlight below.
+    for (var py = y + 20; py < y + h - 14; py += 56) {
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(x, py, w, 3);
+      ctx.fillStyle = 'rgba(255,244,210,0.16)';
+      ctx.fillRect(x, py + 3, w, 1);
+      // Twin bolts per plate.
+      for (var bi = 0; bi < 2; bi++) {
+        var bxp = x + w * (bi ? 0.18 : 0.82);
+        ctx.fillStyle = 'rgba(255,244,210,0.30)';
+        ctx.beginPath();
+        ctx.arc(bxp, py + 6, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.arc(bxp + 0.8, py + 6.8, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Wave inlay bands (kept from the old look).
     for (var yy = y + 12; yy < y + h; yy += 32) {
       ctx.fillStyle = P.line;
       ctx.beginPath();
@@ -579,28 +622,13 @@
       ctx.fill();
     }
 
+    // Rivet arcs (kept, on the plate grid).
     ctx.strokeStyle = P.rivet;
     ctx.lineWidth = 2;
-    for (var sy = y + 28; sy < y + h - 20; sy += 68) {
+    for (var sy = y + 40; sy < y + h - 20; sy += 56) {
       ctx.beginPath();
       ctx.arc(x + w * 0.5, sy, 13, 0.25, 2.7);
       ctx.stroke();
-      // Rivets: bright pixel up-left, dark pixel down-right.
-      for (var rvI = 0; rvI < 2; rvI++) {
-        var rvx = x + w * (rvI ? 0.2 : 0.8);
-        ctx.fillStyle = P.rivet;
-        ctx.beginPath();
-        ctx.arc(rvx, sy, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.beginPath();
-        ctx.arc(rvx - 0.8, sy - 0.8, 0.9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(0,0,0,0.4)';
-        ctx.beginPath();
-        ctx.arc(rvx + 0.9, sy + 0.9, 1, 0, Math.PI * 2);
-        ctx.fill();
-      }
     }
 
     // Sharp specular highlight stripe right of center.
@@ -648,6 +676,7 @@
   function drawPipeCap(x, y, w, h, th) {
     var P = PIPE_THEMES[th] || PIPE_THEMES.default;
     ctx.save();
+    // Flange cap tier 1: outer thick polished metal slab.
     var cg = ctx.createLinearGradient(x, 0, x + w, 0);
     cg.addColorStop(0, P.capEdge);
     cg.addColorStop(0.3, P.cap);
@@ -656,12 +685,12 @@
     ctx.fillStyle = cg;
     rr(x, y, w, h, 8);
     ctx.fill();
-    // Hazard stripes on the cap edges for alarm/deep/pad themes.
+    // Anti-slip warning stripes on alarm/deep/pad.
     if (th === 'alarm' || th === 'deep' || th === 'pad') {
       ctx.save();
       rr(x, y, w, h, 8);
       ctx.clip();
-      ctx.strokeStyle = 'rgba(255,214,102,0.35)';
+      ctx.strokeStyle = 'rgba(255,214,102,0.42)';
       ctx.lineWidth = 4;
       for (var hs = -h; hs < w + h; hs += 14) {
         ctx.beginPath();
@@ -675,12 +704,37 @@
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
+    // Bright top bevel + dark lower lip.
     ctx.fillStyle = P.capHi;
     rr(x + 4, y + 3, w - 8, 5, 2.5);
     ctx.fill();
     ctx.fillStyle = P.capLo;
     rr(x + 4, y + h - 7, w - 8, 4, 2);
     ctx.fill();
+
+    // Flange tier 2: recessed inner plate with 4 corner bolt slots.
+    var inx = x + 7, iny = y + 9, inw = w - 14, inh = h - 18;
+    if (inw > 10 && inh > 6) {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      rr(inx, iny, inw, inh, 4);
+      ctx.fill();
+      ctx.strokeStyle = P.capArc;
+      ctx.lineWidth = 1.5;
+      rr(inx + 0.5, iny + 0.5, inw - 1, inh - 1, 3);
+      ctx.stroke();
+      var bl = Math.min(4, Math.floor(inw / 14));
+      for (var bI = 0; bI < bl; bI++) {
+        var bx2 = inx + 5 + bI * ((inw - 10) / Math.max(1, bl - 1));
+        ctx.fillStyle = P.capHi;
+        ctx.beginPath();
+        ctx.arc(bx2, iny + inh * 0.5, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.arc(bx2 + 0.7, iny + inh * 0.5 + 0.7, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     ctx.strokeStyle = P.capArc;
     ctx.lineWidth = 1.8;
@@ -714,28 +768,40 @@
       var topH = p.gapY - g;
       var botY = p.gapY + g;
       var botH = FLOOR - botY;
+      var gcol = (th === 'alarm' || th === 'deep') ? 'dangerRed'
+        : (th === 'ice' || th === 'earth') ? 'cyan' : 'amber';
+      var wlg = 0.5 + 0.5 * Math.sin(time * 6 + p.x * 0.05);
 
       if (topH > 0.5) {
         ctx.drawImage(pl, 0, 0, pl.width, topH * k, p.x, 0, PIPE_W, topH);
-        drawPipeLightning(p.x, 0, PIPE_W, topH);
+        if (gfx.glow >= 1) drawPipeLightning(p.x, 0, PIPE_W, topH);
       }
       ctx.drawImage(cl, p.x - 5, topH - PIPE_CAP, PIPE_W + 10, PIPE_CAP);
       // Contact shadow under the crest.
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.fillRect(p.x, topH, PIPE_W, 10);
-      // Thin blinking danger light near the gap edge (P4.3).
+      // Gap-guidance corner lights (P2.1): theme-colored drawGlow dots.
+      if (gfx.glow >= 1) {
+        drawGlow(gcol, p.x + 5, topH - 6, 10, 0.4 + 0.4 * wlg);
+        drawGlow(gcol, p.x + PIPE_W - 5, topH - 6, 10, 0.4 + 0.4 * wlg);
+      }
+      // Thin blinking danger light near the gap edge.
       var wl = 0.5 + 0.5 * Math.sin(time * 6 + p.x * 0.05);
       ctx.fillStyle = 'rgba(255,90,70,' + (0.35 + 0.55 * wl).toFixed(3) + ')';
       ctx.fillRect(p.x + 3, topH - PIPE_CAP - 2, PIPE_W - 6, 2);
 
       if (botH > 0.5) {
         ctx.drawImage(pl, 0, 0, pl.width, botH * k, p.x, botY, PIPE_W, botH);
-        drawPipeLightning(p.x, botY, PIPE_W, botH);
+        if (gfx.glow >= 1) drawPipeLightning(p.x, botY, PIPE_W, botH);
       }
       // Contact shadow above the lower cap.
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.fillRect(p.x, botY - 10, PIPE_W, 10);
       ctx.drawImage(cl, p.x - 5, botY, PIPE_W + 10, PIPE_CAP);
+      if (gfx.glow >= 1) {
+        drawGlow(gcol, p.x + 5, botY + 6, 10, 0.4 + 0.4 * wlg);
+        drawGlow(gcol, p.x + PIPE_W - 5, botY + 6, 10, 0.4 + 0.4 * wlg);
+      }
       ctx.fillStyle = 'rgba(255,90,70,' + (0.35 + 0.55 * wl).toFixed(3) + ')';
       ctx.fillRect(p.x + 3, botY + PIPE_CAP, PIPE_W - 6, 2);
     }
@@ -813,20 +879,40 @@
       ctx.stroke();
     }
 
-    // Double-deck floor depth: darker lower slab + soft seam (P4.3).
+    // Double-deck floor depth: darker lower slab + soft seam.
     var deck = ctx.createLinearGradient(0, FLOOR + 58, 0, FLOOR + GROUND_H);
     deck.addColorStop(0, 'rgba(0,0,0,0)');
-    deck.addColorStop(1, 'rgba(8,4,14,0.34)');
+    deck.addColorStop(1, 'rgba(4,2,10,0.52)');
     ctx.fillStyle = deck;
     ctx.fillRect(0, FLOOR + 58, W, GROUND_H - 58);
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(0, FLOOR + 58, W, 2);
-    // Faint guide lines reflecting the sky above (P4.3).
+    // Underdeck horizontal pipes with glinting highlights (P2.2).
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 4;
+    for (var up = 0; up < 2; up++) {
+      var uy = FLOOR + 68 + up * 14;
+      ctx.beginPath();
+      ctx.moveTo(0, uy);
+      ctx.lineTo(W, uy);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,238,200,0.18)';
+      for (var ug = 0; ug < W; ug += 90) {
+        ctx.fillRect(ug + (up ? 46 : 12), uy - 1, 3, 2);
+      }
+    }
+    // Faint guide lines reflecting the sky above.
     var skyRefl = ctx.createLinearGradient(0, FLOOR, 0, FLOOR + 34);
     skyRefl.addColorStop(0, 'rgba(255,226,170,0.10)');
     skyRefl.addColorStop(1, 'rgba(255,226,170,0)');
     ctx.fillStyle = skyRefl;
     ctx.fillRect(0, FLOOR, W, 34);
+    // Soft sky-colored haze floating just above the deck lip (P2.2).
+    var hz2 = ctx.createLinearGradient(0, FLOOR - 14, 0, FLOOR);
+    hz2.addColorStop(0, 'rgba(255,226,170,0)');
+    hz2.addColorStop(1, 'rgba(255,226,170,0.13)');
+    ctx.fillStyle = hz2;
+    ctx.fillRect(0, FLOOR - 14, W, 14);
   }
 
   function drawGround() {
@@ -1044,13 +1130,14 @@
   function drawPowerup(pu) {
     var col = powerColor(pu.kind);
     var y = pu.y + Math.sin(time * 3.2 + pu.phase) * 4;
-    var glow = ctx.createRadialGradient(pu.x, y, 2, pu.x, y, 26);
-    glow.addColorStop(0, col.glow);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(pu.x, y, 26, 0, Math.PI * 2);
-    ctx.fill();
+    // Octagonal crystal core with lit facets (P2.4).
+    var oct = [];
+    for (var oi = 0; oi < 8; oi++) {
+      var oa = oi * Math.PI / 4 - Math.PI / 8;
+      oct.push([pu.x + Math.cos(oa) * 13, y + Math.sin(oa) * 13]);
+    }
+    drawLitPolygon(oct, 'rgba(255,250,236,0.96)', col.main, 'rgba(0,0,0,0.28)',
+      'rgba(255,255,255,0.85)', col.ink || col.main);
 
     ctx.save();
     ctx.strokeStyle = col.main;
@@ -1063,20 +1150,12 @@
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(255,246,224,0.95)';
-    ctx.strokeStyle = col.main;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(pu.x, y, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    // One sparkle orbiting the ring.
+    var oa2 = time * 2.6 + pu.phase;
+    drawGlow('gold', pu.x + Math.cos(oa2) * 19, y + Math.sin(oa2) * 19, 5, 0.6);
+    drawGlow('gold', pu.x, y, 22, 0.34);
 
     drawPowerIcon(pu.kind, pu.x, y, 8, col.main);
-    // Specular glint on the jewel so power-ups pop apart from coins.
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.beginPath();
-    ctx.arc(pu.x - 5, y - 6, 2.2, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   function drawCoinIcon(cx, cy, r) {
@@ -1101,18 +1180,38 @@
   function drawCoin(c) {
     var y = c.y + Math.sin(time * 3 + c.phase) * 3;
     var spin = Math.abs(Math.cos(time * 4.5 + c.phase));
+    drawGlow('gold', c.x, y, 17, 0.30 * spin);
     ctx.save();
     ctx.translate(c.x, y);
     ctx.scale(Math.max(0.25, spin), 1);
-    if (spin < 0.7) {
-      // Thick edge of the coin visible while the face turns edge-on.
+    if (spin < 0.75) {
+      // Knurled metallic edge while the face turns edge-on (P2.4).
       ctx.fillStyle = '#a06a0c';
       ctx.beginPath();
       ctx.ellipse(2.2, 0, 10, 10, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = 'rgba(255,238,190,0.55)';
+      for (var ki = 0; ki < 7; ki++) {
+        var ka = ki * Math.PI / 3.5;
+        ctx.fillRect(2.2 + Math.cos(ka) * 8 - 0.7, Math.sin(ka) * 8 - 0.7, 1.4, 1.4);
+      }
     }
     drawCoinIcon(0, 0, 10);
     ctx.restore();
+    // Short diagonal glint pulse.
+    var glint = Math.sin(time * 5 + c.phase);
+    if (glint > 0.55) {
+      ctx.save();
+      ctx.translate(c.x, y);
+      ctx.rotate(-0.6);
+      ctx.strokeStyle = 'rgba(255,250,220,' + ((glint - 0.55) * 1.6).toFixed(2) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawHazard(h) {
@@ -1775,6 +1874,8 @@
     ctx.beginPath();
     ctx.arc(0, -22, 42, 0, Math.PI * 2);
     ctx.fill();
+    drawGlow('gold', 0, -24, 38, 0.24);
+    var eyeBoost = (typeof isBossPhase2 === 'function' && isBossPhase2()) ? 0.9 : 0.72;
 
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#3a2309';
@@ -1864,8 +1965,9 @@
       ctx.stroke();
 
       ctx.save();
-      ctx.shadowColor = 'rgba(255,30,30,0.95)';
-      ctx.shadowBlur = 6;
+      drawGlow('dangerRed', -5.2, -35, 9, eyeBoost);
+      drawGlow('dangerRed', 6.8, -35, 9, eyeBoost);
+      ctx.restore();
       ctx.fillStyle = '#ff1e1e';
       ctx.beginPath();
       ctx.arc(-4.7, -35, 2.1, 0, Math.PI * 2);
@@ -1873,7 +1975,6 @@
       ctx.beginPath();
       ctx.arc(7.3, -35, 2.1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
       ctx.fillStyle = '#ffd6d6';
       ctx.beginPath();
       ctx.arc(-5.5, -35.9, 0.75, 0, Math.PI * 2);
@@ -3652,6 +3753,45 @@
     }
     ctx.fillStyle = cineVignette;
     ctx.fillRect(0, 0, W, H);
+    // Purple-indigo corner tint on top of the vignette (P2.5).
+    var corner = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.52, W / 2, H / 2, Math.max(W, H) * 0.74);
+    corner.addColorStop(0, 'rgba(8,4,22,0)');
+    corner.addColorStop(1, 'rgba(8,4,22,0.34)');
+    ctx.fillStyle = corner;
+    ctx.fillRect(0, 0, W, H);
+    // Two soft theme-colored god rays sweeping from the top-left.
+    if (gfx.glow >= 2) {
+      var thm = currentTheme();
+      var rayCol = (thm === 'ice' || thm === 'earth') ? '110,220,255'
+        : (thm === 'alarm' || thm === 'deep') ? '255,110,90' : '255,210,150';
+      for (var ri = 0; ri < 2; ri++) {
+        var rx0 = W * (0.08 + ri * 0.2) + Math.sin(time * (0.06 + ri * 0.04)) * W * 0.06;
+        var rw = W * (0.16 - ri * 0.05);
+        var rg = ctx.createLinearGradient(rx0, -4, rx0 + rw, FLOOR * 0.9);
+        rg.addColorStop(0, 'rgba(' + rayCol + ',' + (0.055 - ri * 0.025).toFixed(3) + ')');
+        rg.addColorStop(1, 'rgba(' + rayCol + ',0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.moveTo(rx0 - rw * 0.1, -4);
+        ctx.lineTo(rx0 + rw * 0.12, -4);
+        ctx.lineTo(rx0 + rw * 1.2, FLOOR * 0.9);
+        ctx.lineTo(rx0 + rw * 0.2, FLOOR * 0.9);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // Foreground ember/dust motes: bigger, 1.35× faster than the bg layer.
+    if (gfx.bgDetail >= 2) {
+      for (var fi = 0; fi < 8; fi++) {
+        var fp = FORE_DUST[fi];
+        var fx2 = ((fp.x + time * fp.vx * 1.35) % (W + 30) + (W + 30)) % (W + 30) - 15;
+        var fy2 = ((fp.y + Math.sin(time * 0.6 + fp.ph) * 10) % (H * 0.9) + H * 0.9) % (H * 0.9);
+        ctx.fillStyle = 'rgba(255,226,170,' + (0.14 + 0.2 * (0.5 + 0.5 * Math.sin(time * 1.1 + fp.ph))).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(fx2, fy2, fp.r * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     if (mode === 'story' && level && level.boss === 'key' &&
         typeof isBossPhase2 === 'function' && isBossPhase2()) {
       var breath = 0.065 + 0.025 * Math.sin(time * 1.7);
@@ -3661,6 +3801,12 @@
       heat.addColorStop(1, 'rgba(120,20,30,' + (breath * 0.9).toFixed(3) + ')');
       ctx.fillStyle = heat;
       ctx.fillRect(0, 0, W, H);
+      // Faint warm rays rising from the floor in Boss P2.
+      var warmRay = ctx.createLinearGradient(0, H, 0, H * 0.62);
+      warmRay.addColorStop(0, 'rgba(255,170,90,0.10)');
+      warmRay.addColorStop(1, 'rgba(255,170,90,0)');
+      ctx.fillStyle = warmRay;
+      ctx.fillRect(0, H * 0.62, W, H * 0.38);
     }
   }
 
