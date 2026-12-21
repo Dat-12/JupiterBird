@@ -62,10 +62,10 @@
 - [x] `P0.1` Backup `assets/`, `tests/`, `version.json`, `build.sh` vào `$TMPDIR/jb_rev2_backup`
 - [x] `P0.2` Chạy 3 test nền xác nhận PASS tại commit `d395d63`
 - [x] `P0.3` Kiểm tra `git status --short` sạch
-- [ ] `P1.1` Mở rộng `glowSprites` thêm `violet`, `gold`, `amber` (`07_layers.js`)
-- [ ] `P1.2` Tách `drawStoryBackgroundArt()` (tĩnh) & `drawStoryBackgroundLive()` (động) cho cả 9 theme Story (`07_layers.js`)
-- [ ] `P1.3` Đại tu `drawSky()`, `drawSkyLive()`, `drawMoon()`, `drawGreatRedSpot()` (`11_render_world.js`)
-- [ ] `P1.4` Đại tu `drawCloud()`, `drawHills()` — mây khối 3 tầng có rim light + đồi khí quyển parallax (`11_render_world.js`)
+- [x] `P1.1` Mở rộng `glowSprites` thêm `violet`, `gold`, `amber` (`07_layers.js`)
+- [x] `P1.2` Tách `drawStoryBackgroundArt()` (tĩnh) & `drawStoryBackgroundLive()` (động) cho cả 9 theme Story (`07_layers.js`)
+- [x] `P1.3` Đại tu `drawSky()`, `drawSkyLive()`, `drawMoon()`, `drawGreatRedSpot()` (`11_render_world.js`)
+- [x] `P1.4` Đại tu `drawCloud()`, `drawHills()` — mây khối 3 tầng có rim light + đồi khí quyển parallax (`11_render_world.js`)
 - [ ] `P2.1` Đại tu `drawPipeBody()`, `drawPipeCap()`, `drawPipes()` — thép rèn/đèn cảnh báo/bóng tiếp xúc/phản chiếu động (`11_render_world.js`)
 - [ ] `P2.2` Đại tu `drawGroundArt()` — kết cấu 3 lớp có chiều sâu & phản xạ ánh trời (`11_render_world.js`)
 - [ ] `P2.3` Đại tu `drawKeyMonster()` — xoá `shadowBlur`, vàng rèn cổ + ổ mắt sâu + glow (`11_render_world.js`)

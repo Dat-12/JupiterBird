@@ -73,16 +73,47 @@
 
   function drawSky() {
     var g = ctx.createLinearGradient(0, 0, 0, FLOOR);
-    g.addColorStop(0, '#120a2b');
-    g.addColorStop(0.28, '#2c1438');
-    g.addColorStop(0.55, '#5e2638');
-    g.addColorStop(0.78, '#a8543c');
-    g.addColorStop(1, '#df9a58');
+    g.addColorStop(0, '#090418');
+    g.addColorStop(0.2, '#1b0b32');
+    g.addColorStop(0.42, '#3b173c');
+    g.addColorStop(0.66, '#7a2d3a');
+    g.addColorStop(0.85, '#c46840');
+    g.addColorStop(1, '#f2b46d');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    drawMoon(W * 0.16, 94, 9, '#efc66c', '#8f5a24');
-    drawMoon(W * 0.87, 132, 6, '#ded6c4', '#746d63');
+    // Milky-way dust: soft tilted nebula veils (static, cached).
+    var neb = [[0.38, 120, 170, 44, -0.5, 'rgba(150,120,255,0.09)'],
+               [0.62, 190, 200, 36, 0.42, 'rgba(255,170,120,0.08)'],
+               [0.24, 260, 150, 30, 0.7, 'rgba(150,120,255,0.07)']];
+    for (var ni = 0; ni < neb.length; ni++) {
+      var nn = neb[ni];
+      var ng = ctx.createRadialGradient(W * nn[0], nn[1], 4, W * nn[0], nn[1], nn[2]);
+      ng.addColorStop(0, nn[5]);
+      ng.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.translate(W * nn[0], nn[1]);
+      ctx.rotate(nn[4]);
+      ctx.scale(1, nn[3] / nn[2]);
+      ctx.fillStyle = ng;
+      ctx.beginPath();
+      ctx.arc(0, 0, nn[2], 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Io: large amber moon with a 3-stop atmospheric halo; Europa smaller.
+    var iox = W * 0.16, ioy = 94, ior = Math.min(15, W * 0.05) + 5;
+    var iog = ctx.createRadialGradient(iox, ioy, ior * 0.6, iox, ioy, ior * 2.1);
+    iog.addColorStop(0, 'rgba(255,214,150,0.30)');
+    iog.addColorStop(0.55, 'rgba(240,170,110,0.12)');
+    iog.addColorStop(1, 'rgba(240,170,110,0)');
+    ctx.fillStyle = iog;
+    ctx.beginPath();
+    ctx.arc(iox, ioy, ior * 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    drawMoon(iox, ioy, ior, '#ffd894', '#8f5a24');
+    drawMoon(W * 0.87, 136, Math.min(11, W * 0.04) + 4, '#e4e6ea', '#6d747e');
 
     drawBand(118, 34, 'rgba(255,222,168,0.20)', 5, 0.2);
     drawBand(158, 46, 'rgba(146,66,58,0.16)', 8, 1.4);
@@ -131,18 +162,39 @@
         ctx.fill();
       }
     }
-    for (var i = 0; i < 34; i++) {
+    // Two slow, tilted god-rays sweeping down from the upper sky.
+    if (gfx.glow >= 1) {
+      for (var gr2 = 0; gr2 < 2; gr2++) {
+        var grx2 = W * (0.3 + gr2 * 0.38) + Math.sin(time * (0.05 + gr2 * 0.03)) * W * 0.1;
+        var grw = W * (0.13 - gr2 * 0.03);
+        var grg = ctx.createLinearGradient(grx2, 0, grx2 + grw * 0.8, FLOOR);
+        grg.addColorStop(0, 'rgba(255,226,170,' + (0.075 - gr2 * 0.03).toFixed(3) + ')');
+        grg.addColorStop(0.7, 'rgba(255,200,140,0.028)');
+        grg.addColorStop(1, 'rgba(255,200,140,0)');
+        ctx.fillStyle = grg;
+        ctx.beginPath();
+        ctx.moveTo(grx2 - grw * 0.14, -4);
+        ctx.lineTo(grx2 + grw * 0.14, -4);
+        ctx.lineTo(grx2 + grw * 1.1, FLOOR);
+        ctx.lineTo(grx2 + grw * 0.1, FLOOR);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    for (var i = 0; i < 42; i++) {
       var sx = ((i * 73 + 19) % 337) / 337 * W;
       var sy = ((i * 47 + 11) % 190) + 8;
       var tw = 0.5 + 0.5 * Math.sin(time * (1.2 + (i % 4) * 0.35) + i * 2.1);
-      ctx.fillStyle = 'rgba(255,238,205,' + (0.16 + tw * 0.55).toFixed(3) + ')';
+      // Tri-color star population: warm white / ice blue / amber.
+      var scol = i % 5 < 3 ? '255,244,222' : (i % 5 === 3 ? '207,232,255' : '255,215,154');
+      ctx.fillStyle = 'rgba(' + scol + ',' + (0.16 + tw * 0.55).toFixed(3) + ')';
       ctx.beginPath();
       ctx.arc(sx, sy, 0.7 + (i % 3) * 0.5, 0, Math.PI * 2);
       ctx.fill();
       if (i % 9 === 0) {
         // Larger four-point sparkle on 20% of stars.
         var sp = 2.2 + tw * 2.2;
-        ctx.strokeStyle = 'rgba(255,246,222,' + (0.25 + tw * 0.45).toFixed(2) + ')';
+        ctx.strokeStyle = 'rgba(' + scol + ',' + (0.25 + tw * 0.45).toFixed(2) + ')';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(sx - sp, sy); ctx.lineTo(sx + sp, sy);
@@ -150,18 +202,22 @@
         ctx.stroke();
       }
     }
-    // Deterministic shooting star every ~11s.
-    var cycle = time % 11;
+    // Deterministic shooting star every ~9s: fading gradient tail + gold head.
+    var cycle = time % 9;
     if (cycle < 0.7) {
       var sk = cycle / 0.7;
       var shx = W * (0.18 + sk * 0.5);
       var shy = 40 + sk * 70;
-      ctx.strokeStyle = 'rgba(255,244,220,' + (1 - sk).toFixed(2) + ')';
-      ctx.lineWidth = 1.6;
+      var tg2 = ctx.createLinearGradient(shx, shy, shx - 30, shy - 19);
+      tg2.addColorStop(0, 'rgba(255,246,224,' + (0.9 * (1 - sk)).toFixed(2) + ')');
+      tg2.addColorStop(1, 'rgba(255,246,224,0)');
+      ctx.strokeStyle = tg2;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(shx, shy);
-      ctx.lineTo(shx - 26, shy - 16);
+      ctx.lineTo(shx - 30, shy - 19);
       ctx.stroke();
+      drawGlow('gold', shx, shy, 9, 0.7 * (1 - sk));
     }
     drawGreatRedSpot();
     // Horizon scattering glow drifting warm ↔ cool (P4.1).
@@ -280,6 +336,9 @@
     ctx.translate(gx, gy);
     ctx.rotate(-0.12);
 
+    // Warm storm halo (P1.3).
+    drawGlow('amber', 0, 0, grx * 1.45, 0.34);
+
     ctx.fillStyle = 'rgba(250,206,150,0.22)';
     ctx.beginPath();
     ctx.ellipse(0, 0, grx * 1.22, gry * 1.25, 0, 0, Math.PI * 2);
@@ -295,17 +354,21 @@
     ctx.fill();
 
     // Eccentric swirl rings shifting brick-red → peach → cream (P4.2).
-    for (var i = 1; i <= 3; i++) {
+    for (var i = 1; i <= 4; i++) {
       var swirlOff = Math.sin(time * 0.35 + i * 1.8) * 3;
       var sc2 = ctx.createLinearGradient(0, -gry, 0, gry);
-      sc2.addColorStop(0, 'rgba(232,120,90,0.5)');
-      sc2.addColorStop(0.55, 'rgba(255,180,130,0.42)');
-      sc2.addColorStop(1, 'rgba(250,220,180,0.34)');
+      sc2.addColorStop(0, i === 4 ? 'rgba(190,66,54,0.6)' : 'rgba(232,120,90,0.5)');
+      sc2.addColorStop(0.55, i === 4 ? 'rgba(255,150,96,0.5)' : 'rgba(255,180,130,0.42)');
+      sc2.addColorStop(1, i === 4 ? 'rgba(255,226,182,0.4)' : 'rgba(250,220,180,0.34)');
       ctx.strokeStyle = sc2;
-      ctx.lineWidth = 2.4 - i * 0.4;
+      ctx.lineWidth = 2.6 - i * 0.4;
       ctx.beginPath();
       ctx.ellipse(swirlOff, swirlOff * 0.4, grx * (0.2 + i * 0.2), gry * (0.2 + i * 0.2), 0.25 + i * 0.06, 0.3, Math.PI * 1.6);
       ctx.stroke();
+    }
+    // Inner-storm ember flicker.
+    if (gfx.glow > 0 && Math.sin(time * 4.7) > 0.72) {
+      drawGlow('fire', grx * 0.1, gry * 0.1, grx * 0.5, 0.4);
     }
     // Tiny inner-eye lightning flicker.
     var boltBeat = Math.floor(time * 3.1 + 1);
@@ -320,32 +383,39 @@
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.scale(c.s, c.s);
-    // Belly shadow (cool violet) under the warm sunlit rain-cloud.
-    var belly = ctx.createLinearGradient(0, -14, 0, 14);
-    belly.addColorStop(0, 'rgba(255,232,196,0.30)');
-    belly.addColorStop(0.55, 'rgba(210,160,150,0.18)');
-    belly.addColorStop(1, 'rgba(96,54,84,0.20)');
-    ctx.fillStyle = belly;
+    // Bóng đáy mây (tím lạnh tạo chiều sâu khí quyển)
+    var under = ctx.createLinearGradient(0, -16, 0, 16);
+    under.addColorStop(0, 'rgba(255,228,186,0.34)');
+    under.addColorStop(0.45, 'rgba(186,118,124,0.22)');
+    under.addColorStop(1, 'rgba(42,20,54,0.32)');
+    ctx.fillStyle = under;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 24, 8, 0, 0, Math.PI * 2);
-    ctx.ellipse(26, -4, 30, 10, 0, 0, Math.PI * 2);
-    ctx.ellipse(54, 2, 20, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(-6, 3, 24, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(22, -5, 32, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(52, 2, 24, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(8, -8, 18, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(38, -7, 17, 9, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Warm rim light along the top edge.
-    ctx.strokeStyle = 'rgba(255,228,176,0.5)';
-    ctx.lineWidth = 1.6;
+    // Khối sáng trên cùng đón nắng chân trời
+    var crest = ctx.createLinearGradient(0, -16, 0, 4);
+    crest.addColorStop(0, 'rgba(255,244,216,0.44)');
+    crest.addColorStop(1, 'rgba(255,212,158,0)');
+    ctx.fillStyle = crest;
     ctx.beginPath();
-    ctx.ellipse(26, -4, 29, 9, 0, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.ellipse(22, -8, 26, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(8, -10, 13, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Rim light sắc nét phía trên
+    ctx.strokeStyle = 'rgba(255,242,206,0.58)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(22, -5, 31, 12, 0, Math.PI * 1.12, Math.PI * 1.88);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,244,214,0.16)';
-    ctx.beginPath();
-    ctx.ellipse(20, 6, 38, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
   }
 
   function drawHills() {
-    // Three parallax layers with atmospheric perspective gradients.
+    // Drifting cloud belt behind the ridges (bgDetail >= 1).
     if (gfx.bgDetail >= 1) {
       var offBelt = (groundScroll * 0.25) % 260;
       ctx.fillStyle = 'rgba(214,150,120,0.20)';
@@ -355,36 +425,63 @@
         ctx.fill();
       }
     }
-    var gFar = ctx.createLinearGradient(0, FLOOR - 100, 0, FLOOR);
-    gFar.addColorStop(0, 'rgba(196,118,92,0.72)');
-    gFar.addColorStop(1, 'rgba(140,70,66,0.85)');
-    var off0 = (groundScroll * 0.12) % 300;
-    ctx.fillStyle = gFar;
-    for (var x0 = -300 - off0; x0 < W + 300; x0 += 300) {
+    // Three sine-carved parallax ridges (P1.4): multi-frequency wave silhouettes.
+    var layers = [
+      { spd: 0.09, top: 96, amp1: 13, amp2: 6, f1: 0.011, f2: 0.027,
+        c0: 'rgba(198,116,138,0.62)', c1: 'rgba(148,72,96,0.78)' },
+      { spd: 0.22, top: 58, amp1: 17, amp2: 8, f1: 0.014, f2: 0.033,
+        c0: 'rgba(168,86,72,0.82)', c1: 'rgba(116,54,58,0.9)' },
+      { spd: 0.40, top: 30, amp1: 20, amp2: 9, f1: 0.017, f2: 0.041,
+        c0: 'rgba(122,56,50,0.92)', c1: 'rgba(84,38,44,0.96)' }
+    ];
+    for (var li = 0; li < layers.length; li++) {
+      var L = layers[li];
+      var scroll = groundScroll * L.spd;
+      var lg = ctx.createLinearGradient(0, FLOOR - L.top - 40, 0, FLOOR);
+      lg.addColorStop(0, L.c0);
+      lg.addColorStop(1, L.c1);
+      ctx.fillStyle = lg;
       ctx.beginPath();
-      ctx.arc(x0 + 150, FLOOR + 46, 146, Math.PI, 0);
+      ctx.moveTo(-12, FLOOR + 12);
+      for (var hx = -12; hx <= W + 12; hx += 14) {
+        var hy = FLOOR - L.top
+          + Math.sin((hx + scroll) * L.f1) * L.amp1
+          + Math.sin((hx + scroll) * L.f2 + li * 2.1) * L.amp2;
+        ctx.lineTo(hx, hy);
+      }
+      ctx.lineTo(W + 12, FLOOR + 12);
+      ctx.closePath();
       ctx.fill();
+      if (li === 1) {
+        // Thin crest highlight along the mid ridge.
+        ctx.strokeStyle = 'rgba(255,205,150,0.22)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        for (var kx = -12; kx <= W + 12; kx += 14) {
+          var ky = FLOOR - L.top
+            + Math.sin((kx + scroll) * L.f1) * L.amp1
+            + Math.sin((kx + scroll) * L.f2 + li * 2.1) * L.amp2;
+          if (kx === -12) ctx.moveTo(kx, ky);
+          else ctx.lineTo(kx, ky);
+        }
+        ctx.stroke();
+      }
+      // Mist band between ridges for atmospheric depth.
+      if (li < 2) {
+        var mist = ctx.createLinearGradient(0, FLOOR - L.top - 16, 0, FLOOR - L.top + 26);
+        mist.addColorStop(0, 'rgba(255,196,150,0)');
+        mist.addColorStop(0.5, 'rgba(255,196,150,0.10)');
+        mist.addColorStop(1, 'rgba(255,196,150,0)');
+        ctx.fillStyle = mist;
+        ctx.fillRect(0, FLOOR - L.top - 16, W, 42);
+      }
     }
-    var gMid = ctx.createLinearGradient(0, FLOOR - 80, 0, FLOOR);
-    gMid.addColorStop(0, 'rgba(162,84,66,0.88)');
-    gMid.addColorStop(1, 'rgba(110,52,52,0.92)');
-    var off = (groundScroll * 0.25) % 240;
-    ctx.fillStyle = gMid;
-    for (var x = -240 - off; x < W + 240; x += 240) {
-      ctx.beginPath();
-      ctx.arc(x + 120, FLOOR + 32, 120, Math.PI, 0);
-      ctx.fill();
-    }
-    var gNear = ctx.createLinearGradient(0, FLOOR - 60, 0, FLOOR);
-    gNear.addColorStop(0, 'rgba(118,56,50,0.94)');
-    gNear.addColorStop(1, 'rgba(82,36,40,0.96)');
-    var off2 = (groundScroll * 0.42) % 200;
-    ctx.fillStyle = gNear;
-    for (var x2 = -200 - off2; x2 < W + 200; x2 += 200) {
-      ctx.beginPath();
-      ctx.arc(x2 + 100, FLOOR + 42, 90, Math.PI, 0);
-      ctx.fill();
-    }
+    // Warm haze at the base of the near ridge.
+    var haze2 = ctx.createLinearGradient(0, FLOOR - 34, 0, FLOOR);
+    haze2.addColorStop(0, 'rgba(255,168,110,0)');
+    haze2.addColorStop(1, 'rgba(255,168,110,0.14)');
+    ctx.fillStyle = haze2;
+    ctx.fillRect(0, FLOOR - 34, W, 34);
   }
 
   var PIPE_THEMES = {

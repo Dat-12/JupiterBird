@@ -74,7 +74,10 @@
       ember: makeGlowSprite([[0, 'rgba(255,235,170,1)'], [0.45, 'rgba(255,120,40,0.65)'], [1, 'rgba(255,40,10,0)']]),
       cyan: makeGlowSprite([[0, 'rgba(200,245,255,0.95)'], [0.4, 'rgba(90,190,255,0.55)'], [1, 'rgba(60,120,220,0)']]),
       green: makeGlowSprite([[0, 'rgba(235,255,210,1)'], [0.4, 'rgba(120,255,150,0.75)'], [1, 'rgba(60,255,120,0)']]),
-      dangerRed: makeGlowSprite([[0, 'rgba(255,90,60,0.85)'], [0.55, 'rgba(190,20,20,0.35)'], [1, 'rgba(80,10,10,0)']])
+      dangerRed: makeGlowSprite([[0, 'rgba(255,90,60,0.85)'], [0.55, 'rgba(190,20,20,0.35)'], [1, 'rgba(80,10,10,0)']]),
+      violet: makeGlowSprite([[0, 'rgba(240,205,255,0.95)'], [0.42, 'rgba(170,95,255,0.58)'], [1, 'rgba(85,20,160,0)']]),
+      gold: makeGlowSprite([[0, 'rgba(255,250,210,1)'], [0.4, 'rgba(255,205,85,0.62)'], [1, 'rgba(220,130,20,0)']]),
+      amber: makeGlowSprite([[0, 'rgba(255,230,175,0.9)'], [0.5, 'rgba(245,145,65,0.45)'], [1, 'rgba(180,60,20,0)']])
     };
     cachedBossHpGrad = null;
     cachedBossHpY = null;
@@ -254,38 +257,7 @@
       while (storyBgKeys.length > 3) delete storyBgLayers[storyBgKeys.shift()];
     }
     ctx.drawImage(layer, 0, 0, W, H);
-    if (theme === 'storm' && gfx.glow > 0) {
-      var flash = Math.max(0, Math.sin(time * 1.7) - 0.93) * 8;
-      if (flash > 0) {
-        ctx.fillStyle = 'rgba(220,235,255,' + Math.min(0.5, flash).toFixed(2) + ')';
-        ctx.fillRect(0, 0, W, FLOOR);
-      }
-      if (Math.sin(time * 1.7) > 0.85) {
-        ctx.strokeStyle = 'rgba(230,245,255,0.7)';
-        ctx.lineWidth = 2.5;
-        var lx = W * 0.78;
-        ctx.beginPath();
-        ctx.moveTo(lx, 0);
-        ctx.lineTo(lx - 14, 70);
-        ctx.lineTo(lx + 6, 92);
-        ctx.lineTo(lx - 10, 164);
-        ctx.stroke();
-      }
-    } else if (theme === 'deep') {
-      var dkey = W + 'x' + H;
-      if (!cachedDeepGrad || cachedDeepKey !== dkey) {
-        cachedDeepKey = dkey;
-        cachedDeepGrad = ctx.createRadialGradient(W / 2, FLOOR + 10, 10, W / 2, FLOOR + 10, W * 0.65);
-        cachedDeepGrad.addColorStop(0, 'rgba(255,120,90,0.55)');
-        cachedDeepGrad.addColorStop(1, 'rgba(120,10,20,0)');
-      }
-      var pulse = 0.55 + 0.45 * Math.sin(time * 0.7);
-      ctx.save();
-      ctx.globalAlpha = pulse;
-      ctx.fillStyle = cachedDeepGrad;
-      ctx.fillRect(0, FLOOR - 260, W, 356);
-      ctx.restore();
-    }
+    drawStoryBackgroundLive(theme);
   }
 
   function drawStoryBackgroundArt(th) {
@@ -297,6 +269,7 @@
     if (theme === 'pad') {
       g = ctx.createLinearGradient(0, 0, 0, FLOOR);
       g.addColorStop(0, '#0e1a36');
+      g.addColorStop(0.3, '#2c2c4e');
       g.addColorStop(0.45, '#3a3a62');
       g.addColorStop(0.72, '#9a5a62');
       g.addColorStop(1, '#e8a066');
@@ -306,7 +279,7 @@
       for (i = 0; i < 26; i++) {
         var sx = ((i * 83 + 23) % 331) / 331 * W;
         var sy = ((i * 41 + 7) % 240) + 4;
-        ctx.fillStyle = 'rgba(255,240,210,' + (0.12 + 0.3 * Math.abs(Math.sin(time * 0.7 + i))).toFixed(3) + ')';
+        ctx.fillStyle = 'rgba(255,240,210,0.32)';
         ctx.beginPath();
         ctx.arc(sx, sy, 0.8, 0, Math.PI * 2);
         ctx.fill();
@@ -339,7 +312,7 @@
       }
       ctx.stroke();
 
-      // Odyssey 9 on the pad.
+      // Odyssey 9 on the pad (flame lives in drawStoryBackgroundLive).
       var rx = W * 0.64;
       var ry = FLOOR - 54;
       ctx.fillStyle = '#e8e4dc';
@@ -358,14 +331,6 @@
       ctx.lineTo(rx + 8, ry - 176);
       ctx.closePath();
       ctx.fill();
-      var flame = 0.6 + 0.4 * Math.sin(time * 12);
-      ctx.fillStyle = 'rgba(255,170,70,' + (0.35 + flame * 0.3).toFixed(2) + ')';
-      ctx.beginPath();
-      ctx.moveTo(rx - 9, ry);
-      ctx.lineTo(rx, ry + 26 + flame * 18);
-      ctx.lineTo(rx + 9, ry);
-      ctx.closePath();
-      ctx.fill();
 
       ctx.fillStyle = 'rgba(255,220,170,0.16)';
       ctx.beginPath();
@@ -380,13 +345,13 @@
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, FLOOR + GROUND_H);
 
-      // Wall panels.
+      // Wall panels (seams; the slow scroll highlight lives in Live).
       ctx.strokeStyle = alarm ? 'rgba(255,120,100,0.10)' : 'rgba(255,220,170,0.10)';
       ctx.lineWidth = 2;
       for (x = 0; x < W + 60; x += 60) {
         ctx.beginPath();
-        ctx.moveTo(x - (groundScroll * 0.08) % 60, 0);
-        ctx.lineTo(x - (groundScroll * 0.08) % 60, FLOOR);
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, FLOOR);
         ctx.stroke();
       }
       for (i = 1; i < 5; i++) {
@@ -395,6 +360,18 @@
         ctx.lineTo(W, i * FLOOR / 5);
         ctx.stroke();
       }
+      // Panel frame bevel: lit top edge, dark bottom edge.
+      ctx.strokeStyle = alarm ? 'rgba(255,150,120,0.16)' : 'rgba(255,230,180,0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 2);
+      ctx.lineTo(W, 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(0, FLOOR - 2);
+      ctx.lineTo(W, FLOOR - 2);
+      ctx.stroke();
 
       // Round window with Jupiter.
       var wx = W * 0.72;
@@ -421,10 +398,21 @@
       ctx.ellipse(wx + wr * 0.2, wy + wr * 0.25, wr * 0.28, wr * 0.18, -0.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+      // Bevelled window frame: bright inner lip + deep outer rim.
+      ctx.strokeStyle = alarm ? 'rgba(255,180,140,0.5)' : 'rgba(255,230,190,0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(wx, wy, wr + 1, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = alarm ? '#a84a3a' : '#6a5a3a';
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.arc(wx, wy, wr + 3, 0, Math.PI * 2);
+      ctx.arc(wx, wy, wr + 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(wx, wy, wr + 8, Math.PI * 0.1, Math.PI * 0.9);
       ctx.stroke();
 
       // Conduits.
@@ -440,22 +428,6 @@
       ctx.moveTo(0, FLOOR * 0.72 - 3);
       ctx.lineTo(W, FLOOR * 0.72 - 3);
       ctx.stroke();
-
-      if (alarm) {
-        var blink = 0.35 + 0.65 * Math.abs(Math.sin(time * 5));
-        ctx.fillStyle = 'rgba(220,60,45,' + (blink * 0.35).toFixed(3) + ')';
-        for (i = 0; i < 3; i++) {
-          ctx.beginPath();
-          ctx.arc(W * (0.16 + i * 0.32), 54, 34, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = 'rgba(220,60,45,' + (blink * 0.8).toFixed(3) + ')';
-        for (i = 0; i < 3; i++) {
-          ctx.beginPath();
-          ctx.arc(W * (0.16 + i * 0.32), 54, 6, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
     } else if (theme === 'storm') {
       g = ctx.createLinearGradient(0, 0, 0, FLOOR);
       g.addColorStop(0, '#080e18');
@@ -463,40 +435,6 @@
       g.addColorStop(1, '#2e4258');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, FLOOR + GROUND_H);
-
-      var flash = Math.max(0, Math.sin(time * 1.7) - 0.93) * 8;
-      if (flash > 0) {
-        ctx.fillStyle = 'rgba(220,235,255,' + Math.min(0.5, flash).toFixed(2) + ')';
-        ctx.fillRect(0, 0, W, FLOOR);
-      }
-      ctx.fillStyle = 'rgba(120,150,180,0.16)';
-      for (i = 0; i < 7; i++) {
-        var cx = ((i * 97 + groundScroll * 0.15) % (W + 160)) - 80;
-        ctx.beginPath();
-        ctx.ellipse(cx, 120 + (i % 3) * 70, 70, 20, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.strokeStyle = 'rgba(190,220,255,0.25)';
-      ctx.lineWidth = 1.5;
-      for (i = 0; i < 22; i++) {
-        var rxp = ((i * 53 + groundScroll * 0.6) % (W + 80)) - 40;
-        var ryp = 40 + ((i * 37) % FLOOR);
-        ctx.beginPath();
-        ctx.moveTo(rxp, ryp);
-        ctx.lineTo(rxp - 8, ryp + 22);
-        ctx.stroke();
-      }
-      if (Math.sin(time * 1.7) > 0.85) {
-        ctx.strokeStyle = 'rgba(230,245,255,0.7)';
-        ctx.lineWidth = 2.5;
-        var lx = W * 0.78;
-        ctx.beginPath();
-        ctx.moveTo(lx, 0);
-        ctx.lineTo(lx - 14, 70);
-        ctx.lineTo(lx + 6, 92);
-        ctx.lineTo(lx - 10, 164);
-        ctx.stroke();
-      }
     } else if (theme === 'wreck') {
       g = ctx.createLinearGradient(0, 0, 0, FLOOR);
       g.addColorStop(0, '#080608');
@@ -514,7 +452,7 @@
         ctx.fill();
       }
 
-      // Torn hull plates.
+      // Torn hull plates with lit top edges.
       ctx.fillStyle = 'rgba(40,26,20,0.9)';
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -524,6 +462,13 @@
       ctx.lineTo(0, 196);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,220,180,0.18)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.34, 0);
+      ctx.lineTo(W * 0.26, 90);
+      ctx.lineTo(W * 0.36, 150);
+      ctx.stroke();
       ctx.fillStyle = 'rgba(30,20,16,0.85)';
       ctx.beginPath();
       ctx.moveTo(W, FLOOR);
@@ -532,29 +477,11 @@
       ctx.lineTo(W * 0.9, FLOOR - 60);
       ctx.closePath();
       ctx.fill();
-
-      var eb = 0.3 + 0.7 * Math.abs(Math.sin(time * 2.2));
-      ctx.fillStyle = 'rgba(220,50,40,' + (eb * 0.55).toFixed(3) + ')';
-      for (i = 0; i < 2; i++) {
-        ctx.beginPath();
-        ctx.arc(W * (0.2 + i * 0.6), 70 + i * 20, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(220,50,40,' + (eb * 0.15).toFixed(3) + ')';
-        ctx.beginPath();
-        ctx.arc(W * (0.2 + i * 0.6), 70 + i * 20, 28, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(220,50,40,' + (eb * 0.55).toFixed(3) + ')';
-      }
-
-      // Drifting helmet and debris.
-      var dx = (W * 0.66 + Math.sin(time * 0.3) * 12) - (groundScroll * 0.05) % W;
-      ctx.strokeStyle = 'rgba(200,190,170,0.35)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255,220,180,0.14)';
       ctx.beginPath();
-      ctx.arc(dx, FLOOR * 0.55, 14, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(dx + 20, FLOOR * 0.66, 6, 0, Math.PI * 2);
+      ctx.moveTo(W, FLOOR - 210);
+      ctx.lineTo(W * 0.82, FLOOR - 150);
+      ctx.lineTo(W * 0.9, FLOOR - 60);
       ctx.stroke();
     } else if (theme === 'ice') {
       g = ctx.createLinearGradient(0, 0, 0, FLOOR);
@@ -567,7 +494,7 @@
       for (i = 0; i < 24; i++) {
         var ix = ((i * 67 + 11) % 331) / 331 * W;
         var iy = ((i * 39 + 5) % 250) + 4;
-        ctx.fillStyle = 'rgba(210,245,255,' + (0.1 + 0.35 * Math.abs(Math.sin(time * 0.8 + i))).toFixed(3) + ')';
+        ctx.fillStyle = 'rgba(210,245,255,0.3)';
         ctx.beginPath();
         ctx.arc(ix, iy, 0.8, 0, Math.PI * 2);
         ctx.fill();
@@ -585,6 +512,10 @@
       ctx.lineTo(W * 0.34, FLOOR);
       ctx.closePath();
       ctx.fill();
+      drawLitPolygon(
+        [[0, FLOOR - 180], [W * 0.14, FLOOR - 230], [W * 0.26, FLOOR - 120]],
+        'rgba(210,244,255,0.28)', 'rgba(120,180,205,0.12)', 'rgba(30,70,95,0.3)',
+        'rgba(220,250,255,0.5)', 'rgba(20,50,75,0.45)');
       ctx.fillStyle = 'rgba(50,100,128,0.55)';
       ctx.beginPath();
       ctx.moveTo(W, FLOOR);
@@ -594,6 +525,10 @@
       ctx.lineTo(W * 0.68, FLOOR);
       ctx.closePath();
       ctx.fill();
+      drawLitPolygon(
+        [[W, FLOOR - 160], [W * 0.84, FLOOR - 210], [W * 0.74, FLOOR - 96]],
+        'rgba(200,240,255,0.22)', 'rgba(110,165,190,0.1)', 'rgba(24,60,85,0.3)',
+        'rgba(215,248,255,0.45)', 'rgba(18,48,70,0.45)');
 
       ctx.strokeStyle = 'rgba(200,245,255,0.2)';
       ctx.lineWidth = 1.5;
@@ -622,7 +557,17 @@
         ctx.fill();
       }
 
-      // Cockpit window frame.
+      // Cockpit window frame: lit top edge + dark underside.
+      ctx.strokeStyle = 'rgba(150,210,190,0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-4, 68);
+      ctx.lineTo(W * 0.22, 68);
+      ctx.lineTo(W * 0.3, -4);
+      ctx.moveTo(W + 4, 68);
+      ctx.lineTo(W * 0.78, 68);
+      ctx.lineTo(W * 0.7, -4);
+      ctx.stroke();
       ctx.strokeStyle = 'rgba(90,150,135,0.5)';
       ctx.lineWidth = 8;
       ctx.beginPath();
@@ -632,6 +577,14 @@
       ctx.moveTo(W, 70);
       ctx.lineTo(W * 0.78, 70);
       ctx.lineTo(W * 0.7, 0);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 76);
+      ctx.lineTo(W * 0.22, 76);
+      ctx.moveTo(W, 76);
+      ctx.lineTo(W * 0.78, 76);
       ctx.stroke();
 
       // Console arc at the bottom.
@@ -645,60 +598,25 @@
       ctx.ellipse(W / 2, FLOOR + 30, W * 0.75, 130, 0, Math.PI, Math.PI * 2);
       ctx.stroke();
 
-      // Screens.
+      // Screens (live glow + graphs in drawStoryBackgroundLive).
       for (i = 0; i < 3; i++) {
         var scx = W * (0.22 + i * 0.28);
         var scy = FLOOR - 86;
-        ctx.fillStyle = 'rgba(60,180,150,' + (0.12 + 0.1 * Math.abs(Math.sin(time * 2 + i))).toFixed(3) + ')';
+        ctx.fillStyle = 'rgba(60,180,150,0.14)';
         rr(scx - 26, scy - 18, 52, 34, 4);
         ctx.fill();
         ctx.strokeStyle = 'rgba(130,240,210,0.5)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(scx - 20, scy + 6);
-        ctx.lineTo(scx - 4, scy - 6);
-        ctx.lineTo(scx + 8, scy + 2);
-        ctx.lineTo(scx + 20, scy - 10);
-        ctx.stroke();
       }
     } else if (theme === 'deep') {
       g = ctx.createLinearGradient(0, 0, 0, FLOOR);
-      g.addColorStop(0, '#120206');
-      g.addColorStop(0.55, '#3a0a10');
-      g.addColorStop(1, '#6a1a1e');
+      g.addColorStop(0, '#090105');
+      g.addColorStop(0.34, '#21040b');
+      g.addColorStop(0.66, '#4c0e18');
+      g.addColorStop(1, '#7c2224');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, FLOOR + GROUND_H);
-
-      // Swirling red clouds.
-      ctx.fillStyle = 'rgba(160,40,40,0.12)';
-      for (i = 0; i < 9; i++) {
-        var dcx = ((i * 89 + time * 8 + groundScroll * 0.1) % (W + 180)) - 90;
-        ctx.beginPath();
-        ctx.ellipse(dcx, 100 + (i * 47) % (FLOOR - 160), 90, 26, 0.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Something huge sleeping below.
-      var eye = 0.12 + 0.06 * Math.sin(time * 0.7);
-      var eg = ctx.createRadialGradient(W / 2, FLOOR + 10, 10, W / 2, FLOOR + 10, W * 0.65);
-      eg.addColorStop(0, 'rgba(255,120,90,' + (eye * 2.2).toFixed(3) + ')');
-      eg.addColorStop(1, 'rgba(120,10,20,0)');
-      ctx.fillStyle = eg;
-      ctx.fillRect(0, FLOOR - 260, W, 356);
-      ctx.fillStyle = 'rgba(255,150,120,' + eye.toFixed(3) + ')';
-      ctx.beginPath();
-      ctx.ellipse(W / 2, FLOOR - 26, 70, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(255,180,150,0.35)';
-      for (i = 0; i < 16; i++) {
-        var px2 = ((i * 73 + time * 14) % (W + 60)) - 30;
-        var py2 = ((i * 41 + 20) % (FLOOR - 80)) + 20;
-        ctx.beginPath();
-        ctx.arc(px2, py2, 1.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
     } else if (theme === 'earth') {
       g = ctx.createLinearGradient(0, 0, 0, FLOOR);
       g.addColorStop(0, '#040814');
@@ -716,7 +634,7 @@
         ctx.fill();
       }
 
-      // Earth.
+      // Earth with drifting clouds + terminator living in drawStoryBackgroundLive.
       var earthX = W * 0.76;
       var earthY = FLOOR * 0.3;
       var earthR = Math.min(86, W * 0.24);
@@ -739,6 +657,15 @@
       ctx.beginPath();
       ctx.ellipse(earthX + earthR * 0.15, earthY - earthR * 0.35, earthR * 0.5, earthR * 0.12, 0.2, 0, Math.PI * 2);
       ctx.fill();
+      // Soft night terminator on the lower-right limb.
+      var term = ctx.createRadialGradient(earthX + earthR * 0.55, earthY + earthR * 0.55, earthR * 0.1, earthX, earthY, earthR * 1.15);
+      term.addColorStop(0, 'rgba(4,8,20,0.55)');
+      term.addColorStop(0.55, 'rgba(4,8,20,0.18)');
+      term.addColorStop(1, 'rgba(4,8,20,0)');
+      ctx.fillStyle = term;
+      ctx.beginPath();
+      ctx.arc(earthX, earthY, earthR, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       g = ctx.createLinearGradient(0, 0, 0, FLOOR);
       g.addColorStop(0, '#120a2b');
@@ -746,20 +673,273 @@
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, FLOOR + GROUND_H);
     }
-    // Drifting dust / light motes give each story backdrop a sense of speed.
-    for (i = 0; i < 14; i++) {
-      var mx = ((i * 97 + 31) % 353) / 353 * (W + 40) - 20 - (groundScroll * (0.08 + (i % 3) * 0.04)) % 80;
-      if (mx < -20) mx += W + 40;
-      var my = ((i * 59 + 23) % 480) + 40 + Math.sin(time * 0.7 + i) * 10;
-      var ma = 0.10 + 0.18 * Math.abs(Math.sin(time * (1.1 + (i % 4) * 0.25) + i));
-      ctx.fillStyle = 'rgba(255,236,200,' + ma.toFixed(3) + ')';
+  }
+
+  // P1.2: phần động của 9 theme story — vẽ mỗi frame SAU ảnh tĩnh cache,
+  // KHÔNG shadowBlur, tôn trọng gfx.glow / gfx.bgDetail.
+  function drawStoryBackgroundLive(th) {
+    var theme = th || 'default';
+    var i;
+    var detail = gfx.bgDetail;
+
+    if (theme === 'pad') {
+      var rx = W * 0.64;
+      var ry = FLOOR - 54;
+      var flame = 0.6 + 0.4 * Math.sin(time * 12);
+      ctx.fillStyle = 'rgba(255,170,70,' + (0.35 + flame * 0.3).toFixed(2) + ')';
       ctx.beginPath();
-      ctx.arc(mx, my, 0.9 + (i % 3) * 0.5, 0, Math.PI * 2);
+      ctx.moveTo(rx - 9, ry);
+      ctx.lineTo(rx, ry + 26 + flame * 18);
+      ctx.lineTo(rx + 9, ry);
+      ctx.closePath();
       ctx.fill();
+      drawGlow('amber', rx, ry + 8, 52, 0.45);
+      drawGlow('amber', rx, ry - 24, 26, 0.3 + flame * 0.2);
+      for (i = 0; i < 5; i++) {
+        var skx = (i * 191 + 37) % W;
+        var ska = 0.06 + 0.1 * Math.abs(Math.sin(time * 2.2 + i));
+        ctx.strokeStyle = 'rgba(255,215,160,' + ska.toFixed(3) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(skx, FLOOR - 44 + i * 9);
+        ctx.lineTo(skx + 60, FLOOR - 46 + i * 9);
+        ctx.stroke();
+      }
+    } else if (theme === 'cabin' || theme === 'alarm') {
+      ctx.strokeStyle = theme === 'alarm' ? 'rgba(255,150,120,0.14)' : 'rgba(255,230,180,0.13)';
+      ctx.lineWidth = 1.5;
+      for (i = 0; i < 4; i++) {
+        var px = ((i * 163 + groundScroll * 0.08) % (W + 60)) - 30;
+        ctx.beginPath();
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, FLOOR);
+        ctx.stroke();
+      }
+      var wx = W * 0.72;
+      var wy = FLOOR * 0.34;
+      var wr = Math.min(78, W * 0.2);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(wx, wy, wr - 4, 0, Math.PI * 2);
+      ctx.clip();
+      for (i = 0; i < 8; i++) {
+        var stx = wx - wr + ((i * 71 + time * 9) % (wr * 2 + 10));
+        var sty = wy - wr + ((i * 47 + 11) % (wr * 2));
+        ctx.fillStyle = 'rgba(255,244,220,' + (0.25 + 0.4 * Math.abs(Math.sin(time * 1.3 + i))).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(stx, sty, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      if (theme === 'alarm') {
+        var blink = 0.35 + 0.65 * Math.abs(Math.sin(time * 5));
+        for (i = 0; i < 3; i++) {
+          var ax = W * (0.16 + i * 0.32);
+          drawGlow('dangerRed', ax, 54, 46, blink * 0.5);
+          ctx.fillStyle = 'rgba(220,60,45,' + (blink * 0.14).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.moveTo(ax, 54);
+          ctx.lineTo(ax - 60, 150);
+          ctx.lineTo(ax + 60, 150);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = 'rgba(220,60,45,' + (blink * 0.8).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(ax, 54, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (theme === 'storm') {
+      var flash = Math.max(0, Math.sin(time * 1.7) - 0.93) * 8;
+      if (flash > 0) {
+        ctx.fillStyle = 'rgba(220,235,255,' + Math.min(0.5, flash).toFixed(2) + ')';
+        ctx.fillRect(0, 0, W, FLOOR);
+      }
+      ctx.fillStyle = 'rgba(120,150,180,0.16)';
+      for (i = 0; i < 5; i++) {
+        var cx1 = ((i * 149 + groundScroll * 0.14) % (W + 160)) - 80;
+        ctx.beginPath();
+        ctx.ellipse(cx1, 96 + (i % 3) * 62, 74, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(140,168,196,0.14)';
+      for (i = 0; i < 4; i++) {
+        var cx2 = ((i * 197 + 61 + groundScroll * 0.26) % (W + 160)) - 80;
+        ctx.beginPath();
+        ctx.ellipse(cx2, 170 + (i % 2) * 74, 60, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(190,220,255,0.25)';
+      ctx.lineWidth = 1.5;
+      for (i = 0; i < 22; i++) {
+        var rxp = ((i * 53 + groundScroll * 0.6) % (W + 80)) - 40;
+        var ryp = 40 + ((i * 37) % FLOOR);
+        ctx.beginPath();
+        ctx.moveTo(rxp, ryp);
+        ctx.lineTo(rxp - 8, ryp + 22);
+        ctx.stroke();
+      }
+      if (gfx.glow > 0 && Math.sin(time * 1.7) > 0.7) {
+        var lx = W * 0.78;
+        drawElectricArc(lx, 0, lx - 10, 164, 5, 12, 4.2, 'rgba(240,248,255,0.85)', 'rgba(150,190,255,0.35)', 2.5);
+        drawElectricArc(lx - 10, 92, lx - 60, 160, 3, 8, 9.1, 'rgba(240,248,255,0.6)', 'rgba(150,190,255,0.25)', 1.5);
+      }
+    } else if (theme === 'wreck') {
+      var eb = 0.3 + 0.7 * Math.abs(Math.sin(time * 2.2));
+      for (i = 0; i < 2; i++) {
+        var ex2 = W * (0.2 + i * 0.6);
+        drawGlow('dangerRed', ex2, 70 + i * 20, 34, eb * 0.4);
+        ctx.fillStyle = 'rgba(220,50,40,' + (eb * 0.55).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(ex2, 70 + i * 20, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      var dx = (W * 0.66 + Math.sin(time * 0.6) * 12) - (groundScroll * 0.05) % W;
+      ctx.strokeStyle = 'rgba(200,190,170,0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(dx, FLOOR * 0.55, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(dx + 20, FLOOR * 0.66, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(dx - 30, FLOOR * 0.4 + Math.sin(time * 0.45) * 8, 4, 0, Math.PI * 2);
+      ctx.stroke();
+      if (gfx.glow > 0) {
+        drawElectricArc(W * 0.3, 92, W * 0.36, 148, 3, 7,
+          2.3 + Math.floor(time * 3) * 0.7, 'rgba(255,240,200,0.8)', 'rgba(255,190,110,0.35)', 1.5);
+      }
+    } else if (theme === 'ice') {
+      if (detail >= 1) {
+        drawGlow('cyan', W * 0.3, 46 + Math.sin(time * 0.6) * 10, 130, 0.2);
+        drawGlow('violet', W * 0.68, 60 + Math.sin(time * 0.5 + 2) * 12, 150, 0.22);
+      }
+      ctx.strokeStyle = 'rgba(200,245,255,0.3)';
+      ctx.lineWidth = 1.4;
+      for (i = 0; i < 3; i++) {
+        ctx.beginPath();
+        var ay = 34 + i * 16;
+        for (var ax2 = -10; ax2 <= W + 10; ax2 += 16) {
+          var ay2 = ay + Math.sin(ax2 * 0.02 + time * (0.9 + i * 0.3) + i * 2) * 9;
+          if (ax2 === -10) ctx.moveTo(ax2, ay2);
+          else ctx.lineTo(ax2, ay2);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(225,248,255,0.55)';
+      for (i = 0; i < 18; i++) {
+        var snx = ((i * 97 + groundScroll * 0.3 + time * 26) % (W + 40)) - 20;
+        var sny = ((i * 61 + time * 44) % (FLOOR + 20)) - 10;
+        ctx.beginPath();
+        ctx.arc(snx, sny, 0.8 + (i % 3) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (theme === 'bridge') {
+      ctx.fillStyle = 'rgba(230,255,245,0.6)';
+      for (i = 0; i < 10; i++) {
+        var bsx = ((i * 149 + time * 60) % (W + 30)) - 15;
+        var bsy = 8 + ((i * 43 + 7) % 56);
+        ctx.beginPath();
+        ctx.arc(bsx, bsy, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (i = 0; i < 3; i++) {
+        var scx = W * (0.22 + i * 0.28);
+        var scy = FLOOR - 86;
+        ctx.fillStyle = 'rgba(60,180,150,' + (0.12 + 0.1 * Math.abs(Math.sin(time * 2 + i))).toFixed(3) + ')';
+        rr(scx - 26, scy - 18, 52, 34, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(130,240,210,0.6)';
+        ctx.lineWidth = 1.5;
+        if (i === 1) {
+          var rang = time * 2.1;
+          ctx.beginPath();
+          ctx.moveTo(scx, scy);
+          ctx.lineTo(scx + Math.cos(rang) * 14, scy + Math.sin(rang) * 10);
+          ctx.stroke();
+        } else {
+          var gy = scy + 4 + Math.sin(time * 3.4 + i * 1.7) * 8;
+          ctx.beginPath();
+          ctx.moveTo(scx - 20, gy);
+          ctx.lineTo(scx - 6, gy - Math.cos(time * 2.6 + i) * 7);
+          ctx.lineTo(scx + 8, gy + 3);
+          ctx.lineTo(scx + 20, gy - 9);
+          ctx.stroke();
+        }
+      }
+      var tlx = (time * 90) % (W + 120) - 60;
+      ctx.strokeStyle = 'rgba(126,232,255,0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tlx, 66);
+      ctx.lineTo(tlx + 46, 66);
+      ctx.stroke();
+    } else if (theme === 'deep') {
+      ctx.fillStyle = 'rgba(160,40,40,0.14)';
+      for (i = 0; i < 5; i++) {
+        var dcx = ((i * 149 + time * 8 + groundScroll * 0.1) % (W + 180)) - 90;
+        ctx.beginPath();
+        ctx.ellipse(dcx, 100 + (i * 61) % (FLOOR - 160), 96, 26, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(140,26,30,0.14)';
+      for (i = 0; i < 4; i++) {
+        var dcx2 = ((i * 199 + 71 + time * 12 + groundScroll * 0.2) % (W + 180)) - 90;
+        ctx.beginPath();
+        ctx.ellipse(dcx2, 190 + (i * 83) % (FLOOR - 220), 78, 20, -0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawGlow('dangerRed', W / 2, FLOOR - 16, 140, 0.3 + 0.25 * Math.sin(time * 0.7));
+      ctx.fillStyle = 'rgba(255,150,120,' + (0.14 + 0.08 * Math.sin(time * 0.7)).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.ellipse(W / 2, FLOOR - 26, 70, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,180,150,0.35)';
+      for (i = 0; i < 16; i++) {
+        var px2 = ((i * 73 + time * 14) % (W + 60)) - 30;
+        var py2 = FLOOR - 20 - ((i * 41 + 20 + time * 22) % (FLOOR - 80));
+        ctx.beginPath();
+        ctx.arc(px2, py2, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (theme === 'earth') {
+      var earthX = W * 0.76;
+      var earthY = FLOOR * 0.3;
+      var earthR = Math.min(86, W * 0.24);
+      drawGlow('cyan', earthX, earthY, earthR * 1.38, 0.42);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(earthX, earthY, earthR - 2, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(235,248,255,0.4)';
+      for (i = 0; i < 3; i++) {
+        var cly = earthY - earthR * 0.5 + i * earthR * 0.5;
+        var clx = earthX - earthR + ((i * 97 + time * 14) % (earthR * 2 + 40)) - 20;
+        ctx.beginPath();
+        ctx.ellipse(clx, cly, earthR * 0.55, earthR * 0.1, 0.06, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      drawGlow('gold', W * 0.2, FLOOR - 8, 120, 0.22 + 0.08 * Math.sin(time * 0.9));
     }
 
-    // Soft Jupiter aurora ribbon over every story sky (P4.1).
-    if (gfx.bgDetail >= 1) {
+    if (detail >= 2) {
+      // Drifting dust / light motes give each story backdrop a sense of speed.
+      for (i = 0; i < 12; i++) {
+        var mx = ((i * 97 + 31) % 353) / 353 * (W + 40) - 20 - (groundScroll * (0.08 + (i % 3) * 0.04)) % 80;
+        if (mx < -20) mx += W + 40;
+        var my = ((i * 59 + 23) % 480) + 40 + Math.sin(time * 0.7 + i) * 10;
+        var ma = 0.10 + 0.18 * Math.abs(Math.sin(time * (1.1 + (i % 4) * 0.25) + i));
+        ctx.fillStyle = 'rgba(255,236,200,' + ma.toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(mx, my, 0.9 + (i % 3) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Soft Jupiter aurora ribbon over every story sky.
+    if (detail >= 1) {
       ctx.beginPath();
       var rY = 64;
       ctx.moveTo(-12, rY);
