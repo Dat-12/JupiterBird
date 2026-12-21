@@ -1072,14 +1072,14 @@ assert(dbg.coinPickups.length === 1 && dbg.coinPickups[0].x < dbg.bird.x + 70,
   'ring skin pulls a nearby coin closer');
 dbg.coinPickups.length = 0;
 
-// Galileo Thấu Kính: powerups last 25% longer.
+// Galileo Thấu Kính: powerups last 30% longer (rev2 P5).
 dbg.setSkin('galileo');
 dbg.grantPower('ghost');
-assert(Math.abs(dbg.ghostUntil - dbg.time - 5) < 0.001,
-  'galileo stretches ghost duration to 5s');
+assert(Math.abs(dbg.ghostUntil - dbg.time - 5.2) < 0.001,
+  'galileo stretches ghost duration to 5.2s');
 dbg.grantPower('magnet');
-assert(Math.abs(dbg.magnetUntil - dbg.time - 7.5) < 0.001,
-  'galileo stretches magnet duration to 7.5s');
+assert(Math.abs(dbg.magnetUntil - dbg.time - 7.8) < 0.001,
+  'galileo stretches magnet duration to 7.8s');
 dbg.endStunPower();
 
 // Đĩa Bay scan ring counts nearby hazards.
@@ -1144,7 +1144,7 @@ dbg.setChase(100);
 dbg.bird.y = 320;
 dbg.bird.vy = 0;
 dbg.hitPipe();
-assert(dbg.stunned > 0 && dbg.stunned <= 0.85 * 0.5 + 0.01,
+assert(dbg.stunned > 0 && dbg.stunned <= 0.85 * 0.6 + 0.01,
   'nonla recovers from a stun faster');
 dbg.setStun(0);
 dbg.setSkin('default');

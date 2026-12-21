@@ -78,11 +78,11 @@
 - [x] `P4.2` Đánh bóng thêm chi tiết & rim light cho **16 skin cũ** (`11_render_world.js`)
 - [x] `P4.3` Nâng cấp `drawBird()` lửa đẩy riêng theo skin & `drawBirdWing()` cánh dáng riêng (`11_render_world.js`)
 - [x] `P4.4` Bổ sung `skinGlow()` live effect cho **cả 16 skin mới** + chỉnh `SKIN_FX` / `TRAIL_COLORS` (`08_fx.js`)
-- [ ] `P5.1` Thêm/reset biến trạng thái skill mới trong `05_state.js` & `09_world.js:resetChase()`
-- [ ] `P5.2` Cài đặt bộ skill độc nhất & cân bằng cho cả **32 skin** (`09_world.js`, `15_update_main.js`, `10_boss.js`)
-- [ ] `P5.3` Xoá logic OP cũ của `supernova` (chặn đòn 18s) & thay bằng **Nổ Nhịp tấn công mỗi 8 cột / 20s**
-- [ ] `P5.4` Cập nhật `SKIN_INFO` (`04_story_data.js`) & `STRINGS.en` (`02_i18n.js`) cho toàn bộ 32 skin
-- [ ] `P5.5` Vẽ vòng sạc `supernova` / khiên `celestial` / hào quang `nebula` quanh chim trong `drawBird()` / `skinGlow()`
+- [x] `P5.1` Thêm/reset biến trạng thái skill mới trong `05_state.js` & `09_world.js:resetChase()`
+- [x] `P5.2` Cài đặt bộ skill độc nhất & cân bằng cho cả **32 skin** (`09_world.js`, `15_update_main.js`, `10_boss.js`)
+- [x] `P5.3` Xoá logic OP cũ của `supernova` (chặn đòn 18s) & thay bằng **Nổ Nhịp tấn công mỗi 8 cột / 20s**
+- [x] `P5.4` Cập nhật `SKIN_INFO` (`04_story_data.js`) & `STRINGS.en` (`02_i18n.js`) cho toàn bộ 32 skin
+- [x] `P5.5` Vẽ vòng sạc `supernova` / khiên `celestial` / hào quang `nebula` quanh chim trong `drawBird()` / `skinGlow()`
 - [ ] `P6.1` Cập nhật & bổ sung test trong `tests/smoke.js`, `tests/audit_suite.js`, `tests/i18n.js`
 - [ ] `P6.2` Chạy full 3 suite PASS 100%
 - [ ] `P6.3` Quét regex kiểm tra sạch `shadowBlur` trong render loop, `ctx.filter`, `roundRect`, `createConicGradient`

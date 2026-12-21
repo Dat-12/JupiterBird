@@ -46,7 +46,7 @@
       }
 
       if ((deathReason === 'ground' || deathReason === 'faint') && bird.y < FLOOR - BIRD_R) {
-        bird.vy += GRAVITY * (skin === 'moss' && bird.vy > 0 ? 0.85 : 1) * dt;
+        bird.vy += GRAVITY * (skin === 'moss' && bird.vy > 0 ? 0.88 : 1) * dt;
         bird.y += bird.vy * dt;
         if (bird.y > FLOOR - BIRD_R) {
           bird.y = FLOOR - BIRD_R;
@@ -98,7 +98,8 @@
 
     // P11.4: các cơ chế còn lại (sonar/invGrav/crosswind/thermal/mirage).
     var mech = (mode === 'story' && level && state === 'play' && introDone()) ? level.mechanic : null;
-    if (mech === 'crosswind') worldSpeed *= 1 + windDir * 0.14; // Gió bão ngang đẩy ±14% tốc độ trôi
+    // Gió bão ngang đẩy ±14% tốc độ trôi (diver/celestial kháng 50%).
+    if (mech === 'crosswind') worldSpeed *= 1 + windDir * 0.14 * ((skin === 'diver' || skin === 'celestial') ? 0.5 : 1);
     if (mech === 'sonar') {
       sonarWaveT += dt;
       if (sonarWaveT >= 1.7) sonarWaveT = 0;
@@ -161,7 +162,7 @@
     if (brakeOverheat > 0) brakeOverheat = Math.max(0, brakeOverheat - dt);
     if (level && level.boss === 'jaw') {
       if (wantBrake) {
-        brakeEnergy = Math.max(0, brakeEnergy - dt * BRAKE_DRAIN * (skin === 'crimson' ? 0.65 : 1));
+        brakeEnergy = Math.max(0, brakeEnergy - dt * BRAKE_DRAIN * (skin === 'crimson' ? 0.60 : 1));
         if (brakeEnergy <= 0) {
           brakeOverheat = BRAKE_OVERHEAT_CD;
           brakeNeedsCharge = true;
@@ -304,12 +305,12 @@
       bird.rot = Math.sin(time * 18) * 0.18;
       if (time >= stunPowerUntil) {
         // Bánh Mì: crumbs around the keys slow them further while stunned.
-        if (introDone()) chaseGap -= (skin === 'banhmi' ? 0.8 : 1.6) * dt;
+        if (introDone()) chaseGap -= (stunned > 0 && skin === 'banhmi' ? 1.04 : 1.6) * dt;
       }
       if (stunned <= 0) {
         stunned = 0;
-        // Bánh Mì: extra 0.6s of crumb cover after the stun ends.
-        invincibleUntil = time + INVINCIBLE_TIME + (skin === 'banhmi' ? 0.6 : 0);
+        // Bánh Mì: extra 0.7s of crumb cover after the stun ends.
+        invincibleUntil = time + INVINCIBLE_TIME + (skin === 'banhmi' ? 0.7 : 0);
       }
     } else {
       applyHazardEffects(dt);
@@ -331,7 +332,7 @@
         bird.rot += (0 - bird.rot) * Math.min(1, dt * 10);
       } else {
         // P11.4: lowGrav rơi chậm 28%; invGravPulse pha 'on' đảo trọng lực -0.48G.
-        var gravMul = (pulling ? bossPullGrav : 1) * (inStorm() ? (skin === 'diver' ? 1.195 : 1.3) : 1);
+        var gravMul = (pulling ? bossPullGrav : 1) * (inStorm() ? (skin === 'diver' ? 1.18 : 1.3) : 1);
         if (mech === 'lowGrav') gravMul *= 0.72;
         if (mech === 'invGravPulse' && invGravPhase === 'on') gravMul = -0.48;
         bird.vy = clamp(bird.vy + GRAVITY * gravMul * dt, -950, 950);
@@ -377,6 +378,11 @@
         if (mode !== 'story') spawnBurst(bird.x + 4, bird.y, '#ffe08a', '+1');
         sfxScore();
       }
+      // Siêu Tân Tinh: every 8 pipes passed detonates the offensive pulse.
+      if (skin === 'supernova') {
+        novaPipeCount++;
+        if (novaPipeCount >= 8) triggerSupernovaBurst();
+      }
     }
 
     if (mode === 'story' && level) {
@@ -390,6 +396,11 @@
       } else if (level.boss !== 'key' && level.goal > 0 && score >= level.goal) {
         startOutro();
         return;
+      }
+      // Thần Mộc Tinh: nạp lại khiên khi vượt 50% mục tiêu màn Story.
+      if (skin === 'celestial' && level.boss !== 'key' && level.goal > 0 &&
+          (score >= Math.ceil(level.goal * 0.5) || levelTimer <= level.time * 0.5)) {
+        rechargeCelestialShield();
       }
     }
 

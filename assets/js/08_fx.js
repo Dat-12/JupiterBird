@@ -457,6 +457,27 @@
         ctx.globalAlpha = baseA; drawGlow('violet', 0, 0, r * 2.0, 0.22);
         drawGlow('gold', 0, 0, r * 1.3, 0.24);
       }
+      // Nổ Nhịp: charge arc #fff1a8 → #ff4f9a (rev2 P5.5).
+      var pct = (level && level.noPipes) ? novaTimer / 20 : novaPipeCount / 8;
+      if (pct > 0 && state === 'play') {
+        pct = Math.min(1, pct);
+        ctx.globalAlpha = baseA * (0.55 + 0.25 * pct);
+        ctx.strokeStyle = pct < 0.5 ? '#fff1a8' : '#ff4f9a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.6, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+        ctx.stroke();
+      }
+      // Vòng sóng nổ giãn 0 → 160px mờ dần.
+      if (novaFlashUntil > time) {
+        var nf = 1 - (novaFlashUntil - time) / 0.55; // 0 → 1
+        ctx.globalAlpha = baseA * (1 - nf) * 0.8;
+        ctx.strokeStyle = '#ff4f9a';
+        ctx.lineWidth = 3 - 2 * nf;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8 + nf * 152, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (skin === 'voidwalker') {
       // Three orbiting violet shards + void glow.
       for (var vs3 = 0; vs3 < 3; vs3++) {
@@ -487,6 +508,20 @@
         ctx.globalAlpha = baseA; drawGlow('cyan', 0, 0, r * 1.9, 0.16);
         drawGlow('violet', 0, 0, r * 1.7, 0.18);
       }
+      // Tâm tinh vân: vòng hào quang 2 màu co giãn khi aura bật (P5.5).
+      if (nebulaAuraUntil > time) {
+        var naB = 0.6 + 0.25 * Math.sin(time * 4.5);
+        ctx.globalAlpha = baseA * naB;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#4de8ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.9 + 0.14 * Math.sin(time * 4.5)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ff69d9';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (2.25 + 0.16 * Math.sin(time * 4.5 + 1.2)), 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (skin === 'celestial') {
       // Rotating halo arc + divine glow + rune dots.
       ctx.globalAlpha = baseA * 0.7;
@@ -496,8 +531,10 @@
       ctx.arc(0, -r * 0.4, r * 1.35, time * 1.4, time * 1.4 + 2.1);
       ctx.stroke();
       ctx.fillStyle = '#ffe680';
-      for (var cd = 0; cd < 2; cd++) {
-        var cda = time * 1.1 + cd * Math.PI;
+      // Khiên còn: 3 điểm sáng thánh quay quanh vành ngoài (P5.5).
+      var dotN = celestialShieldUsed ? 2 : 3;
+      for (var cd = 0; cd < dotN; cd++) {
+        var cda = time * 1.1 + cd * Math.PI * 2 / dotN;
         ctx.globalAlpha = baseA * (0.4 + 0.4 * Math.sin(time * 4 + cd * 2));
         ctx.beginPath();
         ctx.arc(Math.cos(cda) * r * 1.5, r * 0.16 + Math.sin(cda) * r * 0.35, 1.3, 0, Math.PI * 2);

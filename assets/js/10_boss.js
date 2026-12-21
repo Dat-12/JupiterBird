@@ -157,6 +157,8 @@
 
     if (isBossPhase2() && !bossPhase2Announced) {
       bossPhase2Announced = true;
+      // Thần Mộc Tinh: nạp lại khiên duy nhất khi Boss vào Phase 2.
+      rechargeCelestialShield();
       shakeScreen(1.0);
       showToast(tr('CHÌA KHÓA ĐỎ NỔI GIẬN!'), '#ff5c6c');
       playKeysAlert('boss_intro', { bossMode: true, maxMs: (RAMP_HOLD + RAMP_TIME) * 1000, fadeMs: 650 });
@@ -836,7 +838,7 @@
       var prevD = DIFF_ORDER[prevStars - 1];
       reward = Math.max(5, d.coinBonus - (DIFFICULTIES[prevD] || DIFFICULTIES.easy).coinBonus);
     }
-    if (skin === 'crimson') reward = Math.ceil(reward * 1.2); // Cánh huyết ưng: +20% clear coins
+    if (skin === 'crimson') reward = Math.ceil(reward * 1.25); // Cánh huyết ưng: +25% clear coins
     if (reward > 0) {
       coins += reward;
       runCoins += reward;
@@ -870,11 +872,11 @@
       if (reason === 'faint' && staminaMax) {
         stamina = Math.max(2, Math.ceil(staminaMax * 0.4));
       }
-      // Phượng Hoàng: once per run, flames burst and the bird flies on.
+      // Phượng Hoàng: once per run, flames burst and the bird flies on (2.5s immortal).
       phoenixRevived = true;
       stunned = 0;
       chaseGap = Math.min(CHASE_MAX, chaseGap + CATCH_PUSH);
-      invincibleUntil = time + 1.5;
+      invincibleUntil = time + 2.5;
       bird.vy = FLAP;
       if (reason === 'ground') bird.y = FLOOR - birdR() - 40;
       shakeScreen(0.9);
