@@ -110,12 +110,12 @@ Bước 6 — TICK:   Đổi `[ ]` thành `[x]` ở bảng 0.4 bên dưới. H�
 - [x] `P3.9` Lột xác `jaw` → **Hàm Nghiền Cơ Khí Hạng Nặng (Hydraulic Crusher Jaws)** (thép công nghiệp tối màu xước kim loại, gân gia cường, pittông thuỷ lực, đèn cảnh báo hazard vàng-đen nhấp nháy, răng cưa titan phản quang, tia lửa & hơi nước xì ra khi sập) + `shards` → **Vành Đai Mảnh Vỡ Tinh Thể Đá (Faceted Asteroid Cluster)** (bề mặt có sáng/tối 3D, vệt tinh thể băng/kim loại lóe sáng + bụi quỹ đạo)
 
 #### PHASE 4 — Đại tu điện ảnh Bối cảnh, Bầu trời, Cột bão, Boss 30 & Hậu kỳ ánh sáng
-- [ ] `P4.1` Nâng cấp `drawSkyLive()` & `drawStoryBackgroundArt()` — dải cực quang khí quyển, tầng mây parallax chiều sâu, ánh sáng đường chân trời (atmospheric scattering), bụi sao chuyển động 3 lớp
-- [ ] `P4.2` Nâng cấp `drawGreatRedSpot()` & `drawMoon()` — bề mặt xoáy khí thực sự và ánh sáng lưỡi liềm (terminator shadow + rim glow)
-- [ ] `P4.3` Nâng cấp `drawPipeBody()` & `drawPipeCap()` & `drawGroundArt()` — vật liệu kim loại/công nghiệp vũ trụ xước cạnh, ánh phản quang specular từ nguồn sáng trên-trái, đinh tán, viền neon/năng lượng cảnh báo mờ
-- [ ] `P4.4` Nâng cấp hiệu ứng `ember`, `rain`, `beam`, `plasmabeam`, `wave` của **Boss 30** — cầu lửa có nhân plasma + đuôi khói nhiệt độ cao, tia mắt có lens flare + tia phụ, sóng xung kích có mép biến dạng ánh sáng & chỉ dẫn kẽ hở rõ ràng!
-- [ ] `P4.5` Nâng cấp `drawKeyMonster()` & `drawRedThing()` — chất liệu kim loại chạm khắc nổi khối, mắt có đồng tử phát sáng theo trạng thái cảnh báo/phase 2
-- [ ] `P4.6` Thêm lớp hậu kỳ nhẹ `drawCinematicPass()` (vignette khí quyển tinh tế, tia chớp phản chiếu khi Boss/sét nổ, tôn trọng `gfx.glow` & tự tắt khi Low)
+- [x] `P4.1` Nâng cấp `drawSkyLive()` & `drawStoryBackgroundArt()` — dải cực quang khí quyển, tầng mây parallax chiều sâu, ánh sáng đường chân trời (atmospheric scattering), bụi sao chuyển động 3 lớp
+- [x] `P4.2` Nâng cấp `drawGreatRedSpot()` & `drawMoon()` — bề mặt xoáy khí thực sự và ánh sáng lưỡi liềm (terminator shadow + rim glow)
+- [x] `P4.3` Nâng cấp `drawPipeBody()` & `drawPipeCap()` & `drawGroundArt()` — vật liệu kim loại/công nghiệp vũ trụ xước cạnh, ánh phản quang specular từ nguồn sáng trên-trái, đinh tán, viền neon/năng lượng cảnh báo mờ
+- [x] `P4.4` Nâng cấp hiệu ứng `ember`, `rain`, `beam`, `plasmabeam`, `wave` của **Boss 30** — cầu lửa có nhân plasma + đuôi khói nhiệt độ cao, tia mắt có lens flare + tia phụ, sóng xung kích có mép biến dạng ánh sáng & chỉ dẫn kẽ hở rõ ràng!
+- [x] `P4.5` Nâng cấp `drawKeyMonster()` & `drawRedThing()` — chất liệu kim loại chạm khắc nổi khối, mắt có đồng tử phát sáng theo trạng thái cảnh báo/phase 2
+- [x] `P4.6` Thêm lớp hậu kỳ nhẹ `drawCinematicPass()` (vignette khí quyển tinh tế, tia chớp phản chiếu khi Boss/sét nổ, tôn trọng `gfx.glow` & tự tắt khi Low)
 
 #### PHASE 5 — Cân bằng Boss 30 & Thuật toán Lửa liên thanh có kẽ hở
 - [ ] `P5.1` Áp dụng thông số Boss 30 mới đã chốt: **Easy (5 HP / 20 HP chim / 16s chìa / 9s retry)** · **Normal (8 HP / 16 HP chim / 20s chìa / 12s retry)** · **Hard (10 HP / 15 HP chim / 22s chìa / 13s retry)**

@@ -1955,6 +1955,13 @@
         ctx.moveTo(f.x - ux * etail, f.y - uy * etail);
         ctx.lineTo(f.x, f.y);
         ctx.stroke();
+        // Hot dark smoke sheath behind the flame tail (P4.4).
+        ctx.strokeStyle = 'rgba(38,20,26,0.34)';
+        ctx.lineWidth = er * 2.6;
+        ctx.beginPath();
+        ctx.moveTo(f.x - ux * (etail * 1.25), f.y - uy * (etail * 1.25));
+        ctx.lineTo(f.x - ux * etail * 0.4, f.y - uy * etail * 0.4);
+        ctx.stroke();
         ctx.strokeStyle = 'rgba(255,240,190,0.85)';
         ctx.lineWidth = er * 0.8;
         ctx.beginPath();
@@ -1962,7 +1969,7 @@
         ctx.lineTo(f.x, f.y);
         ctx.stroke();
         drawGlow('ember', f.x, f.y, er * 2.6, 1);
-        for (var ek = 0; ek < 2; ek++) {
+        for (var ek = 0; ek < 3; ek++) {
           var eph = ((time * 3.1 + (f.seed || 0) + ek * 0.5) % 1);
           var ex = f.x - ux * (etail * (0.35 + eph * 0.75)) + Math.sin((f.seed || 0) + ek * 3 + time * 19) * 5;
           var ey = f.y - uy * (etail * (0.35 + eph * 0.75)) + Math.cos((f.seed || 0) + ek * 2 + time * 17) * 5;
@@ -2018,6 +2025,18 @@
         ctx.arc(rr0 * 0.25, 0, rr0 * 0.42, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+        // Nose shockwave arc ahead of the drop (P4.4).
+        ctx.strokeStyle = 'rgba(255,240,200,0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(f.x + rux * (rr0 + 5), f.y + ruy * (rr0 + 5), rr0 * 0.9, rAng - 1.1, rAng + 1.1);
+        ctx.stroke();
+        // Faint sliding shadow line on the floor when close to impact.
+        if (f.y > FLOOR - 130) {
+          var shA = (1 - (FLOOR - f.y) / 130) * 0.3;
+          ctx.fillStyle = 'rgba(10,4,10,' + shA.toFixed(3) + ')';
+          ctx.fillRect(f.x - rr0 * 1.6, FLOOR + 1, rr0 * 3.2, 3);
+        }
         for (var rs = 0; rs < 2; rs++) {
           var rph = ((time * 4.6 + (f.seed || 0) + rs * 0.5) % 1);
           var spx = f.x - rux * rtail * (0.35 + rph * 0.75) + Math.sin((f.seed || 0) + rs * 3 + time * 21) * 4;
@@ -2065,6 +2084,7 @@
           if (pbe <= pdur) {
             var pfade = pbe > pdur - 0.1 ? Math.max(0, (pdur - pbe) / 0.1) : 1;
             ctx.globalAlpha = pfade;
+            ctx.globalCompositeOperation = 'lighter';
             ctx.lineCap = 'round';
             ctx.strokeStyle = 'rgba(160,40,255,0.28)';
             ctx.lineWidth = 36;
@@ -2090,7 +2110,7 @@
             ctx.moveTo(f.x1, f.y1);
             ctx.lineTo(f.x2, f.y2);
             ctx.stroke();
-            drawGlow('fire', f.x1, f.y1, 30, 0.9);
+            drawGlow('fire', f.x1, f.y1, 34 + 12 * Math.abs(Math.sin(time * 27)), 1);
           }
         }
       } else if (f.kind === 'beam') {
@@ -2100,6 +2120,7 @@
         var bx2 = f.x1 + (f.x2 - f.x1) * bgrow;
         var by2 = f.y1 + (f.y2 - f.y1) * bgrow;
         ctx.globalAlpha = Math.max(0, bfade);
+        ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
         ctx.strokeStyle = 'rgba(255,50,50,0.28)';
         ctx.lineWidth = 34;
@@ -2141,7 +2162,9 @@
         ctx.moveTo(f.x1, f.y1);
         ctx.lineTo(bx2, by2);
         ctx.stroke();
-        drawGlow('fire', f.x1, f.y1, 30, 0.95);
+        // Flare bursting at the boss's eye + soft halo down the muzzle (P4.4).
+        drawGlow('fire', f.x1, f.y1, 34 + 12 * Math.abs(Math.sin(time * 31)), 1);
+        drawGlow('fire', f.x1 + bdx3 * 0.18, f.y1 + bdy3 * 0.18, 16, 0.5);
       } else if (f.kind === 'wave') {
         var gapA = f.gap, gw = f.gapW;
         var aStart = gapA + gw / 2;
@@ -2169,14 +2192,15 @@
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, aStart, aEnd);
         ctx.stroke();
-        // Green glowing cap at both edges of the safe gap.
+        // Cyan blinking studs marking both ends of the safe gap (P4.4).
         var gAng = [gapA - gw / 2, gapA + gw / 2];
         for (var gi = 0; gi < 2; gi++) {
           var ga2 = gAng[gi];
           var gxp = f.x + Math.cos(ga2) * f.r;
           var gyp = f.y + Math.sin(ga2) * f.r;
-          drawGlow('green', gxp, gyp, 20, 1);
-          ctx.fillStyle = '#f4ffe0';
+          var gblink = 0.6 + 0.4 * Math.sin(time * 11 + gi * 2.2);
+          drawGlow('cyan', gxp, gyp, 20, gblink);
+          ctx.fillStyle = 'rgba(214,252,255,' + (0.7 + 0.3 * gblink).toFixed(3) + ')';
           ctx.beginPath();
           ctx.arc(gxp, gyp, 4, 0, Math.PI * 2);
           ctx.fill();

@@ -103,6 +103,34 @@
   // Live sky layer drawn over the cached backdrop: twinkling stars, a
   // shooting star every ~10s, the pulsing Great Red Spot and horizon warmth.
   function drawSkyLive() {
+    // Soft Jupiter aurora ribbons (P4.1) — two low-alpha sine bands.
+    if (gfx.bgDetail >= 1) {
+      for (var ab = 0; ab < 2; ab++) {
+        var abY = 52 + ab * 44;
+        ctx.beginPath();
+        ctx.moveTo(-12, abY);
+        for (var ax = -12; ax <= W + 12; ax += 18) {
+          ctx.lineTo(ax, abY + Math.sin(ax * 0.011 + ab * 2.1 + time * (0.16 + ab * 0.06)) * 12);
+        }
+        for (var ax2 = W + 12; ax2 >= -12; ax2 -= 18) {
+          ctx.lineTo(ax2, abY + 26 + Math.sin(ax2 * 0.013 + ab * 1.4 + time * 0.2) * 14);
+        }
+        ctx.closePath();
+        var ag2 = ctx.createLinearGradient(0, abY - 14, 0, abY + 40);
+        var abA = 0.06 + 0.05 * Math.sin(time * 0.5 + ab * 2.4) + ab * 0.02;
+        if (ab === 0) {
+          ag2.addColorStop(0, 'rgba(120,220,190,0)');
+          ag2.addColorStop(0.5, 'rgba(120,220,190,' + abA.toFixed(3) + ')');
+          ag2.addColorStop(1, 'rgba(90,180,220,0)');
+        } else {
+          ag2.addColorStop(0, 'rgba(170,130,230,0)');
+          ag2.addColorStop(0.5, 'rgba(170,130,230,' + abA.toFixed(3) + ')');
+          ag2.addColorStop(1, 'rgba(120,180,230,0)');
+        }
+        ctx.fillStyle = ag2;
+        ctx.fill();
+      }
+    }
     for (var i = 0; i < 34; i++) {
       var sx = ((i * 73 + 19) % 337) / 337 * W;
       var sy = ((i * 47 + 11) % 190) + 8;
@@ -136,12 +164,34 @@
       ctx.stroke();
     }
     drawGreatRedSpot();
+    // Horizon scattering glow drifting warm ↔ cool (P4.1).
     var warm = 0.5 + 0.5 * Math.sin(time * 0.8);
     var hz = ctx.createLinearGradient(0, FLOOR - 120, 0, FLOOR);
     hz.addColorStop(0, 'rgba(240,160,90,0)');
-    hz.addColorStop(1, 'rgba(248,184,110,' + (0.10 + warm * 0.08).toFixed(3) + ')');
+    hz.addColorStop(1, warm > 0.5
+      ? 'rgba(' + Math.round(248 - (warm - 0.5) * 30) + ',184,110,' + (0.10 + warm * 0.08).toFixed(3) + ')'
+      : 'rgba(150,170,' + Math.round(230 + warm * 25) + ',' + (0.10 + (1 - warm) * 0.07).toFixed(3) + ')');
     ctx.fillStyle = hz;
     ctx.fillRect(0, FLOOR - 120, W, 120);
+    // Two extra parallax star-dust layers (far: slow/dim, near: fast/bright).
+    if (gfx.bgDetail >= 1) {
+      for (var pl = 0; pl < 2; pl++) {
+        var n = pl ? 10 : 14;
+        var spd = pl ? 26 : 9;
+        for (var si = 0; si < n; si++) {
+          var px2 = ((si * 97 + pl * 41 + 23) % 367) / 367 * W;
+          var drift = ((time * spd + si * 61) % (FLOOR - 40));
+          var py2 = 12 + ((si * 37 + pl * 89) % 150) + drift * 0.22;
+          if (py2 > FLOOR - 30) continue;
+          var pw = pl ? 1.1 + (si % 2) * 0.5 : 0.6 + (si % 2) * 0.3;
+          var pa = pl ? 0.22 + 0.18 * Math.sin(time * 1.4 + si) : 0.12 + 0.08 * Math.sin(time * 0.9 + si * 2);
+          ctx.fillStyle = 'rgba(255,240,214,' + pa.toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(px2, py2, pw, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
     if (gfx.bgDetail >= 2) {
       for (var di = 0; di < DUST_POOL.length; di++) {
         var dp = DUST_POOL[di];
@@ -189,11 +239,36 @@
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(35,18,45,0.22)';
+    // Offset terminator shadow: night side eating into the lit face.
+    var tg = ctx.createRadialGradient(x + r * 0.55, y + r * 0.4, r * 0.1, x + r * 0.3, y + r * 0.2, r * 1.25);
+    tg.addColorStop(0, 'rgba(28,14,38,0.42)');
+    tg.addColorStop(0.55, 'rgba(28,14,38,0.18)');
+    tg.addColorStop(1, 'rgba(28,14,38,0)');
+    ctx.fillStyle = tg;
     ctx.beginPath();
-    ctx.arc(x - r * 0.35, y - r * 0.2, r * 0.16, 0, Math.PI * 2);
-    ctx.arc(x + r * 0.2, y + r * 0.35, r * 0.11, 0, Math.PI * 2);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
+    // Soft craters with bright rims.
+    var craters = [[-0.35, -0.2, 0.16], [0.2, 0.35, 0.11], [-0.1, 0.12, 0.07], [0.42, -0.3, 0.06]];
+    for (var ci = 0; ci < craters.length; ci++) {
+      var cc = craters[ci];
+      var cx2 = x + cc[0] * r, cy2 = y + cc[1] * r, cr2 = cc[2] * r;
+      ctx.fillStyle = 'rgba(40,22,52,0.30)';
+      ctx.beginPath();
+      ctx.arc(cx2 + cr2 * 0.15, cy2 + cr2 * 0.15, cr2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,240,214,0.28)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(cx2, cy2, cr2, Math.PI * 0.9, Math.PI * 1.9);
+      ctx.stroke();
+    }
+    // Thin atmosphere rim glow on the lit limb.
+    ctx.strokeStyle = 'rgba(255,238,200,0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(x, y, r - 0.6, Math.PI * 0.85, Math.PI * 1.75);
+    ctx.stroke();
   }
 
   function drawGreatRedSpot() {
@@ -219,13 +294,24 @@
     ctx.ellipse(0, 0, grx, gry, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.rotate(time * 0.18);
-    ctx.strokeStyle = 'rgba(255,196,140,0.45)';
-    ctx.lineWidth = 2;
+    // Eccentric swirl rings shifting brick-red → peach → cream (P4.2).
     for (var i = 1; i <= 3; i++) {
+      var swirlOff = Math.sin(time * 0.35 + i * 1.8) * 3;
+      var sc2 = ctx.createLinearGradient(0, -gry, 0, gry);
+      sc2.addColorStop(0, 'rgba(232,120,90,0.5)');
+      sc2.addColorStop(0.55, 'rgba(255,180,130,0.42)');
+      sc2.addColorStop(1, 'rgba(250,220,180,0.34)');
+      ctx.strokeStyle = sc2;
+      ctx.lineWidth = 2.4 - i * 0.4;
       ctx.beginPath();
-      ctx.ellipse(0, 0, grx * (0.2 + i * 0.2), gry * (0.2 + i * 0.2), 0.25, 0.3, Math.PI * 1.6);
+      ctx.ellipse(swirlOff, swirlOff * 0.4, grx * (0.2 + i * 0.2), gry * (0.2 + i * 0.2), 0.25 + i * 0.06, 0.3, Math.PI * 1.6);
       ctx.stroke();
+    }
+    // Tiny inner-eye lightning flicker.
+    var boltBeat = Math.floor(time * 3.1 + 1);
+    if (fxHash(boltBeat * 7.3) > 0.72) {
+      drawElectricArc(grx * 0.12, -gry * 0.1, grx * 0.3, gry * 0.14, 3, 2.4, boltBeat,
+        'rgba(255,235,190,0.8)', 'rgba(255,170,110,0.35)', 1);
     }
     ctx.restore();
   }
@@ -540,6 +626,10 @@
       // Contact shadow under the crest.
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.fillRect(p.x, topH, PIPE_W, 10);
+      // Thin blinking danger light near the gap edge (P4.3).
+      var wl = 0.5 + 0.5 * Math.sin(time * 6 + p.x * 0.05);
+      ctx.fillStyle = 'rgba(255,90,70,' + (0.35 + 0.55 * wl).toFixed(3) + ')';
+      ctx.fillRect(p.x + 3, topH - PIPE_CAP - 2, PIPE_W - 6, 2);
 
       if (botH > 0.5) {
         ctx.drawImage(pl, 0, 0, pl.width, botH * k, p.x, botY, PIPE_W, botH);
@@ -549,6 +639,8 @@
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.fillRect(p.x, botY - 10, PIPE_W, 10);
       ctx.drawImage(cl, p.x - 5, botY, PIPE_W + 10, PIPE_CAP);
+      ctx.fillStyle = 'rgba(255,90,70,' + (0.35 + 0.55 * wl).toFixed(3) + ')';
+      ctx.fillRect(p.x + 3, botY + PIPE_CAP, PIPE_W - 6, 2);
     }
   }
 
@@ -623,6 +715,21 @@
       ctx.lineTo(W, yy);
       ctx.stroke();
     }
+
+    // Double-deck floor depth: darker lower slab + soft seam (P4.3).
+    var deck = ctx.createLinearGradient(0, FLOOR + 58, 0, FLOOR + GROUND_H);
+    deck.addColorStop(0, 'rgba(0,0,0,0)');
+    deck.addColorStop(1, 'rgba(8,4,14,0.34)');
+    ctx.fillStyle = deck;
+    ctx.fillRect(0, FLOOR + 58, W, GROUND_H - 58);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(0, FLOOR + 58, W, 2);
+    // Faint guide lines reflecting the sky above (P4.3).
+    var skyRefl = ctx.createLinearGradient(0, FLOOR, 0, FLOOR + 34);
+    skyRefl.addColorStop(0, 'rgba(255,226,170,0.10)');
+    skyRefl.addColorStop(1, 'rgba(255,226,170,0)');
+    ctx.fillStyle = skyRefl;
+    ctx.fillRect(0, FLOOR, W, 34);
   }
 
   function drawGround() {
@@ -1733,6 +1840,18 @@
     ctx.beginPath();
     ctx.ellipse(-7, -39, 4.2, 2.4, -0.55, 0, Math.PI * 2);
     ctx.fill();
+
+    // Specular sheen sliding with the key's rotation (P4.5).
+    var sheenA = Math.sin(angle * 2 + time * 0.7);
+    ctx.fillStyle = 'rgba(255,250,215,' + (0.08 + 0.09 * sheenA).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.ellipse(-3 - sheenA * 4, -33 + sheenA * 3, 5.5, 8, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    // Phase 2: eyes burn with a red-hot halo (P4.5).
+    if (typeof isBossPhase2 === 'function' && isBossPhase2() && gfx.glow > 0) {
+      drawGlow('fire', -6, -35, 14, 0.5);
+      drawGlow('fire', 6, -35, 14, 0.5);
+    }
 
     ctx.restore();
   }
@@ -3072,6 +3191,32 @@
     drawText(m.name, cx, cy + r + 16, 10, '#8a6a2f');
   }
 
+  // Light cinematic post-pass (P4.6): cached vignette + phase-2 heat breath.
+  var cineVignette = null;
+  var cineVignetteKey = '';
+  function drawCinematicPass() {
+    if (gfx.glow === 0) return;
+    var key = W + 'x' + H;
+    if (cineVignetteKey !== key || !cineVignette) {
+      cineVignetteKey = key;
+      cineVignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.44, W / 2, H / 2, Math.max(W, H) * 0.72);
+      cineVignette.addColorStop(0, 'rgba(6,3,12,0)');
+      cineVignette.addColorStop(1, 'rgba(6,3,12,0.26)');
+    }
+    ctx.fillStyle = cineVignette;
+    ctx.fillRect(0, 0, W, H);
+    if (mode === 'story' && level && level.boss === 'key' &&
+        typeof isBossPhase2 === 'function' && isBossPhase2()) {
+      var breath = 0.065 + 0.025 * Math.sin(time * 1.7);
+      var heat = ctx.createLinearGradient(0, 0, 0, H);
+      heat.addColorStop(0, 'rgba(120,20,30,' + (breath).toFixed(3) + ')');
+      heat.addColorStop(0.5, 'rgba(120,20,30,0)');
+      heat.addColorStop(1, 'rgba(120,20,30,' + (breath * 0.9).toFixed(3) + ')');
+      ctx.fillStyle = heat;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
   function render() {
     ctx.setTransform(DPR * S, 0, 0, DPR * S, OFFSET_X * DPR * S, 0);
 
@@ -3184,6 +3329,7 @@
 
     if (state === 'play' && gfx.bgDetail > 0 &&
         (boostUntil > time || endlessSpeedMult() >= 1.35)) drawSpeedlines();
+    drawCinematicPass();
     if (state === 'play') drawPlayingHUD();
     if (state === 'dead') drawDeadPanel();
     if (state === 'play') drawPauseButton();
