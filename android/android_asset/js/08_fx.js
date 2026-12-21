@@ -63,10 +63,14 @@
     jupiter: { aura: '#e8a05a', flap: ['#e8a05a', '#f3d9b0'], trail: ['#e8a05a', '#fdf3dc'], shape: 'circle' },
     phoenix: { aura: '#ff7a4a', flap: ['#ff7a4a', '#ffd36b', '#ff4a2a'], shape: 'diamond' },
     neon: { flap: ['#3df2ff', '#ff4fd8'], trail: ['#3df2ff', '#ff4fd8'], shape: 'circle' },
+    paperplane: { flap: ['#c4d4e6', '#ffffff'], shape: 'diamond' },
+    moss: { aura: '#8fdc7a', flap: ['#8fdc7a', '#bde0b4', '#5a8a3a'], shape: 'circle' },
+    jade: { aura: '#3cb894', flap: ['#8ff0d8', '#3cb894', '#f0b23a'], shape: 'diamond' },
+    scout: { aura: '#7ea650', flap: ['#7ea650', '#dce8cf'], shape: 'diamond' },
     // v3.0: rare+ get flap particles, epic+ also get a ribbon trail (P7.4).
-    glacier: { aura: '#9be4ff', flap: ['#9be4ff', '#eefaff', '#5bb4e5'], shape: 'diamond' },
-    cobalt: { aura: '#2f7bff', flap: ['#2f7bff', '#ffd34e', '#5ce1ff'], shape: 'circle' },
-    diver: { aura: '#a8d8e6', flap: ['#a8d8e6', '#d49a4c'], shape: 'circle' },
+    glacier: { aura: '#9be4ff', flap: ['#9be4ff', '#eefaff', '#5bb4e5'], trail: ['#9be4ff', '#eefaff'], shape: 'diamond' },
+    cobalt: { aura: '#2f7bff', flap: ['#2f7bff', '#ffd34e', '#5ce1ff'], trail: ['#5ce1ff', '#2f7bff'], shape: 'circle' },
+    diver: { aura: '#a8d8e6', flap: ['#a8d8e6', '#d49a4c'], trail: ['#a8d8e6', '#d49a4c'], shape: 'circle' },
     solar: { aura: '#ffd447', flap: ['#ffd447', '#ff8c24', '#fff6c2'], trail: ['#ffd447', '#ff8c24'], shape: 'circle' },
     clockwork: { aura: '#cfa052', flap: ['#cfa052', '#f5e6c4'], trail: ['#cfa052', '#f5e6c4'], shape: 'diamond' },
     valkyrie: { aura: '#ffe07a', flap: ['#ffe07a', '#ffffff'], trail: ['#ffe07a', '#ffffff'], shape: 'diamond' },
@@ -97,6 +101,7 @@
   // Ribbon trails: skins priced >= banhmi leave a continuous path instead of
   // loose particles. One ring buffer of past positions, redrawn each frame.
   var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1, jupiter: 1, neon: 1, robot: 1, nonla: 1, banhmi: 1,
+    glacier: 1, cobalt: 1, diver: 1,
     solar: 1, clockwork: 1, valkyrie: 1, magma: 1, crimson: 1, supernova: 1, voidwalker: 1, nebula: 1, celestial: 1 };
   var TRAIL_LEN = 10;
   var trailPts = [];
@@ -119,6 +124,9 @@
     crimson: [['#d62839', 6], ['#ff9aa5', 2.4]],
     supernova: [['#fff1a8', 6], ['#ff9654', 3], ['#d6457d', 1.8]],
     voidwalker: [['#6a3ca8', 5], ['#e0b3ff', 2]],
+    glacier: [['#9be4ff', 4.5], ['#ffffff', 2]],
+    cobalt: [['#5ce1ff', 5], ['#2f7bff', 2.4]],
+    diver: [['#a8d8e6', 4.5], ['#d49a4c', 2]],
     nebula: [['#9d5cff', 5], ['#4de8ff', 2.8], ['#ff69d9', 1.8]],
     celestial: [['#ffe680', 5.5], ['#b38cff', 3], ['#4de8ff', 1.8]]
   };
@@ -323,6 +331,216 @@
       ctx.beginPath();
       ctx.ellipse(r * 0.38, -r * 0.35, r * 0.5, r * 0.3, 0, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (skin === 'moss') {
+      // Two floating glowing spores drifting around the body.
+      for (var mo = 0; mo < 2; mo++) {
+        var moa = time * 1.3 + mo * Math.PI;
+        ctx.globalAlpha = baseA * (0.35 + 0.35 * Math.sin(time * 4 + mo * 2));
+        ctx.fillStyle = '#bdf3d0';
+        ctx.beginPath();
+        ctx.arc(Math.cos(moa) * r * 1.05, Math.sin(moa) * r * 0.7 - r * 0.2, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (skin === 'jade') {
+      // Polished jade sheen sweeping across the shell every 2.8s.
+      var jw2 = (time % 2.8) / 2.8;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.05, r * 0.96, r * 0.79, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.globalAlpha = baseA * 0.5;
+      ctx.strokeStyle = '#eafff8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-r + jw2 * r * 2.6, -r);
+      ctx.lineTo(-r + jw2 * r * 2.6 - r * 0.7, r);
+      ctx.stroke();
+      ctx.restore();
+    } else if (skin === 'scout') {
+      // Twin beacon lights blinking in alternation.
+      for (var sc2 = 0; sc2 < 2; sc2++) {
+        var scB = 0.5 + 0.5 * Math.sin(time * 7 + sc2 * Math.PI);
+        ctx.globalAlpha = baseA * (0.2 + scB * 0.7);
+        ctx.fillStyle = sc2 ? '#e69a2e' : '#a4e06a';
+        ctx.beginPath();
+        ctx.arc(sc2 ? r * 0.44 : -r * 0.6, sc2 ? -r * 1.24 : r * 0.16, 1.4 + scB, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (skin === 'glacier') {
+      // Three frost motes spiralling up around the bird.
+      for (var gm = 0; gm < 3; gm++) {
+        var gma = time * 1.8 + gm * 2.1;
+        ctx.globalAlpha = baseA * (0.3 + 0.3 * Math.sin(time * 5 + gm * 2));
+        ctx.fillStyle = '#dff6ff';
+        ctx.beginPath();
+        ctx.arc(Math.cos(gma) * r * 0.95, r * 0.5 - ((time * 14 + gm * 21) % (r * 1.6)), 1.5 + gm * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (skin === 'cobalt') {
+      // Mini electric arc snapping between the capacitor horns.
+      if (typeof drawElectricArc === 'function' && Math.sin(time * 6) > 0) {
+        ctx.globalAlpha = baseA * 0.7;
+        drawElectricArc(-r * 1.02, -r * 0.74, -r * 0.72, -r * 0.9, 4, 2.4, 7, '#e8f6ff', 'rgba(47,123,255,0.55)', 1.4);
+      }
+    } else if (skin === 'diver') {
+      // Air bubbles rising from the helmet seam.
+      for (var db2 = 0; db2 < 2; db2++) {
+        var dbp = (time * 0.9 + db2 * 0.5) % 1;
+        ctx.globalAlpha = baseA * (1 - dbp) * 0.6;
+        ctx.strokeStyle = '#cdeef8';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(r * (0.5 + db2 * 0.24), -r * (0.5 + dbp * 0.9), 1.4 + dbp * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (skin === 'solar') {
+      // Two corona sparks orbiting the rim + warm light halo.
+      for (var so = 0; so < 2; so++) {
+        var soa = time * 2.4 + so * Math.PI;
+        ctx.globalAlpha = baseA * (0.45 + 0.4 * Math.sin(time * 8 + so * 3));
+        ctx.fillStyle = so ? '#fff6c2' : '#ffd447';
+        ctx.beginPath();
+        ctx.arc(Math.cos(soa) * r * 1.2, Math.sin(soa) * r * 1.0, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (typeof drawGlow === 'function') { ctx.globalAlpha = baseA; drawGlow('gold', 0, 0, r * 1.9, 0.20); }
+    } else if (skin === 'clockwork') {
+      // Twelve hour-dots slowly ticking around the belly.
+      ctx.fillStyle = '#f5e6c4';
+      for (var ck = 0; ck < 12; ck++) {
+        var cka = ck * Math.PI / 6 + time * 0.7;
+        ctx.globalAlpha = baseA * (ck === Math.floor(time * 0.7 / (Math.PI / 6)) % 12 ? 0.9 : 0.35);
+        ctx.beginPath();
+        ctx.arc(Math.cos(cka) * r * 0.55, r * 0.3 + Math.sin(cka) * r * 0.34, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (skin === 'valkyrie') {
+      // Soft golden wing aura.
+      if (typeof drawGlow === 'function') { ctx.globalAlpha = baseA; drawGlow('gold', 0, 0, r * 1.85, 0.16); }
+    } else if (skin === 'magma') {
+      // Three ember sparks drifting off the shell + heat glow.
+      for (var em = 0; em < 3; em++) {
+        var emp = (time * 0.7 + em * 0.33) % 1;
+        ctx.globalAlpha = baseA * (1 - emp) * 0.8;
+        ctx.fillStyle = em === 1 ? '#ffd066' : '#ff7b29';
+        ctx.beginPath();
+        ctx.arc((em - 1) * r * 0.4 + Math.sin(time * 3 + em) * 3, -r * (0.4 + emp * 0.9), 1.3 + (1 - emp), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (typeof drawGlow === 'function') { ctx.globalAlpha = baseA; drawGlow('ember', 0, 0, r * 1.75, 0.22); }
+    } else if (skin === 'crimson') {
+      // Red speed streaks only while diving fast.
+      if (typeof bird !== 'undefined' && Math.abs(bird.vy) > 6) {
+        ctx.strokeStyle = '#ff2244';
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        for (var cs = 0; cs < 3; cs++) {
+          ctx.globalAlpha = baseA * (0.3 + 0.2 * Math.sin(time * 12 + cs * 2));
+          ctx.beginPath();
+          ctx.moveTo(r * (0.2 + cs * 0.2), r * (-0.4 + cs * 0.3));
+          ctx.lineTo(r * (0.7 + cs * 0.24), r * (-0.3 + cs * 0.34));
+          ctx.stroke();
+        }
+      }
+    } else if (skin === 'supernova') {
+      // Tilted accretion shimmer + layered star light.
+      ctx.globalAlpha = baseA * (0.25 + 0.15 * Math.sin(time * 3));
+      ctx.strokeStyle = '#ff9ed4';
+      ctx.lineWidth = 1.6;
+      ctx.save();
+      ctx.rotate(-0.35);
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.05, r * 1.32, r * 0.33, 0, time * 2.2 % (Math.PI * 2), time * 2.2 % (Math.PI * 2) + 1.2);
+      ctx.stroke();
+      ctx.restore();
+      if (typeof drawGlow === 'function') {
+        ctx.globalAlpha = baseA; drawGlow('violet', 0, 0, r * 2.0, 0.22);
+        drawGlow('gold', 0, 0, r * 1.3, 0.24);
+      }
+      // Nổ Nhịp: charge arc #fff1a8 → #ff4f9a (rev2 P5.5).
+      var pct = (level && level.noPipes) ? novaTimer / 20 : novaPipeCount / 8;
+      if (pct > 0 && state === 'play') {
+        pct = Math.min(1, pct);
+        ctx.globalAlpha = baseA * (0.55 + 0.25 * pct);
+        ctx.strokeStyle = pct < 0.5 ? '#fff1a8' : '#ff4f9a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.6, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+        ctx.stroke();
+      }
+      // Vòng sóng nổ giãn 0 → 160px mờ dần.
+      if (novaFlashUntil > time) {
+        var nf = 1 - (novaFlashUntil - time) / 0.55; // 0 → 1
+        ctx.globalAlpha = baseA * (1 - nf) * 0.8;
+        ctx.strokeStyle = '#ff4f9a';
+        ctx.lineWidth = 3 - 2 * nf;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8 + nf * 152, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (skin === 'voidwalker') {
+      // Three orbiting violet shards + void glow.
+      for (var vs3 = 0; vs3 < 3; vs3++) {
+        var vsa = time * 1.7 + vs3 * Math.PI * 2 / 3;
+        ctx.globalAlpha = baseA * (0.5 + 0.3 * Math.sin(time * 5 + vs3 * 2));
+        ctx.fillStyle = '#c89aff';
+        ctx.save();
+        ctx.translate(Math.cos(vsa) * r * 1.3, Math.sin(vsa) * r * 0.9);
+        ctx.rotate(vsa);
+        ctx.beginPath();
+        ctx.moveTo(0, -3); ctx.lineTo(2.4, 0); ctx.lineTo(0, 3); ctx.lineTo(-2.4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      if (typeof drawGlow === 'function') { ctx.globalAlpha = baseA; drawGlow('violet', 0, 0, r * 1.9, 0.24); }
+    } else if (skin === 'nebula') {
+      // Two chasing comets + cyan/violet dual light.
+      for (var nc = 0; nc < 2; nc++) {
+        var nca = time * 2.6 + nc * Math.PI;
+        ctx.globalAlpha = baseA * (0.45 + 0.35 * Math.sin(time * 6 + nc * 2.4));
+        ctx.fillStyle = nc ? '#ff69d9' : '#4de8ff';
+        ctx.beginPath();
+        ctx.arc(Math.cos(nca) * r * 1.45, Math.sin(nca) * r * 1.15, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (typeof drawGlow === 'function') {
+        ctx.globalAlpha = baseA; drawGlow('cyan', 0, 0, r * 1.9, 0.16);
+        drawGlow('violet', 0, 0, r * 1.7, 0.18);
+      }
+      // Tâm tinh vân: vòng hào quang 2 màu co giãn khi aura bật (P5.5).
+      if (nebulaAuraUntil > time) {
+        var naB = 0.6 + 0.25 * Math.sin(time * 4.5);
+        ctx.globalAlpha = baseA * naB;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#4de8ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.9 + 0.14 * Math.sin(time * 4.5)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ff69d9';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (2.25 + 0.16 * Math.sin(time * 4.5 + 1.2)), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (skin === 'celestial') {
+      // Rotating halo arc + divine glow + rune dots.
+      ctx.globalAlpha = baseA * 0.7;
+      ctx.strokeStyle = '#ffe680';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.4, r * 1.35, time * 1.4, time * 1.4 + 2.1);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe680';
+      // Khiên còn: 3 điểm sáng thánh quay quanh vành ngoài (P5.5).
+      var dotN = celestialShieldUsed ? 2 : 3;
+      for (var cd = 0; cd < dotN; cd++) {
+        var cda = time * 1.1 + cd * Math.PI * 2 / dotN;
+        ctx.globalAlpha = baseA * (0.4 + 0.4 * Math.sin(time * 4 + cd * 2));
+        ctx.beginPath();
+        ctx.arc(Math.cos(cda) * r * 1.5, r * 0.16 + Math.sin(cda) * r * 0.35, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (typeof drawGlow === 'function') { ctx.globalAlpha = baseA; drawGlow('gold', 0, -r * 0.4, r * 2.1, 0.22); }
     }
     ctx.restore();
   }

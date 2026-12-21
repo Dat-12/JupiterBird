@@ -84,13 +84,19 @@
   var whaleCdUntil = 0; // Cá Voi: water spout cooldown
   var whaleJet = null; // Cá Voi: live water jet {x0,y0,x1,y1,until}
   var magmaCdUntil = 0; // Dung Nham: flare burn cooldown
-  var novaCdUntil = 0; // Siêu Tân Tinh: shockwave cooldown
+  var novaCdUntil = 0; // Siêu Tân Tinh: (legacy) shockwave cooldown
+  var novaPipeCount = 0;       // Siêu Tân Tinh: đếm cột (8 cột = 1 lần nổ)
+  var novaTimer = 0;           // Siêu Tân Tinh: đếm giây ở màn không cột (20s)
+  var novaFlashUntil = 0;      // Thời gian hiển thị vòng sóng Siêu Tân Tinh
+  var nebulaAuraUntil = 0;     // Tinh Vân: hào quang 5s khi kích hoạt power-up
+  var jupiterShardsLeft = 2;   // Sao Mộc: số mảnh vỡ miễn phí còn lại
+  var celestialRecharged = false; // Thần Mộc Tinh: cờ nạp lại khiên 1 lần (Phase 2 / nửa màn)
+  var glacierSlowUntil = 0;    // Băng Hà: hiệu ứng đóng băng ngắn (1.2s)
   var voidCdUntil = 0; // Kẻ Dạo Hư Không: phase dodge cooldown
   var celestialShieldUsed = false; // Thần Mộc Tinh: one cosmic shield per run
   var clockCdUntil = 0; // Đồng Hồ Cát: time-warp cooldown
   var valkyrieHeals = 0; var valkyrieCoinStreak = 0; // Chim Sắt Vàng: coin heals
   var jadePipeCount = 0; // Ngọc Bích: bonus every 10 pipes
-  var jupiterShardUsed = false; // Sao Mộc: absorbs the first shard hit
   var mode = 'endless'; // 'endless' | 'story'
   var storyLevelIdx = 0; // highest story level unlocked (0-based)
   var storyPlayIdx = 0; // level currently picked for the next run

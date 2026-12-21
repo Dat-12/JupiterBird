@@ -27,13 +27,19 @@
     whaleJet = null;
     magmaCdUntil = 0;
     novaCdUntil = 0;
+    novaPipeCount = 0;
+    novaTimer = 0;
+    novaFlashUntil = 0;
+    nebulaAuraUntil = 0;
+    jupiterShardsLeft = 2;
+    celestialRecharged = false;
+    glacierSlowUntil = 0;
     voidCdUntil = 0;
     celestialShieldUsed = false;
     clockCdUntil = 0;
     valkyrieHeals = 0;
     valkyrieCoinStreak = 0;
     jadePipeCount = 0;
-    jupiterShardUsed = false;
     trailPts.length = 0;
     trailTimer = 0;
     fxTimer = 0;
@@ -188,7 +194,7 @@
     if (outroT > 0) return;
     var mult = rocketShots > 0 ? 1.3 : 1;
     if (level && level.mechanic === 'lowGrav') mult *= 0.88; // lowGrav: vỗ nhẹ hơn 12%
-    bird.vy = FLAP * mult * (inStorm() ? (skin === 'diver' ? 0.74 : 0.6) : 1);
+    bird.vy = FLAP * mult * (inStorm() ? (skin === 'diver' ? 0.76 : 0.6) : 1);
     // P11.4: Màn 24 "Ba tiếng gõ" — vỗ trúng nhịp tiếng thứ 3 nhận khiên sóng âm.
     if (mode === 'story' && level && level.rhythm && state === 'play' && introDone() &&
         Math.abs(knockCycleT - 0.72) <= 0.16 && knockLastBonusCycle !== knockCycleCount) {
@@ -205,9 +211,9 @@
       var burned = false;
       for (var mh = hazards.length - 1; mh >= 0; mh--) {
         var mhz = hazards[mh];
-        if (mhz.type !== 'meteor' && mhz.type !== 'shards') continue;
+        if (mhz.type !== 'shards') continue;
         var mdx = mhz.x - bird.x, mdy = mhz.y - bird.y;
-        if (mdx * mdx + mdy * mdy < 42 * 42) {
+        if (mdx * mdx + mdy * mdy < 65 * 65) {
           spawnBurst(mhz.x, mhz.y, '#ff7b29', '');
           hazards.splice(mh, 1);
           burned = true;
@@ -218,7 +224,7 @@
           var fx2 = bossFx[fe];
           if (fx2.kind !== 'ember') continue;
           var fdx = fx2.x - bird.x, fdy = fx2.y - bird.y;
-          if (fdx * fdx + fdy * fdy < 42 * 42) {
+          if (fdx * fdx + fdy * fdy < 65 * 65) {
             spawnBurst(fx2.x, fx2.y, '#ff7b29', '');
             bossFx.splice(fe, 1);
             burned = true;
@@ -226,7 +232,7 @@
         }
       }
       if (burned) {
-        magmaCdUntil = time + 10;
+        magmaCdUntil = time + 12;
         shakeScreen(0.2);
         sfxShield();
       }
@@ -235,8 +241,7 @@
 
   function birdR() {
     var rr = BIRD_R * (miniUntil > time ? 0.62 : 1);
-    if (skin === 'scout') rr *= 0.92; // Thân gọn
-    if (skin === 'voidwalker') rr *= 0.82; // Bước hư không
+    if (skin === 'scout') rr *= 0.90; // Thân gọn
     return rr;
   }
 
@@ -424,9 +429,12 @@
       h.threaded = false;
     }
     if (type === 'jaw') {
-      h.x = W + 70;
-      h.y = gRand(190, FLOOR - 150);
-      h.r = 58;
+      // L28: scale hàm theo độ khó (Dễ 1.0x, Vừa 1.25x, Khó 1.5x).
+      var jawScale = (level && level.diff === 'hard') ? 1.5 : ((level && level.diff === 'easy') ? 1.0 : 1.25);
+      h.r = Math.floor(58 * jawScale); // 58 / 72 / 87 đúng theo plan
+      h.x = W + h.r + 18;
+      var padY = Math.round(h.r * 0.45);
+      h.y = gRand(175 + padY, FLOOR - 125 - padY);
       h.jawPassed = false;
     }
     hazards.push(h);
@@ -494,19 +502,71 @@
     powerups.push({ x: x, y: y, kind: kind, phase: gRand(0, Math.PI * 2) });
   }
 
+  // Siêu Tân Tinh: offensive pulse — every 8 pipes / 20s on no-pipe stages
+  // clears projectiles in 160px and stuns Keys 1.8s. Never blocks or revives.
+  function triggerSupernovaBurst() {
+    novaPipeCount = 0;
+    novaTimer = 0;
+    novaFlashUntil = time + 0.55;
+    var r2 = 160 * 160;
+    var cleared = 0;
+    for (var i = hazards.length - 1; i >= 0; i--) {
+      var hz = hazards[i];
+      if (hz.type !== 'meteor' && hz.type !== 'plasma' && hz.type !== 'shards') continue;
+      var dx = hz.x - bird.x, dy = hz.y - bird.y;
+      if (dx * dx + dy * dy <= r2) {
+        spawnBurst(hz.x, hz.y, '#ff4f9a', '');
+        hazards.splice(i, 1);
+        cleared++;
+      }
+    }
+    if (typeof bossFx !== 'undefined') {
+      for (var bi = bossFx.length - 1; bi >= 0; bi--) {
+        var bf = bossFx[bi];
+        if (bf.kind !== 'ember') continue;
+        var bdx = bf.x - bird.x, bdy = bf.y - bird.y;
+        if (bdx * bdx + bdy * bdy <= r2) {
+          spawnBurst(bf.x, bf.y, '#fff1a8', '');
+          bossFx.splice(bi, 1);
+          cleared++;
+        }
+      }
+    }
+    // Choáng Keys 1.8s — KHÔNG đẩy lùi hồi sinh, KHÔNG miễn sát thương.
+    for (var m = 0; m < monsters.length; m++) {
+      monsters[m].stunned = true;
+      monsters[m].stunUntil = Math.max(monsters[m].stunUntil || 0, time + 1.8);
+    }
+    shakeScreen(0.45);
+    spawnCrumbs(12, ['#fff1a8', '#ff4f9a', '#4de8ff'], { shape: 'diamond', vx0: -250, vx1: 250, vy0: -220, vy1: 220, life: 0.7 });
+    spawnBurst(bird.x, bird.y, '#fff1a8', tr('SIÊU TÂN TINH!'));
+    showToast(cleared > 0 ? tr('SIÊU TÂN TINH!') : tr('XUNG NHỊP!'), '#fff1a8');
+    sfxStun();
+  }
+
+  // Thần Mộc Tinh: recharge the cosmic shield once per run (Boss P2 or half story goal).
+  function rechargeCelestialShield() {
+    if (celestialRecharged || !celestialShieldUsed) return;
+    celestialRecharged = true;
+    celestialShieldUsed = false;
+    showToast(tr('KHIÊN TÁI NẠP!'), '#ffe680');
+    spawnBurst(bird.x, bird.y, '#ffe680', '');
+    sfxShield();
+  }
+
   function grantPower(kind) {
-    // Galileo Thấu Kính: every powerup lasts 25% longer. Nebula +30%,
-    // Cobalt adds a flat +0.4s and refills 20% brake energy.
-    var pw = (skin === 'galileo' ? 1.25 : 1) * (skin === 'nebula' ? 1.3 : 1);
-    var pwAdd = skin === 'cobalt' ? 0.4 : 0;
-    if (skin === 'cobalt') brakeEnergy = Math.min(1, brakeEnergy + 0.2);
+    // Galileo Thấu Kính: every powerup lasts 30% longer — unique to Galileo.
+    var pw = (skin === 'galileo' ? 1.3 : 1);
+    if (skin === 'cobalt') { brakeEnergy = Math.min(1, brakeEnergy + 0.3); chaseGap = Math.min(CHASE_MAX, chaseGap + 14); }
+    if (skin === 'glacier') { slowUntil = Math.max(slowUntil, time + 1.2); showToast(tr('ĐÓNG BĂNG!'), '#9be4ff'); }
+    if (skin === 'nebula') { nebulaAuraUntil = time + 5.0; showToast(tr('TÂM TINH VÂN!'), '#ff69d9'); }
     if (kind === 'shield') {
       if (shield) {
-        shieldUntil = time + SHIELD_TIME * pw + pwAdd;
+        shieldUntil = time + SHIELD_TIME * pw;
         showToast('TỪ TRƯỜNG +', '#9eeaff');
       } else {
         shield = true;
-        shieldUntil = time + SHIELD_TIME * pw + pwAdd;
+        shieldUntil = time + SHIELD_TIME * pw;
         showToast('TỪ TRƯỜNG!', '#9eeaff');
       }
     } else if (kind === 'boost') {
@@ -514,36 +574,36 @@
       boostUntil = time + 0.56;
       showToast('PHẢN LỰC!', '#ffc46b');
     } else if (kind === 'stun') {
-      stunPowerUntil = time + STUN_POWER_TIME * pw + pwAdd;
+      stunPowerUntil = time + STUN_POWER_TIME * pw;
       for (var i = 0; i < monsters.length; i++) {
         monsters[i].stunned = true;
-        monsters[i].stunUntil = time + STUN_POWER_TIME * pw + pwAdd;
+        monsters[i].stunUntil = time + STUN_POWER_TIME * pw;
       }
       showToast('CHẤN ĐỘNG!', '#ffb066');
       sfxStun();
     } else if (kind === 'magnet') {
-      magnetUntil = time + 6 * pw + pwAdd;
+      magnetUntil = time + 6 * pw;
       showToast('NAM CHÂM XU!', '#e05a9a');
     } else if (kind === 'x2') {
-      x2Until = time + 10 * pw + pwAdd;
+      x2Until = time + 10 * pw;
       showToast('XU x2!', '#7ee06a');
     } else if (kind === 'mini') {
-      miniUntil = time + 6 * pw + pwAdd;
+      miniUntil = time + 6 * pw;
       showToast('THU NHỎ!', '#9ecbff');
     } else if (kind === 'ghost') {
-      ghostUntil = time + 4 * pw + pwAdd;
+      ghostUntil = time + 4 * pw;
       showToast('BÓNG MA!', '#dfe8ff');
     } else if (kind === 'beam') {
-      beamUntil = time + 5 * pw + pwAdd;
+      beamUntil = time + 5 * pw;
       showToast('TIA TRÓI!', '#c99aff');
     } else if (kind === 'rocket') {
       rocketShots = 3;
       showToast('ĐẦU ĐẠN x3!', '#ff7a4a');
     } else if (kind === 'radar') {
-      radarUntil = time + 8 * pw + pwAdd;
+      radarUntil = time + 8 * pw;
       showToast('MÁY DÒ!', '#ffe066');
     } else {
-      slowUntil = time + 4 * pw + pwAdd;
+      slowUntil = time + 4 * pw;
       chaseGap = Math.min(CHASE_MAX, chaseGap + 14);
       showToast('BÃO ĐỎ!', '#ff9a86');
     }
@@ -551,11 +611,20 @@
   }
 
   function collectPowerups() {
-    var pwR = skin === 'redeyes' ? 28.6 : 26; // Mắt săn mồi: +10% pickup range
+    var pwR = skin === 'redeyes' ? 31.2 : 26; // Mắt săn mồi: +20% pickup range
     for (var i = powerups.length - 1; i >= 0; i--) {
       var pu = powerups[i];
       var dx = pu.x - bird.x;
       var dy = pu.y - bird.y;
+      // Tinh Vân: aura pulls nearby powerups toward the bird.
+      if (skin === 'nebula' && nebulaAuraUntil > time) {
+        var ad = Math.sqrt(dx * dx + dy * dy);
+        if (ad < 180 && ad > 1) {
+          var apull = Math.min(1, 0.05) * (1 - ad / 180) * 4;
+          pu.x -= dx * apull;
+          pu.y -= dy * apull;
+        }
+      }
       if (dx * dx + dy * dy < pwR * pwR) {
         grantPower(pu.kind);
         powerups.splice(i, 1);
@@ -583,10 +652,9 @@
           c.x += mdx * pull;
           c.y += mdy * pull;
         }
-      } else if (skin === 'ring' || skin === 'nebula') {
-        // Vành Đai: weak permanent coin pull at close range.
-        // Từ trường sao (Nebula): wider 150px reach.
-        var pullR = skin === 'nebula' ? 150 : 115;
+      } else if (skin === 'ring') {
+        // Vành Đai: weak permanent coin pull at close range (unique).
+        var pullR = 120;
         var rdx = bird.x - c.x;
         var rdy = bird.y - c.y;
         var rd = Math.sqrt(rdx * rdx + rdy * rdy);
@@ -595,24 +663,34 @@
           c.x += rdx * rpull;
           c.y += rdy * rpull;
         }
+      } else if (skin === 'nebula' && nebulaAuraUntil > time) {
+        // Tinh Vân: aura-only wider 180px coin pull.
+        var ndx = bird.x - c.x;
+        var ndy = bird.y - c.y;
+        var nd = Math.sqrt(ndx * ndx + ndy * ndy);
+        if (nd < 180 && nd > 1) {
+          var npull = Math.min(1, dt * 5) * (1 - nd / 180) * 1.8;
+          c.x += ndx * npull;
+          c.y += ndy * npull;
+        }
       }
       var dx = c.x - bird.x;
       var dy = c.y - bird.y;
       if (dx * dx + dy * dy < 22 * 22) {
         var gain = x2 ? 2 : 1;
-        if (skin === 'solar') gain = Math.ceil(gain * 1.15);
-        if (skin === 'nebula') gain = Math.ceil(gain * 1.25);
+        if (skin === 'solar') gain = Math.ceil(gain * 1.25); // Ánh kim: duy nhất Solar
+        else if (skin === 'nebula' && nebulaAuraUntil > time) gain += 1; // Tinh Vân aura
         coins += gain;
         runCoins += gain;
         markCoinsDirty();
         spawnBurst(c.x, c.y, '#ffd75e', '+' + gain);
         sfxCoin();
         coinPickups.splice(i, 1);
-        // Chim Sắt Vàng: every 12 coins heal 1 HP, max 2 per run.
+        // Chim Sắt Vàng: every 15 coins heal 1 HP, max 2 per run.
         if (skin === 'valkyrie') {
           valkyrieCoinStreak += gain;
-          if (valkyrieCoinStreak >= 12 && stamina > 0 && stamina < staminaMax && valkyrieHeals < 2) {
-            valkyrieCoinStreak -= 12;
+          if (valkyrieCoinStreak >= 15 && stamina > 0 && stamina < staminaMax && valkyrieHeals < 2) {
+            valkyrieCoinStreak -= 15;
             valkyrieHeals++;
             stamina++;
             showToast('+1 HP', '#7ee06a');
@@ -689,10 +767,12 @@
           h.passed = true;
           score += ringCombo >= 2 ? 2 : 1;
           if (ringCombo >= 2) {
-            // Neon Phát quang: ring combo bonus coins +10%.
-            var ringGain = skin === 'neon' ? Math.ceil(2 * 1.1) : 2;
+            // Neon Phát quang: ring combo bonus coins.
+            var ringGain = skin === 'neon' ? 4 : 2;
             coins += ringGain; runCoins += ringGain; markCoinsDirty();
           }
+          // Băng Hà: threading the ring also chills nearby danger.
+          if (skin === 'glacier') slowUntil = Math.max(slowUntil, time + 1.2);
           shakeScreen(0.22);
           bossTick();
           spawnBurst(h.x, h.y, '#9eeaff', ringCombo >= 2 ? ('x' + ringCombo) : '+1');
@@ -730,10 +810,16 @@
       if (h.x < -120 || (h.type === 'diagbolt' && h.x + Math.max(0, h.slantX || 0) < -120) ||
           (h.type === 'plasma' && h.y > FLOOR + 40)) hazards.splice(i, 1);
     }
-    // Cá Voi: water spout snipes one small hazard, 7.5s cooldown.
+    // Siêu Tân Tinh: on no-pipe/Boss stages charge 20s then detonate.
+    if (skin === 'supernova' && state === 'play' && introDone() &&
+        ((level && level.noPipes) || state === 'play')) {
+      novaTimer += dt;
+      if (novaTimer >= 20) triggerSupernovaBurst();
+    }
+    // Cá Voi: water spout snipes one small hazard, 9s cooldown.
     if (skin === 'whale' && state === 'play' && time >= whaleCdUntil) {
       var shotIdx = -1;
-      var shotD = 70 * 70;
+      var shotD = 85 * 85;
       for (var si = 0; si < hazards.length; si++) {
         var sh = hazards[si];
         if (sh.type !== 'meteor' && sh.type !== 'shards') continue;
@@ -744,7 +830,7 @@
       }
       if (shotIdx >= 0) {
         var shot = hazards[shotIdx];
-        whaleCdUntil = time + 7.5;
+        whaleCdUntil = time + 9.0;
         whaleJet = { x0: bird.x, y0: bird.y - 12, x1: shot.x, y1: shot.y, until: time + 0.4 };
         spawnBurst(shot.x, shot.y, '#9fd8ff', '');
         hazards.splice(shotIdx, 1);
@@ -761,14 +847,14 @@
   }
 
   function applyHazardEffects(dt) {
-    // Đồng Hồ Cát: every 15s, slows nearby danger for 1.5s.
+    // Đồng Hồ Cát: every 20s, slows nearby danger for 1.8s within 150px.
     if (skin === 'clockwork' && state === 'play' && time >= clockCdUntil && slowUntil <= time) {
       for (var ci = 0; ci < hazards.length; ci++) {
         var chz = hazards[ci];
         var cdx = chz.x - bird.x, cdy = chz.y - bird.y;
-        if (cdx * cdx + cdy * cdy < 160 * 160) {
-          slowUntil = time + 1.5;
-          clockCdUntil = time + 15;
+        if (cdx * cdx + cdy * cdy < 150 * 150) {
+          slowUntil = time + 1.8;
+          clockCdUntil = time + 20;
           spawnBurst(bird.x, bird.y - 16, '#cfa052', '');
           break;
         }
@@ -781,7 +867,7 @@
       var dy = h.y - bird.y;
       var d = Math.sqrt(dx * dx + dy * dy) || 1;
       if (d < 270) {
-        var vk = skin === 'jupiter' ? 0.5 : (skin === 'celestial' ? 0.6 : 1);
+        var vk = skin === 'jupiter' ? 0.35 : (skin === 'celestial' ? 0.50 : 1);
         var pull = Math.min(320 * dt, 1500 * dt * (1 - d / 270) * vk);
         bird.vy += (dy / d) * pull;
       }
@@ -821,9 +907,9 @@
           var dxs = bird.x - sx;
           var dys = bird.y - sy;
           if (dxs * dxs + dys * dys < (11 + r) * (11 + r)) {
-            // Vết đỏ lớn (Sao Mộc): absorbs the first shard hit each run.
-            if (skin === 'jupiter' && !jupiterShardUsed) {
-              jupiterShardUsed = true;
+            // Vết đỏ lớn (Sao Mộc): absorbs the first 2 shard hits each run.
+            if (skin === 'jupiter' && jupiterShardsLeft > 0) {
+              jupiterShardsLeft--;
               invincibleUntil = time + 0.6;
               spawnBurst(sx, sy, '#e8a05a', '');
               sfxShield();
@@ -939,30 +1025,11 @@
       return;
     }
 
-    if (skin === 'supernova' && time >= novaCdUntil) {
-      // Siêu Tân Tinh: the first hit detonates a shockwave that shoves the
-      // keys back and vaporises small hazards instead of hurting the bird.
-      novaCdUntil = time + 18;
-      chaseGap = Math.min(CHASE_MAX, chaseGap + 65);
-      for (var nh = hazards.length - 1; nh >= 0; nh--) {
-        var nhz = hazards[nh];
-        if (nhz.type !== 'meteor' && nhz.type !== 'plasma' && nhz.type !== 'shards') continue;
-        var ndx = nhz.x - bird.x, ndy = nhz.y - bird.y;
-        if (ndx * ndx + ndy * ndy < 110 * 110) hazards.splice(nh, 1);
-      }
-      invincibleUntil = time + 0.9;
-      shakeScreen(0.8);
-      spawnCrumbs(14, ['#fff1a8', '#ff9654', '#d6457d'], { shape: 'shard', vx0: -260, vx1: 260, vy0: -260, vy1: 200, life: 0.8 });
-      spawnBurst(bird.x, bird.y, '#fff1a8', '');
-      triggerHitstop(0.05);
-      sfxShield();
-      return;
-    }
     if (skin === 'voidwalker' && time >= voidCdUntil) {
-      // Kẻ Dạo Hư Không: phase through one hit every 20s.
-      voidCdUntil = time + 20;
-      invincibleUntil = time + 0.6;
-      spawnBurst(bird.x, bird.y, '#a366ff', '');
+      // Kẻ Dạo Hư Không: phase through one hit every 26s (0.8s).
+      voidCdUntil = time + 26;
+      invincibleUntil = time + 0.8;
+      spawnBurst(bird.x, bird.y, '#a366ff', tr('PHA XUYÊN!'));
       sfxShield();
       return;
     }
@@ -988,8 +1055,7 @@
       }
     }
 
-    var stunMult = skin === 'nonla' ? 0.5 : 1;
-    if (skin === 'glacier') stunMult *= 0.75; // Áo băng: -25% stun
+    var stunMult = skin === 'nonla' ? 0.6 : 1; // Tĩnh tâm: -40% choáng
     stunned = STUN_TIME * stunMult;
     bird.vy = 0;
     endStunPower();
