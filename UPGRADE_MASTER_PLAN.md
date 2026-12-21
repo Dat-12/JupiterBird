@@ -83,9 +83,9 @@
 - [x] `P5.3` Xoá logic OP cũ của `supernova` (chặn đòn 18s) & thay bằng **Nổ Nhịp tấn công mỗi 8 cột / 20s**
 - [x] `P5.4` Cập nhật `SKIN_INFO` (`04_story_data.js`) & `STRINGS.en` (`02_i18n.js`) cho toàn bộ 32 skin
 - [x] `P5.5` Vẽ vòng sạc `supernova` / khiên `celestial` / hào quang `nebula` quanh chim trong `drawBird()` / `skinGlow()`
-- [ ] `P6.1` Cập nhật & bổ sung test trong `tests/smoke.js`, `tests/audit_suite.js`, `tests/i18n.js`
-- [ ] `P6.2` Chạy full 3 suite PASS 100%
-- [ ] `P6.3` Quét regex kiểm tra sạch `shadowBlur` trong render loop, `ctx.filter`, `roundRect`, `createConicGradient`
+- [x] `P6.1` Cập nhật & bổ sung test trong `tests/smoke.js`, `tests/audit_suite.js`, `tests/i18n.js`
+- [x] `P6.2` Chạy full 3 suite PASS 100%
+- [x] `P6.3` Quét regex kiểm tra sạch `shadowBlur` trong render loop, `ctx.filter`, `roundRect`, `createConicGradient`
 - [ ] `P7.1` Xác nhận `version.json` vẫn là `2.0` / `versionCode: 4`
 - [ ] `P7.2` Chạy `./build.sh` và xác nhận APK đóng gói thành công
 - [ ] `P7.3` Kiểm tra `git status` & `git diff --stat`

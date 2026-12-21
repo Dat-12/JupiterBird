@@ -131,6 +131,18 @@ window.__dbg = {
   get daily(){return daily;},
   get skin(){return skin;},
   setSkin: function(v){skin = v;},
+  get stunned(){return stunned;},
+  setChase: function(v){chaseGap = v;},
+  get deathReason(){return deathReason;},
+  get novaPipeCount(){return novaPipeCount;},
+  setNovaPipeCount: function(v){novaPipeCount = v;},
+  get novaTimer(){return novaTimer;},
+  setNovaTimer: function(v){novaTimer = v;},
+  get novaFlashUntil(){return novaFlashUntil;},
+  supernovaBurst: triggerSupernovaBurst,
+  spawnHazard: maybeSpawnHazard,
+  get hazards(){return hazards;},
+  levelNoPipes: function(i){return !!STORY_LEVELS[i].noPipes;},
   setBest: function(v){best = v; saveBest();},
   setCoins: function(v){coins = v; saveCoins();},
   get level(){return level;},
@@ -521,4 +533,86 @@ window.__dbg = {
   assert(d.isSafeHttpsUrl('https://example.com/version.json') === true, 'isSafeHttpsUrl accepts https URLs');
 }
 
-console.log('PASS: audit suite (' + passed + ' checks: data, storage, reset, gfx, hitboxes, boss P2, phoenix, responsive, back, update)');
+// ---- 10. rev2 P5/P6: supernova burst, jaw scale, drawKeyMonster scan, 9 themes ----
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  let guard = 0;
+  // 1) supernova gets NO free shield from pipes — it stuns like any skin.
+  d.setSkin('supernova');
+  env.storyFresh(0);
+  d.setInvincible(0);
+  d.setChase(200);
+  d.hitPipe();
+  assert(d.stunned > 0, 'supernova is stunned by a pipe hit (no collision block)');
+  d.resetToReady(); env.frame();
+  // 2) manual burst resets the pipe counter and arms the flash.
+  d.setNovaPipeCount(7);
+  d.supernovaBurst();
+  assert(d.novaPipeCount === 0 && d.novaFlashUntil > 0,
+    'supernova burst resets novaPipeCount and arms the flash');
+  // 3) novaTimer >= 20 on a no-pipe level auto-bursts and resets.
+  let novaIdx = -1;
+  for (let i = 0; i < d.storyLevelCount; i++) if (d.levelNoPipes(i)) { novaIdx = i; break; }
+  assert(novaIdx >= 0, 'a no-pipes story level exists for the nova timer');
+  env.storyFresh(novaIdx);
+  guard = 0; while (!d.introDone && guard++ < 500) {
+    if (d.bird.y > 320) env.tap(d.W * 0.42 * d.S, d.bird.y * d.S);
+    env.frame();
+  }
+  assert(d.introDone && d.state === 'play', 'nova intro finishes');
+  d.setInvincible(1e9);
+  d.setNovaTimer(19.99);
+  env.frame();
+  assert(d.novaTimer === 0, '20s novaTimer auto-triggers the burst and resets');
+  d.resetToReady(); env.frame();
+  // 4) jaw hazard r scales 58/72/87 by difficulty at spawn (L28).
+  d.setSkin('default');
+  const jawIdx = 27; // level 28
+  d.setStoryLevel(jawIdx);
+  for (const [diff, want] of [['easy', 58], ['normal', 72], ['hard', 87]]) {
+    d.setStoryDiff(diff);
+    env.storyFresh(jawIdx);
+    guard = 0; while (!d.introDone && guard++ < 500) {
+      if (d.bird.y > 320) env.tap(d.W * 0.42 * d.S, d.bird.y * d.S);
+      env.frame();
+    }
+    d.setInvincible(1e9);
+    let sawJaw = null;
+    for (let tries = 0; tries < 400 && !sawJaw; tries++) {
+      d.spawnHazard(d.W + 60, d.FLOOR / 2);
+      const list = d.hazards || [];
+      sawJaw = list.filter(h => h.type === 'jaw' && !h.spawnProbed).pop() || null;
+      if (sawJaw) sawJaw.spawnProbed = true;
+    }
+    assert(sawJaw && sawJaw.r === want, 'jaw spawns r=' + want + ' on ' + diff + ' (got ' + (sawJaw ? sawJaw.r : 'none') + ' intro=' + d.introDone + ' state=' + d.state + ' lvl=' + (d.level && d.level.boss) + ' hz=' + (d.hazards || []).length + ')');
+    if (d.hazards) d.hazards.length = 0;
+    d.hazards.length = 0;
+    d.resetToReady(); env.frame();
+  }
+  // 5) drawKeyMonster in 11_render_world.js has no shadowBlur.
+  const src = fs.readFileSync(root + '/assets/js/11_render_world.js', 'utf8');
+  const km = src.slice(src.indexOf('function drawKeyMonster'),
+    src.indexOf('function drawKeyMonster', src.indexOf('function drawKeyMonster') + 1));
+  assert(!km.includes('shadowBlur'), 'drawKeyMonster contains no shadowBlur');
+  // 6) all 9 story themes render 2 consecutive frames (static art + live pass).
+  const themes = [];
+  for (let i = 0; i < d.storyLevelCount; i++) {
+    const t = d.levelTheme(i);
+    if (!themes.includes(t)) themes.push(t);
+  }
+  assert(themes.length === 9, 'there are 9 story themes (got ' + themes.length + ')');
+  for (const t of themes) {
+    let idx = 0;
+    for (let i = 0; i < d.storyLevelCount; i++) if (d.levelTheme(i) === t) { idx = i; break; }
+    d.setStoryLevel(idx); d.setStoryDiff('normal');
+    env.storyFresh(idx);
+    guard = 0; while (!d.introDone && guard++ < 500) env.frame();
+    env.frame(); env.frame();
+    assert(d.state === 'play' || d.state === 'dead', 'theme "' + t + '" renders 2 frames');
+    d.resetToReady(); env.frame();
+  }
+}
+
+console.log('PASS: audit suite (' + passed + ' checks: data, storage, reset, gfx, hitboxes, boss P2, phoenix, responsive, back, update, rev2-p6)');

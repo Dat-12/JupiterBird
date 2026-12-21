@@ -431,7 +431,7 @@
     if (type === 'jaw') {
       // L28: scale hàm theo độ khó (Dễ 1.0x, Vừa 1.25x, Khó 1.5x).
       var jawScale = (level && level.diff === 'hard') ? 1.5 : ((level && level.diff === 'easy') ? 1.0 : 1.25);
-      h.r = Math.round(58 * jawScale);
+      h.r = Math.floor(58 * jawScale); // 58 / 72 / 87 đúng theo plan
       h.x = W + h.r + 18;
       var padY = Math.round(h.r * 0.45);
       h.y = gRand(175 + padY, FLOOR - 125 - padY);
