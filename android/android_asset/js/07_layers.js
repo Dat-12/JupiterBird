@@ -190,6 +190,24 @@
     } finally {
       skin = saved;
     }
+    skinSilhouetteLayers = {};
+    for (var si = 0; si < SKIN_ORDER.length; si++) {
+      var sk = SKIN_ORDER[si];
+      var src = skinPreviewLayers[sk];
+      if (!src) continue;
+      skinSilhouetteLayers[sk] = makeLayer(72, 72, function () {
+        // Draw shape mask only — zero internal details revealed.
+        ctx.drawImage(src, -36, -36, 72, 72);
+        ctx.globalCompositeOperation = 'source-in';
+        var sg = ctx.createLinearGradient(0, -28, 0, 28);
+        sg.addColorStop(0, '#1e1938');
+        sg.addColorStop(0.55, '#0b0816');
+        sg.addColorStop(1, '#1a1230');
+        ctx.fillStyle = sg;
+        ctx.fillRect(-36, -36, 72, 72);
+        ctx.globalCompositeOperation = 'source-over';
+      }, 36, 36);
+    }
     skinPreviewsReady = true;
   }
 
@@ -737,6 +755,27 @@
       ctx.fillStyle = 'rgba(255,236,200,' + ma.toFixed(3) + ')';
       ctx.beginPath();
       ctx.arc(mx, my, 0.9 + (i % 3) * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft Jupiter aurora ribbon over every story sky (P4.1).
+    if (gfx.bgDetail >= 1) {
+      ctx.beginPath();
+      var rY = 64;
+      ctx.moveTo(-12, rY);
+      for (var rx2 = -12; rx2 <= W + 12; rx2 += 18) {
+        ctx.lineTo(rx2, rY + Math.sin(rx2 * 0.012 + time * 0.18) * 13);
+      }
+      for (var rx3 = W + 12; rx3 >= -12; rx3 -= 18) {
+        ctx.lineTo(rx3, rY + 24 + Math.sin(rx3 * 0.014 + 1.3 + time * 0.22) * 15);
+      }
+      ctx.closePath();
+      var rag = ctx.createLinearGradient(0, rY - 14, 0, rY + 38);
+      var raA = 0.07 + 0.05 * Math.sin(time * 0.5);
+      rag.addColorStop(0, 'rgba(120,220,190,0)');
+      rag.addColorStop(0.5, 'rgba(150,190,230,' + raA.toFixed(3) + ')');
+      rag.addColorStop(1, 'rgba(170,130,230,0)');
+      ctx.fillStyle = rag;
       ctx.fill();
     }
   }

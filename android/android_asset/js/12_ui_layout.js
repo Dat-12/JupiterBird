@@ -91,20 +91,45 @@
       dl.x + dl.w / 2, dl.y + 33, 8.5, '#dceaff');
   }
 
+  // Tier filter pills for the skin shop (P6.2).
+  function filteredSkinOrder() {
+    if (!skinFilter || skinFilter === 'all') return SKIN_ORDER;
+    var out = [];
+    for (var i = 0; i < SKIN_ORDER.length; i++) {
+      if (SKIN_TIER[SKIN_ORDER[i]] === skinFilter) out.push(SKIN_ORDER[i]);
+    }
+    return out;
+  }
+
+  function skinFilterTabs() {
+    var pw = Math.min(W - 20, 336);
+    var px = (W - pw) / 2;
+    var py = (H - Math.min(H - 24, 560)) / 2;
+    var keys = ['all'].concat(SKIN_TIER_ORDER);
+    var gap = 5;
+    var tw = (pw - 28 - gap * (keys.length - 1)) / keys.length;
+    var tabs = [];
+    for (var i = 0; i < keys.length; i++) {
+      tabs.push({ key: keys[i], x: px + 14 + i * (tw + gap), y: py + 70, w: tw, h: 24 });
+    }
+    return tabs;
+  }
+
   function skinPanelLayout() {
     var pw = Math.min(W - 20, 336);
     var ph = Math.min(H - 24, 560);
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     var cellH = 78;
-    var view = { x: px + 10, y: py + 72, w: pw - 20, h: ph - 136 };
-    var contentH = SKIN_ORDER.length * cellH;
+    var order = filteredSkinOrder();
+    var view = { x: px + 10, y: py + 100, w: pw - 20, h: ph - 122 };
+    var contentH = order.length * cellH;
     var maxScroll = Math.max(0, contentH - view.h);
     var scroll = clamp(skinScroll, 0, maxScroll);
     var entries = [];
-    for (var i = 0; i < SKIN_ORDER.length; i++) {
+    for (var i = 0; i < order.length; i++) {
       entries.push({
-        key: SKIN_ORDER[i],
+        key: order[i],
         x: view.x + 2,
         y: view.y + i * cellH - scroll + 2,
         w: view.w - 8,
@@ -113,6 +138,7 @@
     }
     return {
       px: px, py: py, pw: pw, ph: ph, entries: entries,
+      tabs: skinFilterTabs(), count: order.length,
       view: view, maxScroll: maxScroll, cellH: cellH,
       close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 }
     };
@@ -125,7 +151,7 @@
 
   function skinConfirmLayout() {
     var bw = Math.min(W - 44, 276);
-    var bh = 286;
+    var bh = 304;
     var bx = (W - bw) / 2;
     var by = (H - bh) / 2;
     var btnGap = 12;

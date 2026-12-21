@@ -426,6 +426,7 @@ frame();
 assert(dbg.panel === 'skins' && dbg.confirmSkin === skinEntries[2].key, 'tapping an unowned skin opens the confirm popup');
 assert(dbg.coins === 500, 'opening the confirm popup does not charge coins');
 assert(drawn.indexOf('XÁC NHẬN MUA') !== -1 && drawn.indexOf('410') !== -1, 'confirm popup shows the price and resulting balance');
+assert(drawn.indexOf('?') !== -1, 'unowned skin confirm shows the mystery preview');
 tapRect(dbg.skinConfirmLayout.cancel);
 frame();
 assert(dbg.confirmSkin === null && dbg.panel === 'skins', 'cancel closes the confirm popup');
@@ -1668,6 +1669,21 @@ dbg.setStoryLevel(29);
 tapMode('story');
 frame();
 assert(dbg.levelSelectLayout.maxScroll > 0, 'the level list scrolls when it overflows');
+// v3.0: chapter headers are labeled text (never a bare number).
+drawn.length = 0;
+frame();
+assert(drawn.indexOf('CHƯƠNG I — SỰ CỐ') !== -1, 'chapter headers show CHƯƠNG I — SỰ CỐ');
+assert(dbg.levelSelectLayout.headers.every(h => isNaN(Number(h.label))),
+  'no chapter header is a bare number');
+// v3.0: the boss 30 intro card shows 20/16/15 HP and hides the skin button.
+tapLevel(29);
+frame();
+assert(drawn.some(t => t.indexOf('20 HP') !== -1) &&
+  drawn.some(t => t.indexOf('16 HP') !== -1) &&
+  drawn.some(t => t.indexOf('15 HP') !== -1), 'the boss 30 card shows 20/16/15 HP');
+assert(drawn.indexOf('SKIN') === -1, 'no skin button while the story card is open on ready');
+tapRect(dbg.storyCardLayout.close);
+frame();
 const topCellY = dbg.levelSelectLayout.cells[29].y;
 listeners.touchstart({ preventDefault() {}, changedTouches: [{ clientX: 180 * dbg.S, clientY: 300 * dbg.S }] });
 listeners.touchmove({ preventDefault() {}, changedTouches: [{ clientX: 180 * dbg.S, clientY: 420 * dbg.S }] });
@@ -1734,6 +1750,9 @@ assert(hardSpecs.rain.waves > normalSpecs.rain.waves &&
   hardSpecs.wave.speed > normalSpecs.wave.speed,
   'every boss skill scales up with difficulty');
 assert(dbg.staminaMax === 15, 'the final boss gives 15 stamina on hard');
+// v3.0: ember waves keep one fixed speed per volley (speedMin === speedMax).
+assert(dbg.bossEmberSpec().speedMin === dbg.bossEmberSpec().speedMax,
+  'boss ember wave speed is fixed (speedMin === speedMax)');
 dbg.setStoryDiff('normal');
 storyRestart(29);
 // The boss level never ends by score alone.

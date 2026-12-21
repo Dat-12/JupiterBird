@@ -2,18 +2,18 @@
 'use strict';
 
   function bossKeyInterval() {
-    if (!level) return 24;
-    if (level.diff === 'easy') return 18;
-    if (level.diff === 'hard') return 30;
-    return 24;
+    if (!level) return 20;
+    if (level.diff === 'easy') return 16;
+    if (level.diff === 'hard') return 22;
+    return 20;
   }
 
   // Missing the three keyholes retries sooner than a full key cycle.
   function bossKeyRetryInterval() {
-    if (!level) return 14;
-    if (level.diff === 'easy') return 10;
-    if (level.diff === 'hard') return 18;
-    return 14;
+    if (!level) return 12;
+    if (level.diff === 'easy') return 9;
+    if (level.diff === 'hard') return 13;
+    return 12;
   }
 
   // Final boss health follows difficulty: hard has the most HP.
@@ -292,13 +292,19 @@
     var d = bossDiff();
     var spec;
     if (d === 'easy') {
-      spec = { dur: 2.2, gap: 0.36, n: 1, alt: 2, cycle: 3, speedMin: 220, speedMax: 260, spread: 0.26, tell: 0.72 };
+      spec = { dur: 2.6, gap: 0.34, n: 2, alt: 3, cycle: 3, speed: 215, speedMin: 215, speedMax: 215, laneStep: 0.50, spread: 0.50, sweepAmp: 0.14, tell: 0.78 };
     } else if (d === 'hard') {
-      spec = { dur: 4.6, gap: 0.17, n: 2, alt: 3, cycle: 3, speedMin: 265, speedMax: 330, spread: 0.46, tell: 0.62 };
+      spec = { dur: 4.0, gap: 0.24, n: 3, alt: 4, cycle: 3, speed: 270, speedMin: 270, speedMax: 270, laneStep: 0.38, spread: 0.38, sweepAmp: 0.18, tell: 0.68 };
     } else {
-      spec = { dur: 3.4, gap: 0.24, n: 1, alt: 2, cycle: 2, speedMin: 245, speedMax: 295, spread: 0.36, tell: 0.68 };
+      spec = { dur: 3.3, gap: 0.29, n: 2, alt: 3, cycle: 2, speed: 245, speedMin: 245, speedMax: 245, laneStep: 0.44, spread: 0.44, sweepAmp: 0.16, tell: 0.72 };
     }
-    if (isBossPhase2()) { spec.n += 1; spec.alt += 1; }
+    if (isBossPhase2()) {
+      // Phase 2 fires a slightly faster cadence but never narrows the gap.
+      spec.gap = Math.max(0.20, spec.gap * 0.88);
+      spec.speed += 12;
+      spec.speedMin = spec.speed;
+      spec.speedMax = spec.speed;
+    }
     return spec;
   }
 
@@ -419,23 +425,24 @@
   function fireBossEmberBurst(idx) {
     var spec = (bossSkill && bossSkill.spec) || bossEmberSpec();
     var m = redThingPos();
-    var n = spec.n;
-    if (idx % spec.cycle === spec.cycle - 1) n = spec.alt;
-    var base = Math.atan2(bird.y - m.y, bird.x - m.x) + Math.sin(time * 2.8 + idx * 0.9) * 0.22;
-    // Each ember in a burst is at least 0.28 rad from its neighbour: there
-    // is always a wedge between them to slip through.
-    var step = 0.28 + gRand(0, spec.spread);
+    // Cadenced volley: odd/even waves alternate count but lanes stay even.
+    var n = (idx % spec.cycle === spec.cycle - 1) ? spec.alt : spec.n;
+    // Smooth sin-swept fan center: a readable, weaving escape corridor.
+    var base = Math.atan2(clamp(bird.y, 120, FLOOR - 120) - m.y, bird.x - m.x)
+      + Math.sin(idx * 0.75) * spec.sweepAmp;
+    // Half-lane stagger between even/odd volleys (bullet-hell fair pattern).
+    var parityShift = (idx % 2 === 0 ? 0 : spec.laneStep * 0.5);
+    var spd = spec.speed || spec.speedMin || 245;
     for (var e = 0; e < n; e++) {
-      var a = base + (e - (n - 1) / 2) * step + gRand(-0.03, 0.03);
-      var spd = gRand(spec.speedMin, spec.speedMax);
+      var a = base + (e - (n - 1) / 2) * spec.laneStep + parityShift;
       bossFx.push({
-        kind: 'ember', x: m.x - 12, y: m.y - 4,
+        kind: 'ember', x: m.x - 14, y: m.y - 2,
         vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-        r: gRand(7, 11), t: 0, seed: gRand(0, 100)
+        r: 8, t: 0, seed: idx * 7.3 + e * 19.1
       });
     }
-    if (idx % 3 === 0) sfxHazard('meteor');
-    shakeScreen(0.07);
+    if (idx % 2 === 0) sfxHazard('meteor');
+    shakeScreen(0.06);
   }
 
   function fireBossBeamVolley() {
@@ -829,6 +836,7 @@
       var prevD = DIFF_ORDER[prevStars - 1];
       reward = Math.max(5, d.coinBonus - (DIFFICULTIES[prevD] || DIFFICULTIES.easy).coinBonus);
     }
+    if (skin === 'crimson') reward = Math.ceil(reward * 1.2); // Cánh huyết ưng: +20% clear coins
     if (reward > 0) {
       coins += reward;
       runCoins += reward;
@@ -1864,6 +1872,14 @@
         ctx.beginPath();
         ctx.arc(m.x - 12, m.y - 4, 18 + (1 - k) * 44, 0, Math.PI * 2);
         ctx.stroke();
+        // Faint aim guide toward the volley's center angle (P5.3).
+        var aimA = Math.atan2(clamp(bird.y, 120, FLOOR - 120) - m.y, bird.x - m.x);
+        ctx.strokeStyle = 'rgba(255,200,120,0.22)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(m.x - 14, m.y - 2);
+        ctx.lineTo(m.x - 14 + Math.cos(aimA) * 150, m.y - 2 + Math.sin(aimA) * 150);
+        ctx.stroke();
         for (var wi2 = 0; wi2 < 8; wi2++) {
           var wph = (time * 3.4 + wi2 / 8) % 1;
           var wr = 14 + (1 - wph) * (40 + k * 26);
@@ -1955,6 +1971,13 @@
         ctx.moveTo(f.x - ux * etail, f.y - uy * etail);
         ctx.lineTo(f.x, f.y);
         ctx.stroke();
+        // Hot dark smoke sheath behind the flame tail (P4.4).
+        ctx.strokeStyle = 'rgba(38,20,26,0.34)';
+        ctx.lineWidth = er * 2.6;
+        ctx.beginPath();
+        ctx.moveTo(f.x - ux * (etail * 1.25), f.y - uy * (etail * 1.25));
+        ctx.lineTo(f.x - ux * etail * 0.4, f.y - uy * etail * 0.4);
+        ctx.stroke();
         ctx.strokeStyle = 'rgba(255,240,190,0.85)';
         ctx.lineWidth = er * 0.8;
         ctx.beginPath();
@@ -1962,7 +1985,7 @@
         ctx.lineTo(f.x, f.y);
         ctx.stroke();
         drawGlow('ember', f.x, f.y, er * 2.6, 1);
-        for (var ek = 0; ek < 2; ek++) {
+        for (var ek = 0; ek < 3; ek++) {
           var eph = ((time * 3.1 + (f.seed || 0) + ek * 0.5) % 1);
           var ex = f.x - ux * (etail * (0.35 + eph * 0.75)) + Math.sin((f.seed || 0) + ek * 3 + time * 19) * 5;
           var ey = f.y - uy * (etail * (0.35 + eph * 0.75)) + Math.cos((f.seed || 0) + ek * 2 + time * 17) * 5;
@@ -2018,6 +2041,18 @@
         ctx.arc(rr0 * 0.25, 0, rr0 * 0.42, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+        // Nose shockwave arc ahead of the drop (P4.4).
+        ctx.strokeStyle = 'rgba(255,240,200,0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(f.x + rux * (rr0 + 5), f.y + ruy * (rr0 + 5), rr0 * 0.9, rAng - 1.1, rAng + 1.1);
+        ctx.stroke();
+        // Faint sliding shadow line on the floor when close to impact.
+        if (f.y > FLOOR - 130) {
+          var shA = (1 - (FLOOR - f.y) / 130) * 0.3;
+          ctx.fillStyle = 'rgba(10,4,10,' + shA.toFixed(3) + ')';
+          ctx.fillRect(f.x - rr0 * 1.6, FLOOR + 1, rr0 * 3.2, 3);
+        }
         for (var rs = 0; rs < 2; rs++) {
           var rph = ((time * 4.6 + (f.seed || 0) + rs * 0.5) % 1);
           var spx = f.x - rux * rtail * (0.35 + rph * 0.75) + Math.sin((f.seed || 0) + rs * 3 + time * 21) * 4;
@@ -2065,6 +2100,7 @@
           if (pbe <= pdur) {
             var pfade = pbe > pdur - 0.1 ? Math.max(0, (pdur - pbe) / 0.1) : 1;
             ctx.globalAlpha = pfade;
+            ctx.globalCompositeOperation = 'lighter';
             ctx.lineCap = 'round';
             ctx.strokeStyle = 'rgba(160,40,255,0.28)';
             ctx.lineWidth = 36;
@@ -2090,7 +2126,7 @@
             ctx.moveTo(f.x1, f.y1);
             ctx.lineTo(f.x2, f.y2);
             ctx.stroke();
-            drawGlow('fire', f.x1, f.y1, 30, 0.9);
+            drawGlow('fire', f.x1, f.y1, 34 + 12 * Math.abs(Math.sin(time * 27)), 1);
           }
         }
       } else if (f.kind === 'beam') {
@@ -2100,6 +2136,7 @@
         var bx2 = f.x1 + (f.x2 - f.x1) * bgrow;
         var by2 = f.y1 + (f.y2 - f.y1) * bgrow;
         ctx.globalAlpha = Math.max(0, bfade);
+        ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
         ctx.strokeStyle = 'rgba(255,50,50,0.28)';
         ctx.lineWidth = 34;
@@ -2141,7 +2178,9 @@
         ctx.moveTo(f.x1, f.y1);
         ctx.lineTo(bx2, by2);
         ctx.stroke();
-        drawGlow('fire', f.x1, f.y1, 30, 0.95);
+        // Flare bursting at the boss's eye + soft halo down the muzzle (P4.4).
+        drawGlow('fire', f.x1, f.y1, 34 + 12 * Math.abs(Math.sin(time * 31)), 1);
+        drawGlow('fire', f.x1 + bdx3 * 0.18, f.y1 + bdy3 * 0.18, 16, 0.5);
       } else if (f.kind === 'wave') {
         var gapA = f.gap, gw = f.gapW;
         var aStart = gapA + gw / 2;
@@ -2169,14 +2208,15 @@
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, aStart, aEnd);
         ctx.stroke();
-        // Green glowing cap at both edges of the safe gap.
+        // Cyan blinking studs marking both ends of the safe gap (P4.4).
         var gAng = [gapA - gw / 2, gapA + gw / 2];
         for (var gi = 0; gi < 2; gi++) {
           var ga2 = gAng[gi];
           var gxp = f.x + Math.cos(ga2) * f.r;
           var gyp = f.y + Math.sin(ga2) * f.r;
-          drawGlow('green', gxp, gyp, 20, 1);
-          ctx.fillStyle = '#f4ffe0';
+          var gblink = 0.6 + 0.4 * Math.sin(time * 11 + gi * 2.2);
+          drawGlow('cyan', gxp, gyp, 20, gblink);
+          ctx.fillStyle = 'rgba(214,252,255,' + (0.7 + 0.3 * gblink).toFixed(3) + ')';
           ctx.beginPath();
           ctx.arc(gxp, gyp, 4, 0, Math.PI * 2);
           ctx.fill();

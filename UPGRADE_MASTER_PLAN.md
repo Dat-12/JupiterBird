@@ -139,11 +139,11 @@ Bước 6 — TICK:   Đổi `[ ]` thành `[x]` ở bảng 0.4 bên dưới. H�
 - [x] `P7.6` Thêm toàn bộ bản dịch `STRINGS.en` trong `02_i18n.js` + chạy script kiểm tra đối chiếu **32/32 skin đồng bộ** giữa 6 bảng
 
 #### PHASE 8 — Kiểm thử, Tối ưu FPS, Bump v3.0 & Build APK
-- [ ] `P8.1` Cập nhật chính xác các assertion cũ trong `tests/smoke.js`, `tests/audit_suite.js`, `tests/i18n.js` (và viết thêm assert cho: `hd.label` không phải số, nút `SKIN` ẩn khi mở modal, `drawMysteryPreview`, 32 skins, 6 tiers, Boss 30 ember gap & HP sync!)
-- [ ] `P8.2` Chạy full test suite (`smoke.js`, `i18n.js`, `audit_suite.js`) — yêu cầu **0 lỗi, 100% PASS**
-- [ ] `P8.3` Audit hiệu năng & cân đối `save()`/`restore()` + `globalCompositeOperation` toàn dự án
-- [ ] `P8.4` Bump version lên `3.0` (`versionCode: 5`) trong `version.json`, `15_update_main.js`, kiểm tra `build.sh`
-- [ ] `P8.5` Chạy `./build.sh`, kiểm chứng APK có đủ asset mới (`css/`, `16 js/`, `keys_alert.mp3`), `git commit` sạch sẽ (KHÔNG `git push`!)
+- [x] `P8.1` Cập nhật chính xác các assertion cũ trong `tests/smoke.js`, `tests/audit_suite.js`, `tests/i18n.js` (và viết thêm assert cho: `hd.label` không phải số, nút `SKIN` ẩn khi mở modal, `drawMysteryPreview`, 32 skins, 6 tiers, Boss 30 ember gap & HP sync!)
+- [x] `P8.2` Chạy full test suite (`smoke.js`, `i18n.js`, `audit_suite.js`) — yêu cầu **0 lỗi, 100% PASS**
+- [x] `P8.3` Audit hiệu năng & cân đối `save()`/`restore()` + `globalCompositeOperation` toàn dự án
+- [x] `P8.4` Bump version lên `3.0` (`versionCode: 5`) trong `version.json`, `15_update_main.js`, kiểm tra `build.sh`
+- [x] `P8.5` Chạy `./build.sh`, kiểm chứng APK có đủ asset mới (`css/`, `16 js/`, `keys_alert.mp3`), `git commit` sạch sẽ (KHÔNG `git push`!)
 
 ---
 

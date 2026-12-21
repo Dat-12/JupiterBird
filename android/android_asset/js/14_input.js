@@ -223,6 +223,16 @@
       }
       var L = skinPanelLayout();
       if (inRect(lx, ly, L.close)) { panel = null; infoFor = null; confirmSkin = null; return; }
+      // Tier filter tabs (P6.2): switching resets the scroll.
+      for (var tf = 0; tf < L.tabs.length; tf++) {
+        if (inRect(lx, ly, L.tabs[tf])) {
+          if (skinFilter !== L.tabs[tf].key) {
+            skinFilter = L.tabs[tf].key;
+            skinScroll = 0;
+          }
+          return;
+        }
+      }
       if (ly < L.view.y || ly > L.view.y + L.view.h || lx < L.view.x || lx > L.view.x + L.view.w) return;
       for (var i = 0; i < L.entries.length; i++) {
         var e = L.entries[i];
@@ -266,6 +276,7 @@
           infoFor = null;
           confirmSkin = null;
           skinScroll = 0;
+          skinFilter = 'all';
           return;
         }
         var MR = modeRects();

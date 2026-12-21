@@ -550,28 +550,123 @@
     return { x: e.x + e.w - 26, y: e.y + 2, w: 24, h: 24 };
   }
 
+  function drawMysteryPreview(key, cx, cy, r) {
+    ensureSkinPreviews();
+    var tier = (typeof skinTierInfo === 'function') ? skinTierInfo(key) : { color: '#a3aec2', edge: '#4f5869', glow: 'rgba(163,174,194,0.4)' };
+    var t = uiTime || time || 0;
+    var pulse = 0.65 + 0.35 * Math.sin(t * 3.4);
+
+    // 1. Nền tròn sâu + aura theo bậc màu
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    var bg = ctx.createRadialGradient(cx, cy - r * 0.25, 2, cx, cy, r * 1.15);
+    bg.addColorStop(0, '#1c1630');
+    bg.addColorStop(0.65, '#0c0916');
+    bg.addColorStop(1, '#06040b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    // 2. Vòng hào quang bậc màu thở nhịp sau lưng dáng chim
+    var aura = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 0.95);
+    aura.addColorStop(0, tier.glow || 'rgba(192,108,255,0.45)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.55 + 0.35 * pulse;
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // 3. Rim silhouette (vẽ lệch 4 hướng nhẹ màu tier để tạo viền bí ẩn mơ hồ)
+    var sil = skinSilhouetteLayers[key];
+    var sz = r * 1.95;
+    if (sil) {
+      ctx.globalAlpha = 0.42 + 0.22 * pulse;
+      for (var d = 0; d < 4; d++) {
+        var ang = d * Math.PI / 2 + t * 0.45;
+        ctx.drawImage(sil, cx - sz / 2 + Math.cos(ang) * 1.8, cy - sz / 2 + Math.sin(ang) * 1.8, sz, sz);
+      }
+      ctx.globalAlpha = 0.94;
+      ctx.drawImage(sil, cx - sz / 2, cy - sz / 2, sz, sz);
+    }
+
+    // 4. Lớp sương mù xoáy nhẹ phía trước (thấy dáng mờ, không rõ chi tiết)
+    for (var fi = 0; fi < 3; fi++) {
+      var fx = cx + Math.sin(t * (0.9 + fi * 0.35) + fi * 2.1) * r * 0.42;
+      var fy = cy + Math.cos(t * (0.7 + fi * 0.3) + fi * 1.7) * r * 0.28 + r * 0.12;
+      var fog = ctx.createRadialGradient(fx, fy, 1, fx, fy, r * 0.65);
+      fog.addColorStop(0, 'rgba(210,205,235,0.16)');
+      fog.addColorStop(1, 'rgba(10,8,20,0)');
+      ctx.fillStyle = fog;
+      ctx.beginPath();
+      ctx.arc(fx, fy, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. Vệt sáng chéo quét qua + dấu "?" bán trong suốt
+    var sweepX = cx - r * 1.6 + ((t * 0.55) % 1) * (r * 3.2);
+    var sweep = ctx.createLinearGradient(sweepX - 10, cy - r, sweepX + 10, cy + r);
+    sweep.addColorStop(0, 'rgba(255,255,255,0)');
+    sweep.addColorStop(0.5, 'rgba(255,255,255,0.14)');
+    sweep.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sweep;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    ctx.globalAlpha = 0.42 + 0.18 * pulse;
+    drawText('?', cx, cy + 2, Math.round(r * 0.92), tier.color, 'rgba(0,0,0,0.75)');
+    ctx.restore();
+
+    // 6. Viền kép ngoài theo bậc màu
+    ctx.save();
+    ctx.strokeStyle = tier.color;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 3.5, t * 0.6, t * 0.6 + Math.PI * 1.3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawSkinConfirm(L) {
     var P = uiPalette();
     ensureSkinPreviews();
     var key = confirmSkin;
+    var tier = skinTierInfo(key);
     drawPanelCard(L);
+    // Soft tier-tinted border over the standard card (P6.4).
+    ctx.strokeStyle = tier.glow;
+    ctx.lineWidth = 2;
+    rr(L.px + 1.5, L.py + 1.5, L.pw - 3, L.ph - 3, 14);
+    ctx.stroke();
     drawText(tr('XÁC NHẬN MUA'), W / 2, L.py + 26, 17, P.accent, P.accentEdge);
 
     var pvx = W / 2;
     var pvy = L.py + 72;
-    ctx.fillStyle = '#0d0a08';
-    ctx.beginPath();
-    ctx.arc(pvx, pvy, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = P.panelBorder;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    if (skinPreviewLayers[key]) {
-      ctx.drawImage(skinPreviewLayers[key], pvx - 24, pvy - 24, 48, 48);
+    if (owned[key]) {
+      ctx.fillStyle = '#0d0a08';
+      ctx.beginPath();
+      ctx.arc(pvx, pvy, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = P.panelBorder;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      if (skinPreviewLayers[key]) {
+        ctx.drawImage(skinPreviewLayers[key], pvx - 26, pvy - 26, 52, 52);
+      }
+    } else {
+      drawMysteryPreview(key, pvx, pvy, 28);
     }
 
     var name = SKIN_NAMES[key] || key;
     drawText(name, W / 2, L.py + 112, fitFontSize(name, L.pw - 36, 15, 9), P.textPrimary);
+    // Rarity badge right under the name (P6.4).
+    drawText(tr(tier.label), W / 2, L.py + 128, 9, tier.color);
 
     var price = SKIN_PRICES[key] || 0;
     var after = coins - price;
@@ -583,7 +678,7 @@
       { label: 'SAU KHI MUA', val: String(after), color: after >= 0 ? P.primary : P.danger, coin: false }
     ];
     for (var i = 0; i < rows.length; i++) {
-      var ry = L.py + 136 + i * 18;
+      var ry = L.py + 146 + i * 18;
       drawText(tr(rows[i].label), rowX, ry, 10, P.textSecondary, null, 'left');
       if (rows[i].coin) {
         ctx.save();
@@ -602,7 +697,7 @@
       : (tr('Skin trang trí,') + ' ' + tr('không có nội tại.'));
     var plines = wrapText(perk, L.pw - 36, 9);
     for (var pl = 0; pl < plines.length && pl < 2; pl++) {
-      drawText(plines[pl], W / 2, L.py + 196 + pl * 13, 9, P.textSecondary);
+      drawText(plines[pl], W / 2, L.py + 206 + pl * 13, 9, P.textSecondary);
     }
 
     drawPanelButton(L.cancel, 'HỦY', P.muted, P.mutedEdge, 13);
@@ -627,6 +722,31 @@
     drawCoinPill(L.px + 14, L.py + 42, coins, 24);
     drawText(openedCount + '/' + SKIN_ORDER.length, L.px + L.pw - 16, L.py + 54, 9, P.textSecondary, null, 'right');
 
+    // Tier filter tabs (P6.2): "All" pill + one colored dot per rarity tier.
+    for (var tb = 0; tb < L.tabs.length; tb++) {
+      var t = L.tabs[tb];
+      var tActive = skinFilter === t.key;
+      ctx.fillStyle = tActive ? (classic ? '#ffe9a8' : 'rgba(255,159,67,0.25)') : 'rgba(255,255,255,0.07)';
+      ctx.strokeStyle = tActive && t.key !== 'all' ? skinTierInfo(t.key).color : (tActive ? P.accent : P.panelInner);
+      ctx.lineWidth = tActive ? 2 : 1.2;
+      rr(t.x, t.y, t.w, t.h, 12);
+      ctx.fill();
+      ctx.stroke();
+      if (t.key === 'all') {
+        drawText(tr('TẤT CẢ'), t.x + t.w / 2, t.y + t.h / 2 + 1, 8, tActive ? P.textPrimary : P.textSecondary);
+      } else {
+        ctx.fillStyle = skinTierInfo(t.key).color;
+        ctx.beginPath();
+        ctx.arc(t.x + t.w / 2, t.y + t.h / 2, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (tActive) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+    }
+
     ctx.save();
     ctx.beginPath();
     ctx.rect(L.view.x, L.view.y, L.view.w, L.view.h);
@@ -638,26 +758,31 @@
       var unlocked = !!owned[key];
       var price = SKIN_PRICES[key] || 0;
 
-      ctx.fillStyle = selected ? (classic ? '#ffe9a8' : 'rgba(255,159,67,0.22)') : (classic ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.08)');
-      ctx.strokeStyle = selected ? P.panelBorder : P.panelInner;
+      var tier = skinTierInfo(key);
+      ctx.fillStyle = selected ? (classic ? '#ffe9a8' : tier.bg) : (classic ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.08)');
+      ctx.strokeStyle = selected ? tier.color : P.panelInner;
       ctx.lineWidth = selected ? 3 : 1.5;
       rr(e.x, e.y, e.w, e.h, 10);
       ctx.fill();
       ctx.stroke();
+      // Tier accent stripe on the left edge (P6.3).
+      ctx.fillStyle = tier.color;
+      rr(e.x + 1, e.y + 6, 3.5, e.h - 12, 2);
+      ctx.fill();
 
       var pvx = e.x + 30;
       var pvy = e.y + e.h / 2;
-      var layer = unlocked ? skinPreviewLayers[key] : null;
-      if (layer) {
-        ctx.drawImage(layer, pvx - 21, pvy - 21, 42, 42);
-      }
-
-      if (!unlocked) {
-        ctx.fillStyle = 'rgba(13,10,8,0.55)';
+      if (unlocked) {
+        ctx.fillStyle = tier.glow;
         ctx.beginPath();
-        ctx.arc(pvx, pvy, 20, 0, Math.PI * 2);
+        ctx.arc(pvx, pvy, 25, 0, Math.PI * 2);
         ctx.fill();
-        drawText('?', pvx, pvy + 1, 20, '#ffe9a8', 'rgba(0,0,0,0.6)');
+        var layer = skinPreviewLayers[key];
+        if (layer) {
+          ctx.drawImage(layer, pvx - 21, pvy - 21, 42, 42);
+        }
+      } else {
+        drawMysteryPreview(key, pvx, pvy, 21);
       }
 
       var tx = e.x + 56;
@@ -671,6 +796,8 @@
       } else {
         drawText('ĐÃ MỞ', tx, e.y + 50, 9, P.primary, null, 'left');
       }
+      // Rarity badge aligned with the price row (P6.3).
+      drawText(tr(tier.label), e.x + e.w - 30, e.y + 50, 8, tier.color, null, 'right');
 
       // Perk badge in the top-right corner, clear of the preview.
       var ir = skinInfoRect(e);
@@ -689,7 +816,7 @@
 
     if (L.maxScroll > 0) {
       var trackH = L.view.h - 12;
-      var ratio = L.view.h / (SKIN_ORDER.length * L.cellH);
+      var ratio = L.view.h / (L.count * L.cellH);
       var thumbH = Math.max(24, trackH * ratio);
       var thumbY = L.view.y + 6 + (trackH - thumbH) * (clamp(skinScroll, 0, L.maxScroll) / L.maxScroll);
       ctx.fillStyle = P.panelInner;
@@ -703,7 +830,7 @@
     if (infoFor) {
       var lines = SKIN_INFO[infoFor] || ['Skin trang trí,', 'không có nội tại.'];
       var bw = Math.min(W - 60, 250);
-      var bh = 66 + lines.length * 16;
+      var bh = 78 + lines.length * 16;
       var bx = (W - bw) / 2;
       var by = (H - bh) / 2;
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -716,10 +843,12 @@
       ctx.stroke();
       var iTitle = SKIN_NAMES[infoFor] || infoFor;
       drawText(iTitle, W / 2, by + 22, fitFontSize(iTitle, bw - 48, 14, 9), P.accent);
+      // Tier badge under the popup title (P6.4).
+      drawText(tr(skinTierInfo(infoFor).label), W / 2, by + 38, 9, skinTierInfo(infoFor).color);
       var icr = { x: bx + bw - 34, y: by + 6, w: 28, h: 28 };
       drawPanelClose(icr);
       for (var li = 0; li < lines.length; li++) {
-        drawText(lines[li], W / 2, by + 46 + li * 16, 10, P.textPrimary);
+        drawText(lines[li], W / 2, by + 56 + li * 16, 10, P.textPrimary);
       }
       drawText('Nhấn để đóng', W / 2, by + bh - 14, 9, P.textSecondary);
     }
@@ -1097,15 +1226,15 @@
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     var cw = (pw - 26 - gap) / cols;
-    var view = { x: px + 6, y: py + 74, w: pw - 12, h: ph - 92 };
+    var view = { x: px + 6, y: py + 84, w: pw - 12, h: ph - 102 };
     var items = [];
     var cursor = 0, col = 0, lastCh = null;
     for (var i = 0; i < STORY_LEVELS.length; i++) {
       var ch = STORY_LEVELS[i].chapter;
       if (ch !== lastCh) {
         if (col > 0) { cursor += cellH + rowsGap; col = 0; }
-        items.push({ header: true, label: ch, idx: i, y0: cursor, h: 22 });
-        cursor += 22;
+        items.push({ header: true, label: ch, idx: i, y0: cursor, h: 24 });
+        cursor += 24;
         lastCh = ch;
       }
       items.push({ idx: i, col: col, y0: cursor });
@@ -1183,7 +1312,14 @@
 
     var earned = 0;
     for (var s = 0; s < STORY_LEVELS.length; s++) earned += storyStars[s] || 0;
-    drawText(earned + '/' + (STORY_LEVELS.length * 3) + ' ' + tr('SAO'), W / 2, L.py + 63, 8, 'rgba(255,233,176,0.7)');
+    var starTxt = earned + '/' + (STORY_LEVELS.length * 3) + ' ' + tr('SAO');
+    ctx.fillStyle = 'rgba(255,215,94,0.12)';
+    ctx.strokeStyle = 'rgba(255,215,94,0.35)';
+    ctx.lineWidth = 1;
+    rr(W / 2 - 46, L.py + 56, 92, 18, 9);
+    ctx.fill();
+    ctx.stroke();
+    drawText('★ ' + starTxt, W / 2, L.py + 65, 8.5, '#ffd75e');
 
     drawPanelClose(L.close);
 
@@ -1193,7 +1329,24 @@
     ctx.clip();
     for (var hi = 0; hi < L.headers.length; hi++) {
       var hd = L.headers[hi];
-      drawText(fitFontSize(hd.label, L.view.w - 16, 9, 8), L.view.x + 8, hd.y + hd.h / 2, 9, chapterColor(hd.idx), 'rgba(10,6,14,0.8)', 'left');
+      var hCol = chapterColor(hd.idx);
+      var hLabel = tr(hd.label);
+      ctx.fillStyle = 'rgba(255,255,255,0.045)';
+      rr(L.view.x + 4, hd.y + 2, L.view.w - 8, hd.h - 4, 6);
+      ctx.fill();
+      ctx.fillStyle = hCol;
+      ctx.fillRect(L.view.x + 4, hd.y + 4, 3, hd.h - 8);
+      drawText(hLabel, L.view.x + 13, hd.y + hd.h / 2,
+        fitFontSize(hd.label, L.view.w - 28, 9.5, 7.5),
+        hCol, 'rgba(10,6,14,0.85)', 'left');
+      ctx.strokeStyle = hCol;
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.view.x + 6, hd.y + hd.h - 2);
+      ctx.lineTo(L.view.x + L.view.w - 8, hd.y + hd.h - 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
     for (var i = 0; i < L.cells.length; i++) {
       var c = L.cells[i];
@@ -1237,6 +1390,19 @@
       }
     }
     ctx.restore();
+
+    // Fade top/bottom so rows scroll out softly instead of a hard clip.
+    var fadeH = 8;
+    var fg = ctx.createLinearGradient(0, L.view.y, 0, L.view.y + fadeH);
+    fg.addColorStop(0, 'rgba(13,10,20,0.9)');
+    fg.addColorStop(1, 'rgba(13,10,20,0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(L.view.x, L.view.y, L.view.w, fadeH);
+    fg = ctx.createLinearGradient(0, L.view.y + L.view.h - fadeH, 0, L.view.y + L.view.h);
+    fg.addColorStop(0, 'rgba(13,10,20,0)');
+    fg.addColorStop(1, 'rgba(13,10,20,0.9)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(L.view.x, L.view.y + L.view.h - fadeH, L.view.w, fadeH);
 
     if (L.maxScroll > 0) {
       var trackX = L.px + L.pw - 12;
@@ -1303,8 +1469,8 @@
     var lines = wrapLines(baseLines, bw - 36, ls);
     var natural;
     if (c.kind === 'intro') {
-      natural = 236 + lines.length * lh;
-      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 236 + lines.length * lh; }
+      natural = 256 + lines.length * lh;
+      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 256 + lines.length * lh; }
     } else {
       natural = 302 + lines.length * lh;
       if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 302 + lines.length * lh; }
@@ -1327,10 +1493,10 @@
           x: bx + 18 + d * (dw + 8),
           y: diffY,
           w: dw,
-          h: 40
+          h: 58
         });
       }
-      L.start = { x: bx + 26, y: diffY + 62, w: bw - 52, h: 46 };
+      L.start = { x: bx + 26, y: diffY + 72, w: bw - 52, h: 46 };
     } else {
       var top = 116 + lines.length * lh + 18;
       L.next = { x: bx + 26, y: L.by + top, w: bw - 52, h: 42 };
@@ -1433,11 +1599,12 @@
         rr(r.x, r.y, r.w, r.h, 10);
         ctx.fill();
         ctx.stroke();
-        drawText(d.label, r.x + r.w / 2, r.y + 14, 10, on ? '#ffffff' : '#c9b46a');
+        drawText(d.label, r.x + r.w / 2, r.y + 13, 10, on ? '#ffffff' : '#c9b46a');
         var st = '';
         for (var q = 0; q < d.stars; q++) st += '★';
-        drawText(st, r.x + r.w / 2, r.y + 29, 8.5, on ? '#fff3d2' : '#9a8a5a');
-        drawText('x' + d.speed.toFixed(1) + ' • ' + d.hits + ' HP', r.x + r.w / 2, r.y + 50, 8, on ? '#ffe9b0' : '#9a8a5a');
+        drawText(st, r.x + r.w / 2, r.y + 27, 8.5, on ? '#fff3d2' : '#9a8a5a');
+        var hpShown = storyStaminaFor(L.cfg, r.key);
+        drawText('x' + d.speed.toFixed(1) + ' • ' + hpShown + ' HP', r.x + r.w / 2, r.y + 41, 8, on ? '#ffe9b0' : '#9a8a5a');
       }
       drawStoryButton(L.start, 'BẮT ĐẦU', '#f6a13a', '#7a4a12', 15);
 

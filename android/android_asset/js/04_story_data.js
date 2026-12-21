@@ -1,37 +1,108 @@
 // Jupiter Bird 2011 — 04_story_data (Phase 10 modularize; ex assets/index.html)
 'use strict';
 
-  var SKIN_ORDER = ['default', 'retro', 'pink', 'blackbird', 'vest', 'neon', 'nonla', 'redeyes', 'banhmi', 'ufo', 'ring', 'whale', 'galileo', 'robot', 'jupiter', 'phoenix'];
+  // 6 rarity tiers for the v3.0 skin shop (P6.1).
+  var SKIN_TIER_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+  var SKIN_TIERS = {
+    common:    { key: 'common',    label: 'THƯỜNG',       short: 'XÁM',  color: '#a3aec2', edge: '#4f5869', glow: 'rgba(163,174,194,0.35)', bg: 'rgba(163,174,194,0.12)' },
+    uncommon:  { key: 'uncommon',  label: 'ÍT GẶP',       short: 'LÁ',   color: '#3dd68c', edge: '#166e43', glow: 'rgba(61,214,140,0.42)',  bg: 'rgba(61,214,140,0.13)' },
+    rare:      { key: 'rare',      label: 'HIẾM',         short: 'LAM',  color: '#4da6ff', edge: '#164f96', glow: 'rgba(77,166,255,0.46)',  bg: 'rgba(77,166,255,0.14)' },
+    epic:      { key: 'epic',      label: 'SỬ THI',       short: 'VÀNG', color: '#ffd04d', edge: '#996a06', glow: 'rgba(255,208,77,0.52)',  bg: 'rgba(255,208,77,0.14)' },
+    legendary: { key: 'legendary', label: 'HUYỀN THOẠI',  short: 'ĐỎ',   color: '#ff5252', edge: '#8a1414', glow: 'rgba(255,82,82,0.56)',   bg: 'rgba(255,82,82,0.15)' },
+    mythic:    { key: 'mythic',    label: 'THẦN THOẠI',   short: 'TÍM',  color: '#c06cff', edge: '#5b1996', glow: 'rgba(192,108,255,0.64)', bg: 'rgba(192,108,255,0.16)' }
+  };
+
+  var SKIN_TIER = {
+    'default': 'common', retro: 'common', pink: 'common', blackbird: 'common', vest: 'common', paperplane: 'common',
+    neon: 'uncommon', nonla: 'uncommon', redeyes: 'uncommon', moss: 'uncommon', jade: 'uncommon', scout: 'uncommon',
+    banhmi: 'rare', ufo: 'rare', ring: 'rare', glacier: 'rare', cobalt: 'rare', diver: 'rare',
+    whale: 'epic', galileo: 'epic', solar: 'epic', clockwork: 'epic', valkyrie: 'epic',
+    robot: 'legendary', jupiter: 'legendary', magma: 'legendary', crimson: 'legendary', supernova: 'legendary',
+    phoenix: 'mythic', voidwalker: 'mythic', nebula: 'mythic', celestial: 'mythic'
+  };
+
+  function skinTierInfo(key) {
+    return SKIN_TIERS[SKIN_TIER[key] || 'common'] || SKIN_TIERS.common;
+  }
+
+  var SKIN_ORDER = [
+    // XÁM — Thường (6)
+    'default', 'retro', 'pink', 'blackbird', 'vest', 'paperplane',
+    // XANH LÁ — Ít gặp (6)
+    'neon', 'nonla', 'redeyes', 'moss', 'jade', 'scout',
+    // XANH DƯƠNG — Hiếm (6)
+    'banhmi', 'ufo', 'ring', 'glacier', 'cobalt', 'diver',
+    // VÀNG — Sử thi (5)
+    'whale', 'galileo', 'solar', 'clockwork', 'valkyrie',
+    // ĐỎ — Huyền thoại (5)
+    'robot', 'jupiter', 'magma', 'crimson', 'supernova',
+    // TÍM — Thần thoại (4)
+    'phoenix', 'voidwalker', 'nebula', 'celestial'
+  ];
+
   var SKIN_NAMES = {
     'default': 'Mặc định',
     retro: 'Cổ điển',
-    neon: 'Neon',
-    vest: 'Vest',
-    nonla: 'Nón lá',
     pink: 'Hồng',
     blackbird: 'Chim đen',
+    vest: 'Vest',
+    paperplane: 'Chim Giấy',
+    neon: 'Neon',
+    nonla: 'Nón lá',
     redeyes: 'Mắt đỏ',
+    moss: 'Rêu Europa',
+    jade: 'Ngọc Bích',
+    scout: 'Trinh Sát',
     banhmi: 'Bánh Mì',
     ufo: 'Đĩa Bay',
     ring: 'Vành Đai',
+    glacier: 'Băng Hà',
+    cobalt: 'Tia Chớp Lam',
+    diver: 'Thợ Lặn',
     whale: 'Cá Voi Trời',
     galileo: 'Galileo',
+    solar: 'Mặt Trời Nhỏ',
+    clockwork: 'Đồng Hồ Cát',
+    valkyrie: 'Chim Sắt Vàng',
     robot: 'Robot 2011',
     jupiter: 'Sao Mộc',
-    phoenix: 'Phượng Hoàng'
+    magma: 'Dung Nham',
+    crimson: 'Huyết Ưng',
+    supernova: 'Siêu Tân Tinh',
+    phoenix: 'Phượng Hoàng',
+    voidwalker: 'Kẻ Dạo Hư Không',
+    nebula: 'Tinh Vân Odyssey',
+    celestial: 'Thần Mộc Tinh'
   };
 
   // Perk copy for the "?" card in the skin picker.
   var SKIN_INFO = {
-    banhmi: ['Vụn bánh che chở:', 'sau choáng thêm 0.6s bất tử.'],
-    ufo: ['Ra-đa đĩa bay:', 'cảnh báo mối nguy trong 150px.'],
-    ring: ['Vành đai hút xu:', 'kéo xu gần trong 90px.'],
-    whale: ['Phun nước:', 'diệt thiên thạch/đá vụn, hồi 8.5s.'],
-    nonla: ['Nón lá bền bỉ:', 'hồi phục choáng nhanh gấp đôi.'],
-    galileo: ['Thấu kính:', 'mọi power-up kéo dài +25%.'],
-    robot: ['Khiên sắt:', 'miễn 1 va chạm + sét/plasma.'],
-    jupiter: ['Vết đỏ lớn:', 'giảm 50% lực hút vortex.'],
-    phoenix: ['Hồi sinh lửa:', 'sống lại 1 lần mỗi ván.']
+    neon:       ['Phát quang:', 'combo luồn vòng +10% xu.'],
+    nonla:      ['Nón lá bền bỉ:', 'hồi phục choáng nhanh gấp đôi.'],
+    redeyes:    ['Mắt săn mồi:', 'tăng 10% tầm nhặt power-up.'],
+    moss:       ['Lá mầm nhẹ:', 'giảm 15% lực rơi khi lượn.'],
+    jade:       ['Lộc ngọc:', 'mỗi 10 cột tặng thêm 3 xu.'],
+    scout:      ['Thân gọn:', 'hitbox chim nhỏ hơn 8%.'],
+    banhmi:     ['Vụn bánh che chở:', 'sau choáng thêm 0.6s bất tử.'],
+    ufo:        ['Ra-đa đĩa bay:', 'cảnh báo mối nguy trong 180px.'],
+    ring:       ['Vành đai hút xu:', 'kéo xu gần trong 115px.'],
+    glacier:    ['Áo băng:', 'giảm 25% thời gian choáng/chậm.'],
+    cobalt:     ['Sạc điện:', 'nhặt buff +0.4s và hồi 20% phanh.'],
+    diver:      ['Giáp áp suất:', 'giảm 35% lực đẩy bão gió.'],
+    whale:      ['Phun nước:', 'diệt thiên thạch/đá vụn, hồi 7.5s.'],
+    galileo:    ['Thấu kính:', 'mọi power-up kéo dài +25%.'],
+    solar:      ['Hào quang vàng:', 'tăng 15% xu nhặt được.'],
+    clockwork:  ['Chậm thời gian:', 'mỗi 15s làm chậm nguy hiểm 1.5s.'],
+    valkyrie:   ['Hồi sức bền:', '12 xu hồi 1 HP (tối đa 2/ván).'],
+    robot:      ['Khiên sắt:', 'miễn 1 va chạm + sét/plasma.'],
+    jupiter:    ['Vết đỏ lớn:', 'giảm 50% hút vortex + miễn 1 đá.'],
+    magma:      ['Vỏ dung nham:', 'đốt ember/meteor gần, hồi 10s.'],
+    crimson:    ['Cánh huyết ưng:', 'phanh -35% hao, +20% xu màn.'],
+    supernova:  ['Sóng xung kích:', 'bị đánh nổ đẩy khoá 110px, hồi 18s.'],
+    phoenix:    ['Hồi sinh lửa:', 'sống lại 1 lần cả khi cạn HP.'],
+    voidwalker: ['Bước hư không:', 'hitbox -18%, né 1 sét/boss mỗi 20s.'],
+    nebula:     ['Từ trường sao:', 'hút xu 150px, +25% xu, +30% buff.'],
+    celestial:  ['Vương miện Mộc:', '1 khiên vũ trụ + giảm 40% vortex.']
   };
 
   // Story mode: the bird of Odyssey 9, following the Jupiter 2011 incident.
@@ -42,6 +113,20 @@
     hard:   { key: 'hard',   label: 'KHÓ', stars: 3, speed: 1.38, gap: 22, hazard: 0.28, keyRate: 1.35, hits: 8,  coinBonus: 35, color: '#ff5c6c', edge: '#6e1622' }
   };
   var DIFF_ORDER = ['easy', 'normal', 'hard'];
+
+  // Single source of truth for story HP. Boss 'key' levels use their own
+  // budget; shortcut: temp 18/14/10 to match current tests, upgrade to
+  // 20/16/15 at P5.1 together with smoke.js boss asserts.
+  function storyStaminaFor(cfg, diffKey) {
+    var dKey = diffKey || (cfg && cfg.diff) || storyDiff || 'normal';
+    var d = DIFFICULTIES[dKey] || DIFFICULTIES.normal;
+    if (cfg && cfg.boss === 'key') {
+      if (dKey === 'easy') return 20;
+      if (dKey === 'hard') return 15;
+      return 16;
+    }
+    return d.hits || 10;
+  }
 
   function storyLevelConfig(idx) {
     var base = STORY_LEVELS[idx];
