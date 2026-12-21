@@ -23,6 +23,12 @@
     height: 100%;
     touch-action: none;
   }
+  :root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+  }
 </style>
 </head>
 <body>
@@ -38,6 +44,27 @@
   var W = 360;
   var S = 1;
   var DPR = 1;
+  var VIEW_W = 360;
+  var OFFSET_X = 0;
+  var lastResizeKey = '';
+  var SAFE_TOP = 0;
+  var SAFE_BOT = 0;
+  function updateSafeArea() {
+    var topPx = 0, botPx = 0;
+    try {
+      if (window.Android && typeof window.Android.getInsetTop === 'function') {
+        topPx = window.Android.getInsetTop() || 0;
+        botPx = window.Android.getInsetBottom() || 0;
+      } else if (typeof getComputedStyle === 'function' && document.documentElement) {
+        var cs = getComputedStyle(document.documentElement);
+        topPx = parseFloat(cs.getPropertyValue('--sat')) || 0;
+        botPx = parseFloat(cs.getPropertyValue('--sab')) || 0;
+      }
+    } catch (e) {}
+    if (topPx <= 0 && window.innerHeight / Math.max(1, window.innerWidth) >= 1.95) topPx = 24;
+    SAFE_TOP = clamp(topPx / Math.max(0.5, S), 0, 56);
+    SAFE_BOT = clamp(botPx / Math.max(0.5, S), 0, 36);
+  }
 
 // Skin system
 var skin = 'default';
@@ -343,7 +370,17 @@ var skins = {
   var time = 0;
   var uiTime = 0;
   var paused = false;
-  var last = 0;
+  var last = null;
+  var MAX_FRAME_DT = 0.1;
+  var MAX_SUBSTEP = 0.009;
+  var MAX_STEPS = 6;
+  var gfxFpsCap = 0;
+  var fpsAccum = 0;
+  var fpsFrames = 0;
+  var fpsAvg = 60;
+  var fpsLowTime = 0;
+  var fpsWarned = false;
+  var lastDrawTs = null;
   var score = 0;
   var best = 0;
   var newBest = false;
@@ -448,6 +485,7 @@ var skins = {
   var STORY_END_KEY = 'flappy.storyend.v1';
   var STORY_STARS_KEY = 'flappy.storystars.v1';
   var volume = 0.7;
+  var mutePrevVol = 0.7;
   var mixer = defaultMixer();
   var coinPickups = [];
   var hazards = [];
@@ -705,6 +743,8 @@ var skins = {
     whaleCdUntil = 0;
     whaleJet = null;
     trailPts.length = 0;
+    trailTimer = 0;
+    fxTimer = 0;
     ufoWarnCount = 0;
     shake = 0;
     toast = null;
@@ -733,24 +773,47 @@ var skins = {
     }
   }
 
-  function resize() {
-    var cssW = Math.max(1, window.innerWidth);
-    var cssH = Math.max(1, window.innerHeight);
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
-    S = cssH / H;
-    W = cssW / S;
+  function getViewportSize() {
+    var vv = window.visualViewport;
+    var cw = vv && vv.width ? vv.width : window.innerWidth;
+    var ch = vv && vv.height ? vv.height : window.innerHeight;
+    return { w: Math.max(1, Math.round(cw || 360)), h: Math.max(1, Math.round(ch || 720)) };
+  }
 
-    canvas.width = Math.round(cssW * DPR);
-    canvas.height = Math.round(cssH * DPR);
+  function toLogicalX(cssX) { return cssX / S - OFFSET_X; }
 
-    ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
-    ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
+  function resize(force) {
+    var vp = getViewportSize();
+    var resMul = (typeof gfx !== 'undefined' && gfx.resScale) ? gfx.resScale : 1;
+    var dprCap = (typeof gfx !== 'undefined' && gfx.dprCap) ? gfx.dprCap : 2;
+    var rawDpr = window.devicePixelRatio || 1;
+    var nextDpr = Math.max(0.5, Math.min(rawDpr, dprCap) * resMul);
+    var key = vp.w + 'x' + vp.h + '@' + nextDpr.toFixed(2);
+    if (!force && key === lastResizeKey && canvas.width > 0 && canvas.height > 0) return;
+    lastResizeKey = key;
+
+    DPR = nextDpr;
+    S = vp.h / H;
+    VIEW_W = vp.w / S;
+    W = clamp(VIEW_W, 320, 480);
+    OFFSET_X = (VIEW_W - W) * 0.5;
+
+    canvas.width = Math.max(1, Math.round(vp.w * DPR));
+    canvas.height = Math.max(1, Math.round(vp.h * DPR));
+
+    ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, OFFSET_X * DPR * S, 0);
     ctx.imageSmoothingEnabled = true;
 
+    if (typeof updateSafeArea === 'function') updateSafeArea();
     buildLayers();
 
-    bird.x = state === 'ready' ? W * 0.5 : W * 0.42;
-    if (state === 'ready') bird.y = H * 0.5;
+    if (state === 'ready') {
+      bird.x = W * 0.5;
+      bird.y = H * 0.5;
+    } else if (outroT === 0 && !bossStrike) {
+      bird.x = W * 0.42;
+    }
     if (bird.y > FLOOR - BIRD_R) bird.y = FLOOR - BIRD_R;
     makeClouds();
   }
@@ -901,6 +964,7 @@ var skins = {
 
   function startGame() {
     stopKeysAlert();
+    clearAllHolds();
     if (mode === 'story') {
       storyPlayIdx = clamp(storyPlayIdx, 0, Math.max(0, storyLevelIdx));
       level = storyLevelConfig(storyPlayIdx);
@@ -2444,7 +2508,7 @@ var skins = {
     time += dt;
     updateBursts(dt);
     updateCrumbs(dt);
-    skinTrailFx();
+    skinTrailFx(dt);
 
     if (shake > 0) shake = Math.max(0, shake - dt * 2.8);
 
@@ -6288,7 +6352,7 @@ var skins = {
     phoenix: { aura: '#ff7a4a', flap: ['#ff7a4a', '#ffd36b', '#ff4a2a'], shape: 'diamond' },
     neon: { flap: ['#3df2ff', '#ff4fd8'], trail: ['#3df2ff', '#ff4fd8'], shape: 'circle' }
   };
-  var fxFrame = 0;
+  var fxTimer = 0;
 
   function skinFlapFx() {
     var fx = SKIN_FX[skin];
@@ -6296,11 +6360,12 @@ var skins = {
     spawnCrumbs(2, fx.flap, { vx0: -70, vx1: 20, vy0: -60, vy1: 60, life: 0.7, s: 0.9, shape: fx.shape });
   }
 
-  function skinTrailFx() {
+  function skinTrailFx(dt) {
     var fx = SKIN_FX[skin];
     if (!fx || !fx.trail || state !== 'play') return;
-    fxFrame++;
-    if (fxFrame % 5) return; // one particle every 5 frames
+    fxTimer += dt || 0;
+    if (fxTimer < 0.083) return; // one particle every ~0.083s
+    fxTimer = 0;
     spawnCrumbs(1, fx.trail, { vx0: -60, vx1: -20, vy0: -20, vy1: 20, life: 0.6, s: 0.8, shape: fx.shape });
   }
 
@@ -6309,16 +6374,21 @@ var skins = {
   var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1, jupiter: 1, neon: 1, robot: 1, nonla: 1 };
   var TRAIL_LEN = 10;
   var trailPts = [];
+  var trailTimer = 0;
 
   function updateTrailPts(dt, worldSpeed) {
     if (state !== 'play' || !TRAIL_SKINS[skin]) {
       trailPts.length = 0;
+      trailTimer = 0;
       return;
     }
     for (var i = 0; i < trailPts.length; i++) {
       trailPts[i].x -= worldSpeed * dt;
       trailPts[i].t += dt;
     }
+    trailTimer += dt;
+    if (trailPts.length > 0 && trailTimer < 0.016) return;
+    trailTimer = 0;
     trailPts.push({ x: bird.x - 10, y: bird.y + 2, t: 0 });
     if (trailPts.length > TRAIL_LEN) trailPts.shift();
   }
@@ -6643,7 +6713,7 @@ var skins = {
 
   function drawChaseMeter() {
     var x = 16;
-    var y = 64;
+    var y = Math.max(64, SAFE_TOP + 58);
     var w = 70;
     var h = 7;
     var pct = clamp((chaseGap - CATCH_GAP) / (CHASE_MAX - CATCH_GAP), 0, 1);
@@ -6665,7 +6735,7 @@ var skins = {
     if (!(mode === 'story' && level && level.keys === false)) return;
     var total = staminaMax || ((DIFFICULTIES[level.diff] || DIFFICULTIES.normal).hits || 10);
     var x = 16;
-    var y = 64;
+    var y = Math.max(64, SAFE_TOP + 58);
     var w = 70;
     var h = 7;
     var pct = clamp(stamina / total, 0, 1);
@@ -8058,7 +8128,7 @@ var skins = {
   }
 
   function pauseRect() {
-    return { x: W - 56, y: 12, w: 44, h: 44 };
+    return { x: W - 56, y: Math.max(12, SAFE_TOP + 6), w: 44, h: 44 };
   }
 
   // PHANH: hold-to-brake button on the jaw boss level.
@@ -9019,7 +9089,9 @@ var skins = {
       "Chạm để tải": "Tap to download",
       "ĐIỂM": "SCORE",
       "KỶ LỤC": "BEST",
-      "CHẠM ĐỂ CHƠI LẠI": "TAP TO RETRY"
+      "CHẠM ĐỂ CHƠI LẠI": "TAP TO RETRY",
+      "ĐÃ TẮT TIẾNG": "MUTED",
+      "ĐÃ BẬT TIẾNG": "SOUND ON"
     }
 };
 
@@ -9746,11 +9818,12 @@ var skins = {
       drawText(tr('KỶ LỤC') + ' ' + best, W / 2, 232, 14, '#fff3d2', 'rgba(80,36,24,0.75)');
     }
 
+    var pillY = Math.max(12, SAFE_TOP + 6);
     ctx.fillStyle = 'rgba(20,10,20,0.30)';
-    rr(12, 12, 82, 30, 15);
+    rr(12, pillY, 82, 30, 15);
     ctx.fill();
-    drawCoinIcon(30, 27, 9);
-    drawText(String(coins), 44, 27, 13, '#fff3d2', 'rgba(80,36,24,0.75)', 'left');
+    drawCoinIcon(30, pillY + 15, 9);
+    drawText(String(coins), 44, pillY + 15, 13, '#fff3d2', 'rgba(80,36,24,0.75)', 'left');
 
     var bob = Math.sin(time * 3.2) * 8;
     var wing = Math.sin(time * 7) * 0.55;
@@ -9762,23 +9835,24 @@ var skins = {
   }
 
   function drawPlayingHUD() {
+    var topOff = SAFE_TOP * 0.65;
     if (mode === 'story' && level) {
       var d = DIFFICULTIES[level.diff] || DIFFICULTIES.normal;
-      drawText(level.chapter, W / 2, 46, 9, 'rgba(255,233,176,0.8)', 'rgba(60,30,20,0.6)');
+      drawText(level.chapter, W / 2, 46 + topOff, 9, 'rgba(255,233,176,0.8)', 'rgba(60,30,20,0.6)');
       drawText(tr('MÀN') + ' ' + (storyPlayIdx + 1) + '/' + STORY_LEVELS.length + '  •  ' + tr(d.label),
-        W / 2, 68, 14, '#ffe9b0', '#4c6b3a');
+        W / 2, 68 + topOff, 14, '#ffe9b0', '#4c6b3a');
       if (level.time) {
         var secs = Math.max(0, Math.ceil(levelTimer));
-        drawText('00:' + (secs < 10 ? '0' : '') + secs, W / 2, 106, 34, '#ffffff', '#7a2a1a');
+        drawText('00:' + (secs < 10 ? '0' : '') + secs, W / 2, 106 + topOff, 34, '#ffffff', '#7a2a1a');
       } else if (level.boss !== 'key') {
         drawText(Math.min(score, level.goal) + '/' + level.goal + (level.noPipes ? '  ' + tr('HIỂM HỌA') : ' ' + tr('ỐNG')),
-          W / 2, 106, 26, '#ffffff', '#4c6b3a');
+          W / 2, 106 + topOff, 26, '#ffffff', '#4c6b3a');
       }
       if (level.boss === 'key' && !bossDefeated) {
         // A wide boss health bar with one notch per HP.
         var bw = Math.min(W - 92, 236);
         var bx = (W - bw) / 2;
-        var by = 96;
+        var by = 96 + topOff;
         var bh = 22;
         drawText(tr('CHÌA KHÓA ĐỎ'), W / 2, by - 12, 12, '#ffb3a0', 'rgba(60,10,10,0.7)');
         ctx.fillStyle = 'rgba(24,4,8,0.8)';
@@ -9824,20 +9898,22 @@ var skins = {
       }
       drawRhythmPips();
       drawBrakeButton();
+      var ppy = Math.max(10, SAFE_TOP + 6);
       ctx.fillStyle = 'rgba(20,10,20,0.30)';
-      rr(12, 10, 74, 28, 14);
+      rr(12, ppy, 74, 28, 14);
       ctx.fill();
-      drawCoinIcon(28, 24, 8);
-      drawText(String(coins), 40, 24, 12, '#fff3d2', 'rgba(80,36,24,0.7)', 'left');
+      drawCoinIcon(28, ppy + 14, 8);
+      drawText(String(coins), 40, ppy + 14, 12, '#fff3d2', 'rgba(80,36,24,0.7)', 'left');
       return;
     }
-    drawText(String(score), W / 2, 82, 46, '#ffffff', '#4c6b3a');
+    drawText(String(score), W / 2, 82 + topOff, 46, '#ffffff', '#4c6b3a');
     drawChaseMeter();
+    var eppy = Math.max(10, SAFE_TOP + 6);
     ctx.fillStyle = 'rgba(20,10,20,0.30)';
-    rr(12, 10, 74, 28, 14);
+    rr(12, eppy, 74, 28, 14);
     ctx.fill();
-    drawCoinIcon(28, 24, 8);
-    drawText(String(coins), 40, 24, 12, '#fff3d2', 'rgba(80,36,24,0.7)', 'left');
+    drawCoinIcon(28, eppy + 14, 8);
+    drawText(String(coins), 40, eppy + 14, 12, '#fff3d2', 'rgba(80,36,24,0.7)', 'left');
   }
 
   function deadMenuRect() {
@@ -10333,7 +10409,7 @@ var skins = {
       bx: bx, by: by, bw: bw, bh: bh, pageW: pageW, gap: gap,
       left: { x: bx + 10, y: by + 10, w: pageW, h: bh - 20 },
       right: { x: bx + 10 + pageW + gap, y: by + 10, w: pageW, h: bh - 20 },
-      close: { x: W - 40, y: 28, w: 30, h: 30 },
+      close: { x: bx + bw - 38, y: Math.max(SAFE_TOP + 4, by - 38), w: 30, h: 30 },
       prev: { x: bx + bw / 2 - 66, y: by + bh + 12, w: 48, h: 30 },
       next: { x: bx + bw / 2 + 18, y: by + bh + 12, w: 48, h: 30 }
     };
@@ -10546,7 +10622,7 @@ var skins = {
   }
 
   function render() {
-    ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, OFFSET_X * DPR * S, 0);
 
     var sx = 0;
     var sy = 0;
@@ -10555,8 +10631,16 @@ var skins = {
       sy = rand(-1, 1) * shake * 6;
     }
 
+    ctx.fillStyle = '#0e0720';
+    ctx.fillRect(-OFFSET_X - 20, -20, VIEW_W + 40, H + 40);
+    ctx.save();
+    if (OFFSET_X > 0) {
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.clip();
+    }
     ctx.fillStyle = '#1a0c2e';
-    ctx.fillRect(-20, -20, W + 40, H + 40);
+    ctx.fillRect(0, 0, W, H);
     var sceneTheme = currentTheme();
     if (sceneTheme !== 'default') {
       drawStoryBackground(sceneTheme);
@@ -10666,6 +10750,7 @@ var skins = {
     else if (panel === 'story') drawStoryCard();
     else if (panel === 'journal') drawJournalPanel();
     drawToast();
+    ctx.restore();
   }
 
   function ensureAudio() {
@@ -10909,7 +10994,7 @@ var skins = {
     ensureAudio();
     ensureKeysAudio();
 
-    var lx = typeof cssX === 'number' ? cssX / S : null;
+    var lx = typeof cssX === 'number' ? toLogicalX(cssX) : null;
     var ly = typeof cssY === 'number' ? cssY / S : null;
 
     if (panel === 'language') {
@@ -11180,8 +11265,13 @@ var skins = {
           return;
         }
         if (level && level.boss === 'jaw' && inRect(lx, ly, brakeRect())) {
+          ensureAudio();
           brakeHeld = true;
-          brakePulseUntil = time + 0.25;
+          if (brakeOverheat <= 0) brakePulseUntil = uiTime + 0.25;
+          else {
+            tone(130, 0.05, 'square', 0.025, null, 'crash');
+            shake = Math.max(shake, 0.15);
+          }
           return;
         }
       }
@@ -11216,6 +11306,29 @@ var skins = {
 
   var lastTouch = 0;
 
+  function clearAllHolds() {
+    brakeHeld = false;
+    brakeTouchId = null;
+    brakeKeyHeld = false;
+    sliderActive = false;
+    mixerSliderRow = -1;
+    langDrag = null;
+    levelDrag = null;
+  }
+
+  function retryStoryClear() {
+    var card = storyCard;
+    if (!card || card.kind !== 'clear') return;
+    if (card.idx >= STORY_LEVELS.length - 1) {
+      storyCard = { kind: 'end' };
+    } else {
+      storyPlayIdx = card.idx + 1;
+      resetToReady();
+      storyCard = { kind: 'intro', idx: storyPlayIdx };
+      panel = 'story';
+    }
+  }
+
   canvas.addEventListener('touchstart', function (e) {
     e.preventDefault();
     lastTouch = Date.now();
@@ -11229,10 +11342,15 @@ var skins = {
       return;
     }
     if (state === 'play' && !panel && level && level.boss === 'jaw' &&
-        inRect(t.clientX / S, t.clientY / S, brakeRect())) {
+        inRect(toLogicalX(t.clientX), t.clientY / S, brakeRect())) {
+      ensureAudio();
       brakeTouchId = t.identifier;
       brakeHeld = true;
-      brakePulseUntil = time + 0.25;
+      if (brakeOverheat <= 0) brakePulseUntil = uiTime + 0.25;
+      else {
+        tone(130, 0.05, 'square', 0.025, null, 'crash');
+        shake = Math.max(shake, 0.15);
+      }
       return;
     }
     handleTap(t.clientX, t.clientY);
@@ -11255,12 +11373,12 @@ var skins = {
     }
     if (!sliderActive) return;
     if (panel === 'mixer' && mixerSliderRow >= 0) {
-      setMixerVolFromX(t.clientX / S);
+      setMixerVolFromX(toLogicalX(t.clientX));
       return;
     }
     var s = sliderPanelRect();
     if (!s) return;
-    setVolumeFromX(t.clientX / S, s);
+    setVolumeFromX(toLogicalX(t.clientX), s);
   }, { passive: false });
 
   canvas.addEventListener('touchend', function (e) {
@@ -11311,21 +11429,53 @@ var skins = {
   canvas.addEventListener('mousedown', function (e) {
     e.preventDefault();
     if (Date.now() - lastTouch < 500) return;
+    if (panel === 'language') {
+      langDrag = { x: e.clientX, y: e.clientY, start: langScroll, moved: false };
+      return;
+    }
+    if (panel === 'levels') {
+      levelDrag = { x: e.clientX, y: e.clientY, start: levelScroll, moved: false };
+      return;
+    }
     handleTap(e.clientX, e.clientY);
   });
 
-  canvas.addEventListener('mousemove', function (e) {
+  window.addEventListener('mousemove', function (e) {
+    if (panel === 'language' && langDrag) {
+      var dy = e.clientY - langDrag.y;
+      if (Math.abs(dy) > 6) langDrag.moved = true;
+      setLanguageScroll(langDrag.start - dy / S);
+      return;
+    }
+    if (panel === 'levels' && levelDrag) {
+      var ldy = e.clientY - levelDrag.y;
+      if (Math.abs(ldy) > 6) levelDrag.moved = true;
+      setLevelScroll(levelDrag.start - ldy / S);
+      return;
+    }
     if (!sliderActive) return;
     if (panel === 'mixer' && mixerSliderRow >= 0) {
-      setMixerVolFromX(e.clientX / S);
+      setMixerVolFromX(toLogicalX(e.clientX));
       return;
     }
     var s = sliderPanelRect();
     if (!s) return;
-    setVolumeFromX(e.clientX / S, s);
+    setVolumeFromX(toLogicalX(e.clientX), s);
   });
 
-  canvas.addEventListener('mouseup', function () {
+  window.addEventListener('mouseup', function () {
+    if (panel === 'language' && langDrag) {
+      var d = langDrag;
+      langDrag = null;
+      if (!d.moved) handleTap(d.x, d.y);
+      return;
+    }
+    if (panel === 'levels' && levelDrag) {
+      var ld = levelDrag;
+      levelDrag = null;
+      if (!ld.moved) handleTap(ld.x, ld.y);
+      return;
+    }
     brakeHeld = false;
     brakeTouchId = null;
     if (sliderActive) {
@@ -11335,27 +11485,42 @@ var skins = {
     }
   });
 
+  window.addEventListener('blur', clearAllHolds);
+
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   // A cancelled touch (call, notification) must not leave the brake stuck on.
-  canvas.addEventListener('touchcancel', function () {
-    brakeHeld = false;
-    brakeTouchId = null;
-    brakeKeyHeld = false;
-  });
+  canvas.addEventListener('touchcancel', clearAllHolds);
 
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Shift' || e.key === 'ArrowDown') {
       if (state === 'play' && !panel && level && level.boss === 'jaw') {
         e.preventDefault();
+        ensureAudio();
         brakeKeyHeld = true;
         brakeHeld = true;
-        brakePulseUntil = time + 0.25;
+        if (brakeOverheat <= 0) brakePulseUntil = uiTime + 0.25;
+        else {
+          tone(130, 0.05, 'square', 0.025, null, 'crash');
+          shake = Math.max(shake, 0.15);
+        }
         return;
       }
     }
     if (e.repeat) return;
-    if (e.key === 'Escape' || e.key === 'Esc') {
+    if (e.key === 'm' || e.key === 'M') {
+      if (volume > 0) {
+        mutePrevVol = volume;
+        volume = 0;
+        showToast(tr('ĐÃ TẮT TIẾNG'), '#ffe9b0');
+      } else {
+        volume = mutePrevVol > 0 ? mutePrevVol : 0.7;
+        showToast(tr('ĐÃ BẬT TIẾNG'), '#ffe9b0');
+      }
+      saveVolume();
+      return;
+    }
+    if (e.key === 'Escape' || e.key === 'Esc' || e.key === 'p' || e.key === 'P') {
       if (panel === 'skins') {
         if (confirmSkin) confirmSkin = null;
         else if (infoFor) infoFor = null;
@@ -11365,10 +11530,34 @@ var skins = {
       if (panel === 'mixer') { panel = prePausePanel ? 'pause' : 'settings'; prePausePanel = null; return; }
       if (panel === 'language') { panel = langReturn || 'settings'; return; }
       if (panel) { panel = null; return; }
+      if (state === 'play') {
+        panel = 'pause';
+        stopKeysAlert();
+        sliderActive = false;
+        return;
+      }
+      return;
+    }
+    if (panel === 'journal' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      var JL = journalLayout();
+      if (e.key === 'ArrowLeft' && journalPage > 0) journalPage--;
+      if (e.key === 'ArrowRight' && journalPage < JL.spreads - 1) journalPage++;
       return;
     }
     if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'Enter') {
       e.preventDefault();
+      if (panel === 'pause') { panel = null; return; }
+      if (panel === 'daily') { startDaily(); return; }
+      if (panel === 'story' && storyCard) {
+        if (storyCard.kind === 'intro') {
+          storyCard = null;
+          panel = null;
+          startGame();
+          return;
+        }
+        if (storyCard.kind === 'clear') { retryStoryClear(); return; }
+        return;
+      }
       handleTap();
     }
   });
@@ -11381,10 +11570,9 @@ var skins = {
 
   document.addEventListener('visibilitychange', function () {
     paused = document.hidden;
-    last = 0;
-    brakeHeld = false;
-    brakeTouchId = null;
-    brakeKeyHeld = false;
+    last = null;
+    lastDrawTs = null;
+    clearAllHolds();
     // Leaving the app mid-run freezes the game and shows the pause menu,
     // so the bird is not lost while the player is away.
     if (document.hidden && state === 'play' && panel === null) {
@@ -11395,26 +11583,51 @@ var skins = {
     else syncDaily();
   });
 
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', function () { resize(); });
+  window.addEventListener('orientationchange', function () { setTimeout(function () { resize(true); }, 120); });
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+    window.visualViewport.addEventListener('resize', function () { resize(); });
+  }
 
   function frame(ts) {
     requestAnimationFrame(frame);
-    if (!last) last = ts;
+    if (paused) { last = null; lastDrawTs = null; return; }
+    if (gfxFpsCap > 0 && lastDrawTs !== null) {
+      var minGap = 1000 / gfxFpsCap - 1.5;
+      if (ts - lastDrawTs < minGap) return;
+    }
+    lastDrawTs = ts;
+    if (last === null) last = ts;
     var dt = (ts - last) / 1000;
     last = ts;
-    if (paused) return;
-    if (dt > 0.1) dt = 0.1;
+    if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
     if (dt < 0) dt = 0;
+
     uiTime += dt;
 
-    if (panel === 'pause' || panel === 'levels' || panel === 'story' || panel === 'journal' || panel === 'language' || panel === 'daily' || panel === 'skins' || panel === 'settings' || panel === 'mixer') {
+    // Track rolling FPS during active gameplay (used by Auto-FPS Guard in Phase 4).
+    if (state === 'play' && !panel && dt > 0) {
+      fpsAccum += dt;
+      fpsFrames++;
+      if (fpsAccum >= 0.5) {
+        fpsAvg = fpsFrames / fpsAccum;
+        fpsAccum = 0;
+        fpsFrames = 0;
+        if (typeof checkAutoFps === 'function') checkAutoFps(0.5);
+      }
+    }
+
+    if (panel) {
       render();
       return;
     }
-
-    var steps = Math.ceil(dt / 0.008);
+    if (dt === 0) {
+      render();
+      return;
+    }
+    var steps = Math.ceil(dt / MAX_SUBSTEP);
     if (steps < 1) steps = 1;
-    if (steps > 6) steps = 6;
+    if (steps > MAX_STEPS) steps = MAX_STEPS;
     var step = dt / steps;
     for (var i = 0; i < steps; i++) {
       update(step);
@@ -11502,6 +11715,23 @@ var skins = {
       } catch(e) {}
     }, 2000);
   }
+
+  window.jbHandleBack = function () {
+    if (panel === 'skins') {
+      if (confirmSkin) { confirmSkin = null; return true; }
+      if (infoFor) { infoFor = null; return true; }
+      panel = null;
+      return true;
+    }
+    if (panel === 'mixer') { panel = prePausePanel ? 'pause' : 'settings'; prePausePanel = null; return true; }
+    if (panel === 'language') { panel = langReturn || 'settings'; return true; }
+    if (panel === 'graphics') { panel = (typeof gfxReturn !== 'undefined' && gfxReturn) ? gfxReturn : 'settings'; return true; }
+    if (panel === 'story' && storyCard && storyCard.kind === 'intro') { storyCard = null; panel = 'levels'; return true; }
+    if (panel) { panel = null; return true; }
+    if (state === 'play') { panel = 'pause'; stopKeysAlert(); sliderActive = false; return true; }
+    if (state === 'dead' && time - deadAt > 0.5) { resetToReady(); return true; }
+    return false;
+  };
 
   loadStores();
   checkUpdate();

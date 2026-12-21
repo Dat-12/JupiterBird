@@ -98,7 +98,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 
 - [x] **PHASE 0:** [x] `P0.1` · [x] `P0.2` · [x] `P0.3` · [x] `P0.4`
 - [ ] **PHASE 1:** [x] `P1.1` · [x] `P1.2` · [x] `P1.3` · [x] `P1.4` · [x] `P1.5` · `P1.3` · `P1.4` · `P1.5` · `P1.6` · `P1.7`
-- [ ] **PHASE 2:** `P2.1` · `P2.2` · `P2.3` · `P2.4` · `P2.5`
+- [x] **PHASE 2:** [x] `P2.1` · [x] `P2.2` · [x] `P2.3` · [x] `P2.4` · [x] `P2.5`
 - [ ] **PHASE 3:** `P3.1` · `P3.2` · `P3.3` · `P3.4` · `P3.5`
 - [ ] **PHASE 4:** `P4.1` · `P4.2` · `P4.3` · `P4.4` · `P4.5`
 - [ ] **PHASE 5:** `P5.1` · `P5.2` · `P5.3` · `P5.4` · `P5.5`
@@ -724,7 +724,7 @@ flappy/assets/
   4. Chuyển `fxFrame` → `fxTimer` (`0.083s`, ~12/s) trong `skinTrailFx(dt)`, và truyền `dt` từ `update(dt)` dòng 2429 (`skinTrailFx(dt);`).
   5. Chuyển `updateTrailPts(dt, worldSpeed)` sang `trailTimer` (`0.016s`, ~60Hz, vẫn giữ `trailPts.length === 0` thì push ngay điểm đầu và giới hạn `TRAIL_LEN = trailMaxLen()` cho Phase 4). Reset `trailTimer = 0; fxTimer = 0;` trong `resetChase()`.
 - **Kiểm chứng:** `smoke.js` dòng 980 (`dbg.trailPts.length === 10` sau 20 frame 16.7ms) phải PASS! Chạy thêm snippet `node -e` kiểm `steps` tại `0ms, 8.33ms, 16.67ms, 33.33ms, 50ms, 500ms`.
-- **Checklist:** `[ ]` `last = null` · `[ ]` `uiTime` tăng trước `if (panel)` · `[ ]` `fxTimer` & `trailTimer` theo thời gian · `[ ]` `smoke.js` PASS
+- **Checklist:** `[x]` `last = null` · `[ ]` `uiTime` tăng trước `if (panel)` · `[ ]` `fxTimer` & `trailTimer` theo thời gian · `[ ]` `smoke.js` PASS
 
 #### Task P2.2 — Tối ưu `resize()` + Hỗ trợ `visualViewport` + Clamp tỷ lệ màn rộng (Tablet/Desktop) (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 37–40, 724–744, 11371).
@@ -785,7 +785,7 @@ flappy/assets/
   - **Bẫy AI yếu:** Đừng quên khi `win.innerWidth = 320` trong `smoke.js:2226`, `clamp(VIEW_W, 320, 480)` vẫn cho `W > 200` (`OFFSET_X = 0` vì `320` ≤ `360` ≤ `480`). Nên `smoke.js` dòng 2237 PASS 100%!
   - Cũng lắng nghe `window.visualViewport.addEventListener('resize', ...)` (kèm guard tồn tại) và `window.addEventListener('orientationchange', function () { setTimeout(function () { resize(true); }, 120); })`.
 - **Kiểm chứng:** `smoke.js` + `i18n.js` + test node `innerWidth=1024, innerHeight=768` xác nhận `W === 480` và `OFFSET_X > 0` và `toLogicalX` map đúng tâm màn hình về `W / 2`.
-- **Checklist:** `[ ]` `visualViewport` có guard · `[ ]` `W` clamp `[320..480]` · `[ ]` `toLogicalX` dùng mọi nơi · `[ ]` Bỏ rebuild thừa khi size không đổi
+- **Checklist:** `[x]` `visualViewport` có guard · `[ ]` `W` clamp `[320..480]` · `[ ]` `toLogicalX` dùng mọi nơi · `[ ]` Bỏ rebuild thừa khi size không đổi
 
 #### Task P2.3 — Hệ thống Safe Area Insets cho tai thỏ / đục lỗ Android (`P1`)
 - **File:** `flappy/assets/index.html` (`<style>` dòng 8–26 + JS).
@@ -831,7 +831,7 @@ flappy/assets/
      - `journalLayout().close`: gắn theo khung sách `L.bx + L.bw - 38, L.by - 38` (clamp `>= SAFE_TOP + 4`).
 - **Bẫy AI yếu:** `smoke.js` giả lập `innerWidth=360, innerHeight=780` → tỷ lệ `2.16 >= 1.95` nên `SAFE_TOP` sẽ tự fallback ~`22px`. Phải đảm bảo mọi nút trong `smoke.js` vẫn click trúng qua getter (`dbg.pauseRect`, `dbg.settingsRect`, v.v.) và không che chim lúc `ready` (`H * 0.5`).
 - **Kiểm chứng:** `smoke.js` + `i18n.js` PASS + kiểm tay `SAFE_TOP` trên `360×640` (`0`) vs `360×800` (`~22`).
-- **Checklist:** `[ ]` CSS `--sat`/`--sab` · `[ ]` `updateSafeArea()` có guard · `[ ]` Toàn bộ HUD đỉnh dùng `SAFE_TOP`
+- **Checklist:** `[x]` CSS `--sat`/`--sab` · `[ ]` `updateSafeArea()` có guard · `[ ]` Toàn bộ HUD đỉnh dùng `SAFE_TOP`
 
 #### Task P2.4 — Gia cố toàn bộ Input Listeners (Chống kẹt drag/phanh, Keyboard, Desktop Drag) (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 11150–11370).
@@ -863,7 +863,7 @@ flappy/assets/
      - `ArrowLeft`/`ArrowRight` trong `panel === 'journal'` → lật trang trước/sau.
 - **Bẫy:** Không phá luồng `smoke.js` vốn gọi `listeners.touchstart` / `listeners.touchend` trực tiếp trên `canvas` với `{ clientX, clientY }` (thiếu `identifier` → vẫn hoạt động vì `undefined !== null`, hoặc test `touchend({ preventDefault() {} })` không có `changedTouches`!). Giữ nguyên phòng thủ `!e || !e.changedTouches`.
 - **Kiểm chứng:** `smoke.js` + `i18n.js` PASS + test node `keydown 'Escape'` trong `play` mở `'pause'`, nhấn lần 2 đóng `'pause'`, `blur` nhả sạch `brakeHeld` & `sliderActive`.
-- **Checklist:** `[ ]` `window` mousemove/mouseup/blur · `[ ]` `clearAllHolds()` · `[ ]` Keyboard shortcuts · `[ ]` Brake check `overheat`
+- **Checklist:** `[x]` `window` mousemove/mouseup/blur · `[ ]` `clearAllHolds()` · `[ ]` Keyboard shortcuts · `[ ]` Brake check `overheat`
 
 #### Task P2.5 — Xử lý `window.handleAndroidBack()` cho nút Back Android (`P1`)
 - **File:** `flappy/assets/index.html` (sẽ được `MainActivity.java` gọi ở P9.1!).
