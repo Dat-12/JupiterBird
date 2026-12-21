@@ -180,6 +180,9 @@ js = js + '\nwindow.__dbg = {' +
   ' get ringCombo(){return ringCombo;},' +
   ' get brakeEnergy(){return brakeEnergy;},' +
   ' get brakeFactor(){return brakeFactor;},' +
+  ' get knockCycleT(){return knockCycleT;},' +
+  ' get knockStage(){return knockStage;},' +
+  ' get knockShieldUntil(){return knockShieldUntil;},' +
   ' get brakeTouchId(){return brakeTouchId;},' +
   ' stopKeysAlert: stopKeysAlert,' +
   ' startGame: startGame,' +
@@ -1607,6 +1610,38 @@ dbg.hazards.push({ type: 'ring', x: dbg.bird.x, y: dbg.bird.y - 40, r: 40, rx: 1
 frame();
 assert(dbg.state === 'dead' && dbg.deathReason === 'lethal', 'a second ring hit kills the phoenix');
 recoverDead();
+dbg.setSkin('default');
+
+// Level 24 "Three Knocks": 1.8s rhythm cycle, beat-3 rock drop, on-beat flap shield.
+storyFresh(23);
+assert(dbg.level.rhythm === true, 'level 24 loads the rhythm config');
+assert(dbg.level.mechanic === 'rhythm', 'level 24 carries the rhythm mechanic key');
+assert(dbg.introDone || dbg.state === 'play', 'level 24 starts');
+for (let i = 0; i < 400 && !dbg.introDone && dbg.state === 'play'; i++) {
+  if (dbg.bird.y > 300) tap();
+  frame();
+}
+assert(dbg.introDone, 'level 24 intro finishes');
+// The cycle advances and stage flips past the third knock at 0.72s.
+let sawStage2 = false;
+let flapBonus = false;
+for (let i = 0; i < 300; i++) {
+  if (dbg.bird.y > 300) tap();
+  frame();
+  if (dbg.knockStage === 2) sawStage2 = true;
+  // Flap once right at the third-knock window to try for the shield bonus.
+  if (!flapBonus && Math.abs(dbg.knockCycleT - 0.72) <= 0.1) {
+    const before = dbg.knockShieldUntil;
+    tap();
+    flapBonus = dbg.knockShieldUntil > before;
+  }
+}
+assert(sawStage2, 'the third knock (0.72s) fires each rhythm cycle');
+assert(flapBonus, 'flapping on the beat grants the knock shield');
+assert(dbg.knockCycleT >= 0 && dbg.knockCycleT < 1.8, 'the rhythm cycle stays inside 1.8s');
+for (let i = 0; i < 200 && dbg.state === 'play'; i++) frame();
+recoverDead();
+
 dbg.setSkin('default');
 
 // Level 28: bigger, rarer jaws kill in one bite; PHANH hovers the bird.

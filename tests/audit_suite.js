@@ -172,6 +172,9 @@ window.__dbg = {
   skinsData: skins,
   storyLevelCount: STORY_LEVELS.length,
   levelTheme: function(i){return STORY_LEVELS[i].theme;},
+  levelMechanic: function(i){return levelMechanicKey(STORY_LEVELS[i]);},
+  mechanicHint: function(k){return MECHANIC_HINTS[k] || null;},
+  levelSpeed: function(i){return STORY_LEVELS[i].speed;},
   compareVer: compareVer,
   isSafeHttpsUrl: isSafeHttpsUrl
 };`, sandbox);
@@ -228,7 +231,24 @@ window.__dbg = {
   for (let i = 0; i < 30; i++) {
     const t = d.levelTheme(i);
     assert(t, 'level ' + (i + 1) + ' has a theme');
+    // P11.5: every mechanic-bearing level has a MECHANIC_HINTS entry.
+    const mk = d.levelMechanic(i);
+    assert(!mk || d.mechanicHint(mk), 'level ' + (i + 1) + ' mechanic "' + mk + '" has a hint entry');
   }
+  // P10.1: the jaw level runs on the slower 0.82 base speed.
+  assert(d.levelSpeed(27) === 0.82, 'level 28 base speed is 0.82');
+}
+
+// ---- 1b. Cosmos UI color audit (P9.5 / P11.5) -------------------------------
+// Hardcoded classic-paper colors in 13_ui_draw.js are only allowed inside a
+// classic/paper theme ternary on the same line.
+{
+  const src = fs.readFileSync(path.join(root, 'assets', 'js', '13_ui_draw.js'), 'utf8');
+  src.split('\n').forEach((ln, i) => {
+    if (!/#(fdf5d8|fff7dd|0d0a14|c9b46a)/i.test(ln)) return;
+    assert(/\b(classic|paper)\b/.test(ln),
+      '13_ui_draw.js line ' + (i + 1) + ' hardcodes a classic color outside a theme branch');
+  });
 }
 
 // theme names must exist in PIPE_THEMES/GROUND_THEMES — verified by starting

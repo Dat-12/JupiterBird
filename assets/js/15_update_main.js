@@ -60,19 +60,102 @@
       return;
     }
 
-    if (mode === 'story' && level && level.rhythm && state === 'play') {
-      var beat = time % 1.2;
-      var key = Math.floor(time / 1.2) * 3;
-      for (var ki = 0; ki < 3; ki++) {
-        if (beat >= ki * 0.18 && beat < ki * 0.18 + 0.14 && lastKnockKey !== key + ki) {
-          lastKnockKey = key + ki;
-          sfxKnock();
+    // P11.4: nhịp Ba tiếng gõ (Màn 24) — chỉ cần dt, chạy trước worldSpeed.
+    var isRhythm = mode === 'story' && level && level.rhythm && state === 'play' && introDone();
+    if (isRhythm) {
+      knockCycleT += dt;
+      if (knockCycleT >= 1.8) {
+        knockCycleT -= 1.8;
+        knockCycleCount++;
+        knockStage = -1;
+      }
+      // Tiếng 1 (0.00s) & Tiếng 2 (0.36s): báo nhịp, chớp đỏ vách đá + vòng thu nhỏ quanh chim
+      if (knockCycleT >= 0.0 && knockStage < 0) {
+        knockStage = 0;
+        sfxKnock();
+        shakeScreen(0.08);
+      } else if (knockCycleT >= 0.36 && knockStage < 1) {
+        knockStage = 1;
+        sfxKnock();
+        shakeScreen(0.11);
+      } else if (knockCycleT >= 0.72 && knockStage < 2) {
+        // Tiếng 3 (0.72s): BÙM! Đợt đá vụn sập đúng nhịp từ trần!
+        knockStage = 2;
+        sfxKnock();
+        shakeScreen(0.26);
+        // Thả 1 thiên thạch/đá vụn phía trước có khe an toàn theo độ cao chim
+        if (hazards.length < 6) {
+          var safeY = clamp(bird.y + rand(-60, 60), 110, FLOOR - 110);
+          var rockY = safeY < H * 0.5 ? safeY + 135 : safeY - 135;
+          hazards.push({ type: 'meteor', x: W + 46, y: clamp(rockY, 85, FLOOR - 85), phase: 0, t: 0, spin: 0, r: 16, passed: false });
         }
       }
     }
+
     var worldSpeed = SPEED * (level ? level.speed : endlessSpeedMult());
     if (slowUntil > time) worldSpeed *= 0.85;
     if (brakeNeedsCharge && brakeEnergy >= 0.25) brakeNeedsCharge = false;
+
+    // P11.4: các cơ chế còn lại (sonar/invGrav/crosswind/thermal/mirage).
+    var mech = (mode === 'story' && level && state === 'play' && introDone()) ? level.mechanic : null;
+    if (mech === 'crosswind') worldSpeed *= 1 + windDir * 0.14; // Gió bão ngang đẩy ±14% tốc độ trôi
+    if (mech === 'sonar') {
+      sonarWaveT += dt;
+      if (sonarWaveT >= 1.7) sonarWaveT = 0;
+      var waveR = 18 + sonarWaveT * 380;
+      for (var sh = 0; sh < hazards.length; sh++) {
+        var shz = hazards[sh];
+        var sdx = shz.x - bird.x, sdy = shz.y - bird.y;
+        if (Math.abs(Math.sqrt(sdx * sdx + sdy * sdy) - waveR) < 26) shz.sonarGlowUntil = time + 0.9;
+      }
+    }
+    if (mech === 'invGravPulse') {
+      invGravTimer += dt;
+      var cyc = invGravTimer % 11;
+      var ph = cyc < 7.6 ? 'off' : (cyc < 8.8 ? 'warn' : 'on');
+      if (ph !== invGravPhase) {
+        if (ph === 'warn') { sfxKnock(); showToast(tr('SẮP ĐẢO TRỌNG LỰC!'), '#ffd75e'); }
+        if (ph === 'on') { sfxKnock(); showToast(tr('TRỌNG LỰC ĐẢO!'), '#7ee8ff'); }
+      }
+      invGravPhase = ph;
+    }
+    if (mech === 'crosswind') windDir = Math.sin(time * 0.55) >= 0 ? 1 : -1;
+    if (mech === 'alarmStrobe' && levelTimer <= 10) {
+      var sBeep = Math.floor(levelTimer);
+      if (sBeep !== strobeBeeped) { strobeBeeped = sBeep; sfxKnock(); }
+    }
+    if (mech === 'thermal') {
+      thermalT -= dt;
+      if (thermalT <= 0 && thermalCols.length < 2) {
+        thermalCols.push({ x: W + 62, seed: rand(0, 9) });
+        thermalT = rand(3.5, 6);
+      }
+      for (var tc = thermalCols.length - 1; tc >= 0; tc--) {
+        thermalCols[tc].x -= worldSpeed * dt;
+        if (thermalCols[tc].x < -62) thermalCols.splice(tc, 1);
+      }
+      // Dòng khí nhiệt nâng nhẹ chim khi bay qua cột khí.
+      for (var tl = 0; tl < thermalCols.length; tl++) {
+        if (Math.abs(bird.x - thermalCols[tl].x) < 31) { bird.vy -= 420 * dt; break; }
+      }
+    }
+    if (mech === 'mirage') {
+      mirageT -= dt;
+      if (mirageT <= 0) {
+        mirageKeys.push({ x: W + 40, y: rand(90, FLOOR - 90), t: 0, wob: rand(0, 9) });
+        mirageT = 3.5;
+      }
+      for (var mg = mirageKeys.length - 1; mg >= 0; mg--) {
+        var mk = mirageKeys[mg];
+        mk.t += dt;
+        mk.x -= (worldSpeed * 0.4 + 60) * dt;
+        if (Math.abs(mk.x - bird.x) < 70) {
+          spawnBurst(mk.x, mk.y, '#b98aff', '');
+          mirageKeys.splice(mg, 1);
+        } else if (mk.x < -40) mirageKeys.splice(mg, 1);
+      }
+    }
+
     var wantBrake = (brakeHeld || brakeKeyHeld) && level && level.boss === 'jaw' && introDone() &&
       brakeOverheat <= 0 && !brakeNeedsCharge;
     if (brakeOverheat > 0) brakeOverheat = Math.max(0, brakeOverheat - dt);
@@ -247,7 +330,11 @@
         bird.vy = 0;
         bird.rot += (0 - bird.rot) * Math.min(1, dt * 10);
       } else {
-        bird.vy = Math.min(bird.vy + GRAVITY * (pulling ? bossPullGrav : 1) * (inStorm() ? (skin === 'diver' ? 1.195 : 1.3) : 1) * dt, 950);
+        // P11.4: lowGrav rơi chậm 28%; invGravPulse pha 'on' đảo trọng lực -0.48G.
+        var gravMul = (pulling ? bossPullGrav : 1) * (inStorm() ? (skin === 'diver' ? 1.195 : 1.3) : 1);
+        if (mech === 'lowGrav') gravMul *= 0.72;
+        if (mech === 'invGravPulse' && invGravPhase === 'on') gravMul = -0.48;
+        bird.vy = clamp(bird.vy + GRAVITY * gravMul * dt, -950, 950);
         bird.y += bird.vy * dt;
       }
       if (bird.y < BIRD_R) {
@@ -266,6 +353,11 @@
     for (var i = 0; i < pipes.length; i++) {
       var p = pipes[i];
       p.x -= worldSpeed * dt;
+      // Cột trượt nhịp (Màn 8/13): khe cột trôi lên xuống theo sóng sin.
+      if (mech === 'driftPipes') {
+        if (p.baseGapY === undefined) p.baseGapY = p.gapY;
+        p.gapY = clamp(p.baseGapY + Math.sin(time * 1.65 + p.x * 0.01) * 32, 110, FLOOR - 110);
+      }
       if (!p.scored && p.x + PIPE_W + 5 < bird.x + BIRD_R) {
         p.scored = true;
         score++;

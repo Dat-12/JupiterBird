@@ -161,6 +161,20 @@
     brakeOverheat = 0;
     brakeNeedsCharge = false;
     brakeKeyHeld = false;
+    knockCycleT = 0;
+    knockStage = -1;
+    knockShieldUntil = 0;
+    knockLastBonusCycle = -1;
+    knockCycleCount = 0;
+    sonarWaveT = 0;
+    invGravPhase = 'off';
+    invGravTimer = 0;
+    windDir = 1;
+    thermalCols = [];
+    thermalT = 0;
+    mirageKeys = [];
+    mirageT = 0;
+    strobeBeeped = -1;
     bird.x = W * 0.42;
     bird.y = H * 0.45;
     bird.vy = 0;
@@ -173,7 +187,17 @@
   function flap() {
     if (outroT > 0) return;
     var mult = rocketShots > 0 ? 1.3 : 1;
+    if (level && level.mechanic === 'lowGrav') mult *= 0.88; // lowGrav: vỗ nhẹ hơn 12%
     bird.vy = FLAP * mult * (inStorm() ? (skin === 'diver' ? 0.74 : 0.6) : 1);
+    // P11.4: Màn 24 "Ba tiếng gõ" — vỗ trúng nhịp tiếng thứ 3 nhận khiên sóng âm.
+    if (mode === 'story' && level && level.rhythm && state === 'play' && introDone() &&
+        Math.abs(knockCycleT - 0.72) <= 0.16 && knockLastBonusCycle !== knockCycleCount) {
+      knockLastBonusCycle = knockCycleCount;
+      knockShieldUntil = time + 2.5;
+      sfxRingCombo(2);
+      spawnBurst(bird.x, bird.y, '#7ee8ff', tr('NHỊP CHUẨN!'));
+      showToast(tr('NHỊP CHUẨN! +KHIÊN'), '#7ee8ff');
+    }
     if (rocketShots > 0 && state === 'play') smashPipe();
     skinFlapFx();
     // Dung Nham: flapping incinerates nearby meteors and boss embers.
@@ -805,6 +829,15 @@
               sfxShield();
               continue;
             }
+            // Khiên sóng âm Màn 24: đỡ 1 viên đá vụn rồi vỡ tan.
+            if (knockShieldUntil > time) {
+              knockShieldUntil = 0;
+              hazards.splice(i, 1);
+              spawnBurst(sx, sy, '#7ee8ff', '');
+              shakeScreen(0.18);
+              sfxShield();
+              return false;
+            }
             return true;
           }
         }
@@ -815,7 +848,18 @@
       // Steel rings and iron jaws are lethal on contact (checked separately).
       if (h.type === 'ring' || h.type === 'jaw') continue;
       var rad = (h.type === 'vortex' ? h.r * 0.55 : h.r) + r;
-      if (dx * dx + dy * dy < rad * rad) return true;
+      if (dx * dx + dy * dy < rad * rad) {
+        // Khiên sóng âm Màn 24: đỡ 1 viên đá vụn rồi vỡ tan.
+        if (knockShieldUntil > time && (h.type === 'meteor' || h.type === 'shards')) {
+          knockShieldUntil = 0;
+          hazards.splice(i, 1);
+          spawnBurst(h.x, h.y, '#7ee8ff', '');
+          shakeScreen(0.18);
+          sfxShield();
+          return false;
+        }
+        return true;
+      }
     }
     return false;
   }

@@ -140,7 +140,21 @@
   var BRAKE_ACCEL_TIME = 0.50; // thả PHANH ~0.50s để tăng tốc lại
   var brakeOverheat = 0;   // > 0 thì tạm khoá PHANH ngắn sau khi cạn năng lượng
   var brakeNeedsCharge = false;
-  var lastKnockKey = -1;
+  // Cơ chế story rải rác (P11.4) — reset hết trong startGame().
+  var knockCycleT = 0;         // Màn 24: chu kỳ 1.8s
+  var knockStage = -1;         // -1/0/1/2 trong chu kỳ hiện tại
+  var knockShieldUntil = 0;    // > time khi vỗ trúng nhịp tiếng thứ 3
+  var knockLastBonusCycle = -1;
+  var knockCycleCount = 0;
+  var sonarWaveT = 0;          // Màn 9/11: sóng sonar lan ra mỗi 1.7s
+  var invGravPhase = 'off';    // Màn 18/26: 'off' | 'warn' | 'on'
+  var invGravTimer = 0;
+  var windDir = 1;             // Màn 5/16: hướng gió ngang
+  var thermalCols = [];        // Màn 15/25: cột khí nhiệt
+  var thermalT = 0;
+  var mirageKeys = [];         // Màn 22/23: bóng Keys ảo ảnh vô hại
+  var mirageT = 0;
+  var strobeBeeped = -1;       // Màn 4: beep báo động đã phát trong giây nào
   var BRAKE_DRAIN = 0.36;
   var BRAKE_COOL = 0.72;
   var BRAKE_OVERHEAT_CD = 0.75;

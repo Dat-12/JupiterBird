@@ -1470,10 +1470,21 @@
       ? cfg.clear.concat([''], [cfg.note])
       : cfg.intro;
     var lines = wrapLines(baseLines, bw - 36, ls);
+    var mechH = 0;
+    if (c.kind === 'intro') {
+      // P11.2: badge luật chơi cơ chế đặc biệt, tự giãn thẻ không chồng chữ.
+      var mechKey = levelMechanicKey(cfg);
+      L.mechKey = mechKey;
+      L.mechLines = mechKey && MECHANIC_HINTS[mechKey]
+        ? wrapText(tr('CƠ CHẾ:') + ' ' + MECHANIC_HINTS[mechKey].icon + ' ' +
+            tr(MECHANIC_HINTS[mechKey].title) + ' — ' + tr(MECHANIC_HINTS[mechKey].desc), bw - 56, 9)
+        : [];
+      mechH = L.mechLines.length ? L.mechLines.length * 13 + 18 : 0;
+    }
     var natural;
     if (c.kind === 'intro') {
-      natural = 256 + lines.length * lh;
-      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 256 + lines.length * lh; }
+      natural = 256 + lines.length * lh + mechH;
+      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 256 + lines.length * lh + mechH; }
     } else {
       natural = 302 + lines.length * lh;
       if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 302 + lines.length * lh; }
@@ -1487,7 +1498,7 @@
 
     if (c.kind === 'intro') {
       L.close = { x: bx + bw - 42, y: L.by + 2, w: 40, h: 40 };
-      var diffY = L.by + 78 + lines.length * lh + 22;
+      var diffY = L.by + 78 + lines.length * lh + 22 + mechH;
       var dw = (bw - 36 - 16) / 3;
       L.diffRects = [];
       for (var d = 0; d < DIFF_ORDER.length; d++) {
@@ -1593,6 +1604,20 @@
 
     if (c.kind === 'intro') {
       var dsel = DIFFICULTIES[storyDiff] || DIFFICULTIES.normal;
+      // Badge luật chơi cơ chế đặc biệt (P11.2).
+      if (L.mechLines && L.mechLines.length) {
+        ctx.strokeStyle = P.panelInner;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(L.bx + 24, L.by + 78 + L.lines.length * L.lineH + 14);
+        ctx.lineTo(L.bx + L.bw - 24, L.by + 78 + L.lines.length * L.lineH + 14);
+        ctx.stroke();
+        for (var ml = 0; ml < L.mechLines.length; ml++) {
+          drawText(L.mechLines[ml], W / 2,
+            L.by + 78 + L.lines.length * L.lineH + 28 + ml * 13,
+            9, ml === 0 ? P.accent : subColor);
+        }
+      }
       drawText('ĐỘ KHÓ', W / 2, L.diffRects[0].y - 13, 9, subColor);
       for (var dr = 0; dr < L.diffRects.length; dr++) {
         var r = L.diffRects[dr];

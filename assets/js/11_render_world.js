@@ -3665,6 +3665,7 @@
       drawBursts();
       drawCrumbs();
 
+      drawMechanicFx();
       drawDanger();
     } else {
       drawGround();
