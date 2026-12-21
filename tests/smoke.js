@@ -40,8 +40,10 @@ js = js.slice(0, cut) +
   ' get stunPowerUntil(){return stunPowerUntil;},' +
   ' get skin(){return skin;},' +
   ' get skinPanelEntries(){return skinPanelLayout().entries;},' +
+  ' get skinPanelLayout(){return skinPanelLayout();},' +
   ' get pauseRect(){return pauseRect();},' +
   ' get settingsRect(){return settingsRect();},' +
+  ' get skinRect(){return skinRect();},' +
   ' get pauseLayout(){return pausePanelLayout();},' +
   ' get settingsLayout(){return settingsPanelLayout();},' +
   ' get deadMenuRect(){return deadMenuRect();},' +
@@ -400,11 +402,8 @@ assert(drawn.indexOf('JUPITER') !== -1, 'title is drawn');
 assert(drawn.indexOf('VÀNH ĐAI VÔ TẬN') !== -1, 'endless mode button is drawn');
 assert(drawn.indexOf('CỐT TRUYỆN') !== -1, 'story mode button is drawn');
 
-const menuW = win.innerWidth / dbg.S;
-const skinBtnX = (menuW - 35) * dbg.S;
-const skinBtnY = (720 - 96 - 136 + 27) * dbg.S;
-
-tap(skinBtnX, skinBtnY);
+const skinBtn = dbg.skinRect;
+tap((skinBtn.x + skinBtn.w / 2) * dbg.S, (skinBtn.y + skinBtn.h / 2) * dbg.S);
 frame();
 assert(dbg.panel === 'skins', 'skin button opens the panel');
 assert(drawn.indexOf('CHỌN SKIN') !== -1, 'skin panel is drawn');
@@ -437,8 +436,11 @@ assert(dbg.skin === skinEntries[2].key, 'buying a skin applies it');
 assert(dbg.coins === 462, 'skin price is deducted');
 assert(store['flappy.skin.v1'] === skinEntries[2].key, 'skin choice is saved');
 assert(JSON.parse(store['flappy.owned.v1']).indexOf(skinEntries[2].key) !== -1, 'bought skin is owned');
-assert(dbg.panel === null, 'panel closes after buying');
+assert(dbg.panel === 'skins', 'shop stays open after buying so the player can pick more skins');
 assert(dbg.state === 'ready', 'skin selection does not start the game');
+tapRect(dbg.skinPanelLayout.close);
+frame();
+assert(dbg.panel === null, 'close button closes the shop');
 
 tapMode("endless");
 frame();

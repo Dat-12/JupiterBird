@@ -346,6 +346,8 @@ var skins = {
   var langReturn = 'settings';
   var langDrag = null;
   var levelScroll = 0;
+  var skinScroll = 0;
+  var skinDrag = null;
   var levelDrag = null;
   var DAILY_KEY = 'flappy.daily.v1';
   var DAILY_PLAYS = 3;
@@ -657,6 +659,7 @@ var skins = {
   var stunPowerUntil = 0;
   var panel = null;
   var infoFor = null; // skin key whose perk card is open
+  var runCoins = 0;
   var confirmSkin = null; // skin key awaiting purchase confirmation (null = closed)
   var sliderActive = false;
   var prePausePanel = null;
@@ -1294,6 +1297,8 @@ var skins = {
     score = 0;
     newBest = false;
     deadAt = 0;
+    runCoins = 0;
+    bird.y = 290;
     pipes = [];
     resetChase();
     bird.x = W * 0.5;
@@ -1361,6 +1366,7 @@ var skins = {
     score = 0;
     newBest = false;
     deadAt = 0;
+    runCoins = 0;
     outroT = 0;
     outroCrew = null;
     introT = 0;
@@ -1741,6 +1747,7 @@ var skins = {
       if (dx * dx + dy * dy < 22 * 22) {
         var gain = x2 ? 2 : 1;
         coins += gain;
+        runCoins += gain;
         markCoinsDirty();
         spawnBurst(c.x, c.y, '#ffd75e', '+' + gain);
         sfxCoin();
@@ -7175,8 +7182,8 @@ var skins = {
     if (rocketShots > 0) list.push({ kind: 'rocket', until: 0, dur: 0 });
     for (var ai = 0; ai < list.length; ai++) {
       var it = list[ai];
-      var ax = x + (ai % 4) * 22;
-      var ay = startY + Math.floor(ai / 4) * 24;
+      var ax = x + (ai % 3) * 22;
+      var ay = startY + Math.floor(ai / 3) * 24;
       ctx.fillStyle = 'rgba(30,30,40,0.3)';
       ctx.beginPath();
       ctx.arc(ax, ay, 10, 0, Math.PI * 2);
@@ -8645,19 +8652,38 @@ var skins = {
   }
 
   function skinRect() {
-    return { x: W - 62, y: FLOOR - 136, w: 54, h: 54 };
+    var R = modeRects();
+    return { x: R.journal.x + R.journal.w + 10, y: R.journal.y, w: 88, h: 40 };
   }
 
   function modeRects() {
-    var bw = clamp(W - 96, 200, 250);
+    var bw = clamp(W - 48, 224, 280);
     var bx = (W - bw) / 2;
-    var by = H * 0.55;
+    var by = 374;
+    var jGap = 10;
+    var skinW = 88;
     return {
-      endless: { x: bx, y: by, w: bw, h: 44 },
-      story: { x: bx, y: by + 52, w: bw, h: 44 },
-      daily: { x: bx, y: by + 100, w: bw, h: 44 },
-      journal: { x: W / 2 - 66, y: by + 152, w: 132, h: 28 }
+      endless: { x: bx, y: by, w: bw, h: 46 },
+      story: { x: bx, y: by + 54, w: bw, h: 46 },
+      daily: { x: bx, y: by + 108, w: bw, h: 46 },
+      journal: { x: bx, y: by + 162, w: bw - skinW - jGap, h: 40 }
     };
+  }
+
+  function drawCoinPill(x, y, val, h) {
+    h = h || 30;
+    var fs = h >= 28 ? 13 : 11;
+    ctx.save();
+    ctx.font = '900 ' + fs + 'px "Arial Black", "Trebuchet MS", Arial, sans-serif';
+    var textW = ctx.measureText(String(val)).width;
+    ctx.restore();
+    var pillW = Math.max(66, Math.ceil(36 + textW + 14));
+    ctx.fillStyle = 'rgba(20,10,20,0.30)';
+    rr(x, y, pillW, h, h / 2);
+    ctx.fill();
+    drawCoinIcon(x + 16, y + h / 2, h * 0.29);
+    drawText(String(val), x + 28, y + h / 2, fs, '#fff3d2', 'rgba(80,36,24,0.75)', 'left');
+    return pillW;
   }
 
   function drawModeButtons() {
@@ -8765,13 +8791,15 @@ var skins = {
     var cx = sr.x + sr.w / 2;
     var cy = sr.y + sr.h / 2;
 
-    ctx.fillStyle = 'rgba(30,50,30,0.20)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(30,50,30,0.38)';
+    ctx.strokeStyle = 'rgba(255,243,210,0.55)';
+    ctx.lineWidth = 2;
+    rr(sr.x, sr.y, sr.w, sr.h, 14);
     ctx.fill();
+    ctx.stroke();
 
     ctx.save();
-    ctx.translate(cx, cy + 2);
+    ctx.translate(sr.x + 22, cy + 2);
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#36512e';
     ctx.lineWidth = 2.4;
@@ -8801,6 +8829,7 @@ var skins = {
     ctx.stroke();
 
     ctx.restore();
+    drawText('SKIN', sr.x + sr.w - 24, cy, 10, '#fff3d2', 'rgba(80,36,24,0.75)');
   }
 
   var SKIN_ORDER = ['default', 'retro', 'pink', 'blackbird', 'vest', 'neon', 'redeyes', 'banhmi', 'ufo', 'ring', 'whale', 'nonla', 'galileo', 'robot', 'jupiter', 'phoenix'];
@@ -9668,34 +9697,40 @@ var skins = {
   };
 
   function skinPanelLayout() {
-    var pw = Math.min(W - 24, 300);
-    var cellW = (pw - 36) / 2;
-    var cellH = 70;
-    var rows = Math.ceil(SKIN_ORDER.length / 2);
-    var ph = Math.min(H - 30, 72 + rows * cellH + 14);
+    var pw = Math.min(W - 20, 336);
+    var ph = Math.min(H - 24, 560);
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
+    var cellH = 78;
+    var view = { x: px + 10, y: py + 72, w: pw - 20, h: ph - 136 };
+    var contentH = SKIN_ORDER.length * cellH;
+    var maxScroll = Math.max(0, contentH - view.h);
+    var scroll = clamp(skinScroll, 0, maxScroll);
     var entries = [];
     for (var i = 0; i < SKIN_ORDER.length; i++) {
-      var c = i % 2;
-      var r = Math.floor(i / 2);
       entries.push({
         key: SKIN_ORDER[i],
-        x: px + 12 + c * (cellW + 12),
-        y: py + 72 + r * cellH,
-        w: cellW,
-        h: cellH - 6
+        x: view.x + 2,
+        y: view.y + i * cellH - scroll + 2,
+        w: view.w - 8,
+        h: cellH - 10
       });
     }
     return {
       px: px, py: py, pw: pw, ph: ph, entries: entries,
+      view: view, maxScroll: maxScroll, cellH: cellH,
       close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 }
     };
   }
 
+  function setSkinScroll(v) {
+    var L = skinPanelLayout();
+    skinScroll = clamp(v, 0, L.maxScroll);
+  }
+
   function skinConfirmLayout() {
     var bw = Math.min(W - 44, 276);
-    var bh = 258;
+    var bh = 286;
     var bx = (W - bw) / 2;
     var by = (H - bh) / 2;
     var btnGap = 12;
@@ -9841,13 +9876,23 @@ var skins = {
       ctx.scale(0.96, 0.96);
       ctx.translate(-bcx, -bcy);
     }
+    ctx.fillStyle = edge;
+    rr(b.x, b.y + 3, b.w, b.h, b.h / 2);
+    ctx.fill();
     ctx.fillStyle = color;
     ctx.strokeStyle = edge;
     ctx.lineWidth = 3;
     rr(b.x, b.y, b.w, b.h, b.h / 2);
     ctx.fill();
     ctx.stroke();
-    drawText(label, b.x + b.w / 2, b.y + b.h / 2, size || 13, '#ffffff', edge);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(b.x + b.h * 0.5, b.y + 5);
+    ctx.lineTo(b.x + b.w - b.h * 0.5, b.y + 5);
+    ctx.stroke();
+    drawText(label, b.x + b.w / 2, b.y + b.h / 2, fitFontSize(label, b.w - 18, size || 13, 9), '#ffffff', edge);
     ctx.restore();
   }
 
@@ -10228,35 +10273,31 @@ var skins = {
   }
 
   function skinInfoRect(e) {
-    // Tap target grows to 24x24 while the drawn badge stays 16x16.
-    return { x: e.x + 41, y: e.y + e.h / 2 - 27, w: 24, h: 24 };
+    return { x: e.x + e.w - 26, y: e.y + 2, w: 24, h: 24 };
   }
 
   function drawSkinConfirm(L) {
     var P = uiPalette();
     ensureSkinPreviews();
     var key = confirmSkin;
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(-20, -20, W + 40, H + 40);
     drawPanelCard(L);
     drawText(tr('XÁC NHẬN MUA'), W / 2, L.py + 26, 17, P.accent, P.accentEdge);
 
-    // Real preview so the player knows exactly what they are buying.
     var pvx = W / 2;
-    var pvy = L.py + 78;
+    var pvy = L.py + 72;
     ctx.fillStyle = '#0d0a08';
     ctx.beginPath();
-    ctx.arc(pvx, pvy, 28, 0, Math.PI * 2);
+    ctx.arc(pvx, pvy, 24, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = P.panelBorder;
     ctx.lineWidth = 2;
     ctx.stroke();
     if (skinPreviewLayers[key]) {
-      ctx.drawImage(skinPreviewLayers[key], pvx - 28, pvy - 28, 56, 56);
+      ctx.drawImage(skinPreviewLayers[key], pvx - 24, pvy - 24, 48, 48);
     }
 
     var name = SKIN_NAMES[key] || key;
-    drawText(name, W / 2, L.py + 122, fitFontSize(name, L.pw - 36, 15, 9), P.textPrimary);
+    drawText(name, W / 2, L.py + 112, fitFontSize(name, L.pw - 36, 15, 9), P.textPrimary);
 
     var price = SKIN_PRICES[key] || 0;
     var after = coins - price;
@@ -10268,14 +10309,26 @@ var skins = {
       { label: 'SAU KHI MUA', val: String(after), color: after >= 0 ? P.primary : P.danger, coin: false }
     ];
     for (var i = 0; i < rows.length; i++) {
-      var ry = L.py + 142 + i * 19;
+      var ry = L.py + 136 + i * 18;
       drawText(tr(rows[i].label), rowX, ry, 10, P.textSecondary, null, 'left');
       if (rows[i].coin) {
-        drawCoinIcon(valX - 26, ry, 6);
+        ctx.save();
+        ctx.font = '900 11px "Arial Black", "Trebuchet MS", Arial, sans-serif';
+        var tw = ctx.measureText(tr(rows[i].val)).width;
+        ctx.restore();
+        drawCoinIcon(valX - tw - 12, ry, 6);
         drawText(rows[i].val, valX, ry, 11, rows[i].color, null, 'right');
       } else {
         drawText(rows[i].val, valX, ry, 11, rows[i].color, null, 'right');
       }
+    }
+
+    var perk = SKIN_INFO[key]
+      ? (tr(SKIN_INFO[key][0]) + ' ' + tr(SKIN_INFO[key][1]))
+      : (tr('Skin trang trí,') + ' ' + tr('không có nội tại.'));
+    var plines = wrapText(perk, L.pw - 36, 9);
+    for (var pl = 0; pl < plines.length && pl < 2; pl++) {
+      drawText(plines[pl], W / 2, L.py + 196 + pl * 13, 9, P.textSecondary);
     }
 
     drawPanelButton(L.cancel, 'HỦY', P.muted, P.mutedEdge, 13);
@@ -10297,10 +10350,13 @@ var skins = {
 
     var openedCount = 0;
     for (var oi = 0; oi < SKIN_ORDER.length; oi++) if (owned[SKIN_ORDER[oi]]) openedCount++;
-    drawCoinIcon(L.px + L.pw - 110, L.py + 54, 8);
-    drawText(String(coins), L.px + L.pw - 98, L.py + 54, 12, P.gold, null, 'left');
+    drawCoinPill(L.px + 14, L.py + 42, coins, 24);
     drawText(openedCount + '/' + SKIN_ORDER.length, L.px + L.pw - 16, L.py + 54, 9, P.textSecondary, null, 'right');
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.view.x, L.view.y, L.view.w, L.view.h);
+    ctx.clip();
     for (var i = 0; i < L.entries.length; i++) {
       var e = L.entries[i];
       var key = e.key;
@@ -10315,53 +10371,65 @@ var skins = {
       ctx.fill();
       ctx.stroke();
 
-      var pvx = e.x + 38;
+      var pvx = e.x + 30;
       var pvy = e.y + e.h / 2;
       var layer = unlocked ? skinPreviewLayers[key] : null;
       if (layer) {
-        ctx.drawImage(layer, pvx - 23, pvy - 23, 46, 46);
+        ctx.drawImage(layer, pvx - 21, pvy - 21, 42, 42);
       }
 
       if (!unlocked) {
-        ctx.fillStyle = '#0d0a08';
+        ctx.fillStyle = 'rgba(13,10,8,0.55)';
         ctx.beginPath();
-        ctx.arc(pvx, pvy, 23, 0, Math.PI * 2);
+        ctx.arc(pvx, pvy, 20, 0, Math.PI * 2);
         ctx.fill();
-        drawText('?', pvx, pvy + 1, 24, '#ffe9a8', 'rgba(0,0,0,0.6)');
+        drawText('?', pvx, pvy + 1, 20, '#ffe9a8', 'rgba(0,0,0,0.6)');
       }
 
-      var tx = e.x + 68;
+      var tx = e.x + 56;
       var sName = SKIN_NAMES[key] || key;
-      drawText(sName, tx, e.y + 22, fitFontSize(sName, e.w - 72, 12, 9), P.textPrimary, null, 'left');
+      drawText(sName, tx, e.y + 26, fitFontSize(sName, e.w - 64, 11.5, 9), P.textPrimary, null, 'left');
       if (!unlocked) {
-        drawCoinIcon(tx + 7, e.y + 45, 6);
-        drawText(String(price), tx + 17, e.y + 45, 11, P.gold, null, 'left');
+        drawCoinIcon(tx + 7, e.y + 50, 6);
+        drawText(String(price), tx + 17, e.y + 50, 11, P.gold, null, 'left');
       } else if (selected) {
-        drawText('ĐANG DÙNG', tx, e.y + 45, 9, P.gold, null, 'left');
+        drawText('ĐANG DÙNG', tx, e.y + 50, 9, P.gold, null, 'left');
       } else {
-        drawText('ĐÃ MỞ', tx, e.y + 45, 9, P.primary, null, 'left');
+        drawText('ĐÃ MỞ', tx, e.y + 50, 9, P.primary, null, 'left');
       }
 
-      // Perk badge: only premium skins with an innate ability.
-      if (SKIN_INFO[key]) {
-        var ir = skinInfoRect(e);
-        var icx = ir.x + ir.w / 2;
-        var icy = ir.y + ir.h / 2;
-        ctx.fillStyle = classic ? '#fff7dd' : P.panelBg;
-        ctx.strokeStyle = P.panelBorder;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(icx, icy, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        drawText('?', icx, icy + 1, 10, P.textPrimary);
-      }
+      // Perk badge in the top-right corner, clear of the preview.
+      var ir = skinInfoRect(e);
+      var icx = ir.x + ir.w / 2;
+      var icy = ir.y + ir.h / 2;
+      ctx.fillStyle = classic ? '#fff7dd' : P.panelBg;
+      ctx.strokeStyle = P.panelBorder;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(icx, icy, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      drawText('?', icx, icy + 1, 10, P.textPrimary);
+    }
+    ctx.restore();
+
+    if (L.maxScroll > 0) {
+      var trackH = L.view.h - 12;
+      var ratio = L.view.h / (SKIN_ORDER.length * L.cellH);
+      var thumbH = Math.max(24, trackH * ratio);
+      var thumbY = L.view.y + 6 + (trackH - thumbH) * (clamp(skinScroll, 0, L.maxScroll) / L.maxScroll);
+      ctx.fillStyle = P.panelInner;
+      rr(L.view.x + L.view.w - 3, L.view.y + 6, 3, trackH, 2);
+      ctx.fill();
+      ctx.fillStyle = P.panelBorder;
+      rr(L.view.x + L.view.w - 3, thumbY, 3, thumbH, 2);
+      ctx.fill();
     }
 
     if (infoFor) {
       var lines = SKIN_INFO[infoFor] || ['Skin trang trí,', 'không có nội tại.'];
       var bw = Math.min(W - 60, 250);
-      var bh = 58 + lines.length * 16;
+      var bh = 66 + lines.length * 16;
       var bx = (W - bw) / 2;
       var by = (H - bh) / 2;
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -10372,9 +10440,12 @@ var skins = {
       rr(bx, by, bw, bh, 12);
       ctx.fill();
       ctx.stroke();
-      drawText(SKIN_NAMES[infoFor] || infoFor, W / 2, by + 22, 14, P.accent);
+      var iTitle = SKIN_NAMES[infoFor] || infoFor;
+      drawText(iTitle, W / 2, by + 22, fitFontSize(iTitle, bw - 48, 14, 9), P.accent);
+      var icr = { x: bx + bw - 34, y: by + 6, w: 28, h: 28 };
+      drawPanelClose(icr);
       for (var li = 0; li < lines.length; li++) {
-        drawText(lines[li], W / 2, by + 44 + li * 16, 10, P.textPrimary);
+        drawText(lines[li], W / 2, by + 46 + li * 16, 10, P.textPrimary);
       }
       drawText('Nhấn để đóng', W / 2, by + bh - 14, 9, P.textSecondary);
     }
@@ -10450,27 +10521,40 @@ var skins = {
   function drawReady() {
     var titleSize = Math.min(42, W * 0.125);
 
-    drawText('JUPITER', W / 2, 140, titleSize, '#ffe9b0', '#5a2518');
-    drawText('BIRD 2011', W / 2, 186, titleSize, '#ffe9b0', '#5a2518');
+    drawText('JUPITER', W / 2, 112, titleSize, '#ffe9b0', '#5a2518');
+    drawText('BIRD 2011', W / 2, 158, titleSize, '#ffe9b0', '#5a2518');
 
     if (best > 0) {
-      drawText(tr('KỶ LỤC') + ' ' + best, W / 2, 232, 14, '#fff3d2', 'rgba(80,36,24,0.75)');
+      drawText(tr('KỶ LỤC') + ' ' + best, W / 2, 198, 14, '#fff3d2', 'rgba(80,36,24,0.75)');
     }
 
     var pillY = Math.max(12, SAFE_TOP + 6);
-    ctx.fillStyle = 'rgba(20,10,20,0.30)';
-    rr(12, pillY, 82, 30, 15);
-    ctx.fill();
-    drawCoinIcon(30, pillY + 15, 9);
-    drawText(String(coins), 44, pillY + 15, 13, '#fff3d2', 'rgba(80,36,24,0.75)', 'left');
+    drawCoinPill(12, pillY, coins, 30);
 
     var bob = Math.sin(time * 3.2) * 8;
     var wing = Math.sin(time * 7) * 0.55;
-    drawBird(W / 2, H * 0.5 + bob, 0, wing);
+    drawBird(W / 2, 290 + bob, 0, wing);
 
     drawModeButtons();
 
-    drawText('Tránh cột bão • Đừng để khoá bắt!', W / 2, FLOOR - 42, 13, '#fff3d2', 'rgba(80,36,24,0.75)');
+    drawText('Tránh cột bão • Đừng để khoá bắt!', W / 2, FLOOR - 26, 13, '#fff3d2', 'rgba(80,36,24,0.75)');
+  }
+
+  function drawBossMiniBar(label) {
+    var topOff = SAFE_TOP * 0.65;
+    var bw = Math.min(W - 110, 200);
+    var bx = (W - bw) / 2;
+    var by = 126 + topOff;
+    var bh = 8;
+    var goal = Math.max(1, (level && level.goal) || 1);
+    var frac = clamp(score / goal, 0, 1);
+    drawText(label, W / 2, by - 8, 8.5, '#ffe9b0', 'rgba(60,30,20,0.6)');
+    ctx.fillStyle = 'rgba(10,6,14,0.65)';
+    rr(bx - 2, by - 2, bw + 4, bh + 4, 5);
+    ctx.fill();
+    ctx.fillStyle = frac > 0.75 ? '#ff5c6c' : (frac > 0.4 ? '#ff9f43' : '#3dd68c');
+    rr(bx, by, Math.max(3, bw * frac), bh, 4);
+    ctx.fill();
   }
 
   function drawPlayingHUD() {
@@ -10487,12 +10571,16 @@ var skins = {
         drawText(Math.min(score, level.goal) + '/' + level.goal + (level.noPipes ? '  ' + tr('HIỂM HỌA') : ' ' + tr('ỐNG')),
           W / 2, 106 + topOff, 26, '#ffffff', '#4c6b3a');
       }
+      if (level.boss === 'rings' || level.boss === 'jaw') {
+        drawBossMiniBar(level.boss === 'rings' ? 'VÒNG THÉP' : 'HÀM RĂNG');
+      }
       if (level.boss === 'key' && !bossDefeated) {
         // A wide boss health bar with one notch per HP.
         var bw = Math.min(W - 92, 236);
         var bx = (W - bw) / 2;
         var by = 96 + topOff;
         var bh = 22;
+        var bossP2 = bossHP > 0 && bossHP <= Math.ceil(bossMaxHP * 0.5);
         drawText(tr('CHÌA KHÓA ĐỎ'), W / 2, by - 12, 12, '#ffb3a0', 'rgba(60,10,10,0.7)');
         ctx.fillStyle = 'rgba(24,4,8,0.8)';
         rr(bx - 3, by - 3, bw + 6, bh + 6, 9);
@@ -10525,6 +10613,13 @@ var skins = {
           ctx.lineTo(nx, by + bh - 1);
           ctx.stroke();
         }
+        if (bossP2) {
+          ctx.strokeStyle = '#ff3b4a';
+          ctx.lineWidth = 2.5;
+          rr(bx - 3, by - 3, bw + 6, bh + 6, 9);
+          ctx.stroke();
+          drawText('☠', bx - 16, by + bh / 2, 14, '#ff8a6b', 'rgba(60,10,10,0.8)');
+        }
         drawText(bossHP + '/' + bossMaxHP, W / 2, by + bh / 2, 12, '#fff3d2', 'rgba(60,10,10,0.8)');
         if (bossKey && bossKey.state === 'held') {
           drawText(tr('MANG CHÌA ĐẾN Ổ KHÓA!'), W / 2, by + bh + 18, 11, '#ffd75e', 'rgba(60,10,10,0.6)');
@@ -10541,31 +10636,39 @@ var skins = {
       drawRhythmPips();
       drawBrakeButton();
       var ppy = Math.max(10, SAFE_TOP + 6);
-      ctx.fillStyle = 'rgba(20,10,20,0.30)';
-      rr(12, ppy, 74, 28, 14);
-      ctx.fill();
-      drawCoinIcon(28, ppy + 14, 8);
-      drawText(String(coins), 40, ppy + 14, 12, '#fff3d2', 'rgba(80,36,24,0.7)', 'left');
+      drawCoinPill(12, ppy, coins, 28);
       return;
     }
     drawText(String(score), W / 2, 82 + topOff, 46, '#ffffff', '#4c6b3a');
     drawChaseMeter();
     var eppy = Math.max(10, SAFE_TOP + 6);
-    ctx.fillStyle = 'rgba(20,10,20,0.30)';
-    rr(12, eppy, 74, 28, 14);
-    ctx.fill();
-    drawCoinIcon(28, eppy + 14, 8);
-    drawText(String(coins), 40, eppy + 14, 12, '#fff3d2', 'rgba(80,36,24,0.7)', 'left');
+    drawCoinPill(12, eppy, coins, 28);
+  }
+
+  function deadPanelDelay() { return deathReason === 'caught' ? 1.5 : 0.55; }
+  function deadRetryDelay() { return deathReason === 'caught' ? 1.9 : 0.85; }
+
+  function deadActionRects() {
+    var pw = Math.min(W - 36, 306);
+    var px = (W - pw) / 2;
+    var py = H * 0.27;
+    var ph = 252;
+    if (mode === 'story') {
+      var gw = (pw - 10) / 2;
+      return {
+        levels: { x: px, y: py + ph + 12, w: gw, h: 44 },
+        menu: { x: px + gw + 10, y: py + ph + 12, w: gw, h: 44 }
+      };
+    }
+    return { menu: { x: W / 2 - 90, y: py + ph + 16, w: 180, h: 44 } };
   }
 
   function deadMenuRect() {
-    var ph = 252;
-    var py = H * 0.27;
-    return { x: W / 2 - 90, y: py + ph + 16, w: 180, h: 44 };
+    return deadActionRects().menu;
   }
 
   function drawDeadPanel() {
-    var t = time - deadAt - 1.5;
+    var t = time - deadAt - deadPanelDelay();
     if (t < 0) return;
     var k = clamp(t / 0.3, 0, 1);
     k = 1 - Math.pow(1 - k, 3);
@@ -10626,7 +10729,11 @@ var skins = {
         drawText('TIẾN ĐỘ', rx2, py + 100, 12, '#9a7a3f');
         drawText(Math.min(score, level.goal || 0) + '/' + (level.goal || 0), rx2, py + 128, 24, '#ffffff', '#5a4a2a');
       }
-      drawText(level.name, W / 2, py + 196, 10, '#8a6a2f');
+      drawText(level.name, W / 2, py + 176, 10, '#8a6a2f');
+      var diffLabel = (DIFFICULTIES[level.diff] || DIFFICULTIES.normal).label;
+      drawText(tr('ĐỘ KHÓ') + ': ' + tr(diffLabel), W / 2, py + 196, 10, '#8a6a2f');
+      drawCoinIcon(W / 2 - 14, py + 212, 5);
+      drawText('+' + runCoins, W / 2 + 4, py + 212, 10, '#8a6a2f', null, 'left');
     } else if (mode === 'daily') {
       drawMedal(mcx, mcy, mr, score);
 
@@ -10663,14 +10770,18 @@ var skins = {
     }
 
     ctx.globalAlpha = k;
-    var mb = deadMenuRect();
-    ctx.fillStyle = '#f6a13a';
-    ctx.strokeStyle = '#7a4a12';
-    ctx.lineWidth = 3;
-    rr(mb.x, mb.y, mb.w, mb.h, 22);
-    ctx.fill();
-    ctx.stroke();
-    drawText('QUAY VỀ MENU', W / 2, mb.y + mb.h / 2, 13, '#ffffff', '#7a4a12');
+    var AR = deadActionRects();
+    function drawDeadBtn(r, label, primary) {
+      ctx.fillStyle = primary ? '#f6a13a' : '#c9b46a';
+      ctx.strokeStyle = primary ? '#7a4a12' : '#6a5a2a';
+      ctx.lineWidth = 3;
+      rr(r.x, r.y, r.w, r.h, 22);
+      ctx.fill();
+      ctx.stroke();
+      drawText(label, r.x + r.w / 2, r.y + r.h / 2, fitFontSize(label, r.w - 16, 13, 9), '#ffffff', '#7a4a12');
+    }
+    if (AR.levels) drawDeadBtn(AR.levels, 'CHỌN MÀN', false);
+    drawDeadBtn(AR.menu, 'QUAY VỀ MENU', true);
     ctx.restore();
   }
 
@@ -10704,34 +10815,52 @@ var skins = {
 
   function levelSelectLayout() {
     var cols = 2;
-    var compact = STORY_LEVELS.length > 20;
-    var gap = compact ? 5 : 6;
-    var cellH = compact ? 38 : 45;
-    var rows = Math.ceil(STORY_LEVELS.length / cols);
+    var gap = 6;
+    var cellH = 48;
+    var rowsGap = gap;
     var pw = Math.min(W - 20, 344);
     var ph = Math.min(H - 24, 640);
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     var cw = (pw - 26 - gap) / cols;
     var view = { x: px + 6, y: py + 74, w: pw - 12, h: ph - 92 };
-    var contentH = rows * (cellH + gap) - gap;
+    var items = [];
+    var cursor = 0, col = 0, lastCh = null;
+    for (var i = 0; i < STORY_LEVELS.length; i++) {
+      var ch = STORY_LEVELS[i].chapter;
+      if (ch !== lastCh) {
+        if (col > 0) { cursor += cellH + rowsGap; col = 0; }
+        items.push({ header: true, label: ch, idx: i, y0: cursor, h: 22 });
+        cursor += 22;
+        lastCh = ch;
+      }
+      items.push({ idx: i, col: col, y0: cursor });
+      col++;
+      if (col >= cols) { cursor += cellH + rowsGap; col = 0; }
+    }
+    if (col > 0) cursor += cellH;
+    var contentH = cursor;
     var maxScroll = Math.max(0, contentH - view.h);
     var scroll = clamp(levelScroll, 0, maxScroll);
     var cells = [];
-    for (var i = 0; i < STORY_LEVELS.length; i++) {
-      var col = i % cols;
-      var row = Math.floor(i / cols);
-      cells.push({
-        idx: i,
-        x: px + 13 + col * (cw + gap),
-        y: view.y + row * (cellH + gap) - scroll,
-        w: cw,
-        h: cellH
-      });
+    var headers = [];
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      if (it.header) {
+        headers.push({ label: it.label, idx: it.idx, x: view.x + 4, y: view.y + it.y0 - scroll, w: view.w - 8, h: it.h });
+      } else {
+        cells.push({
+          idx: it.idx,
+          x: px + 13 + it.col * (cw + gap),
+          y: view.y + it.y0 - scroll,
+          w: cw,
+          h: cellH
+        });
+      }
     }
     return {
-      px: px, py: py, pw: pw, ph: ph, cells: cells,
-      view: view, maxScroll: maxScroll, rowH: cellH + gap,
+      px: px, py: py, pw: pw, ph: ph, cells: cells, headers: headers,
+      view: view, maxScroll: maxScroll, rowH: cellH + rowsGap,
       close: { x: px + pw - 38, y: py + 8, w: 30, h: 30 }
     };
   }
@@ -10788,11 +10917,16 @@ var skins = {
     ctx.beginPath();
     ctx.rect(L.view.x, L.view.y, L.view.w, L.view.h);
     ctx.clip();
+    for (var hi = 0; hi < L.headers.length; hi++) {
+      var hd = L.headers[hi];
+      drawText(fitFontSize(hd.label, L.view.w - 16, 9, 8), L.view.x + 8, hd.y + hd.h / 2, 9, chapterColor(hd.idx), 'rgba(10,6,14,0.8)', 'left');
+    }
     for (var i = 0; i < L.cells.length; i++) {
       var c = L.cells[i];
       var unlocked = i <= storyLevelIdx;
       var stars = storyStars[i] || 0;
       var col = chapterColor(i);
+      var cfg = STORY_LEVELS[i];
       ctx.fillStyle = unlocked ? 'rgba(255,241,206,0.07)' : 'rgba(255,255,255,0.025)';
       if (unlocked && i === storyPlayIdx) {
         var glowA = 0.55 + 0.35 * Math.sin(time * 4);
@@ -10800,7 +10934,7 @@ var skins = {
       }
       rr(c.x, c.y, c.w, c.h, 8);
       ctx.fill();
-      ctx.strokeStyle = unlocked ? col : 'rgba(200,180,130,0.18)';
+      ctx.strokeStyle = unlocked ? (cfg.boss ? '#ff5c6c' : col) : 'rgba(200,180,130,0.18)';
       ctx.lineWidth = (unlocked && i === storyPlayIdx) ? 2.6 : (unlocked ? 1.8 : 1);
       ctx.stroke();
       ctx.fillStyle = col;
@@ -10808,19 +10942,24 @@ var skins = {
 
       drawText(String(i + 1), c.x + 16, c.y + c.h / 2, 14,
         unlocked ? '#ffe9b0' : 'rgba(230,214,170,0.35)');
-      drawText(truncName(tr(STORY_LEVELS[i].name), 16), c.x + 27, c.y + c.h / 2 - 6, 7.5,
+      drawText(truncName(tr(cfg.name), 20), c.x + 28, c.y + c.h / 2 - 9,
+        fitFontSize(cfg.name, c.w - 40, 10, 9),
         unlocked ? '#efe2c4' : 'rgba(230,214,170,0.3)', null, 'left');
 
       if (unlocked) {
         for (var st = 0; st < 3; st++) {
-          drawStarIcon(c.x + c.w - 42 + st * 9, c.y + c.h / 2 + 8, 3.6,
+          drawStarIcon(c.x + c.w - 42 + st * 9, c.y + c.h / 2 + 10, 3.6,
             st < stars, '#ffd75e', stars ? '#9a6a12' : 'rgba(170,145,90,0.45)');
         }
-        if (STORY_LEVELS[i].artifact && stars > 0) {
-          drawText('◆', c.x + 30, c.y + c.h / 2 + 9, 8, '#e0a85a');
+        if (cfg.artifact && stars > 0) {
+          drawText('◆', c.x + 30, c.y + c.h / 2 + 10, 9, '#e0a85a');
+        }
+        if (cfg.boss) {
+          drawText('☠', c.x + c.w - 58, c.y + c.h / 2 + 9, 9, '#ff6b6b');
         }
       } else {
         drawLockIcon(c.x + c.w - 18, c.y + c.h / 2, 8);
+        if (cfg.boss) drawText('☠', c.x + c.w - 34, c.y + c.h / 2 + 9, 9, 'rgba(255,107,107,0.45)');
       }
     }
     ctx.restore();
@@ -10857,37 +10996,55 @@ var skins = {
     var cfg = STORY_LEVELS[idx];
     var bw = Math.min(W - 28, 326);
     var bx = (W - bw) / 2;
-    var lines;
-    var bh;
+    var maxH = H - 28;
     var L = { bx: bx, bw: bw, idx: idx, cfg: cfg, kind: c.kind };
+    var lh = 17;
+    var ls = c.kind === 'clear' ? 10 : 10.5;
 
     if (c.kind === 'end') {
-      lines = wrapLines([
+      var endLines = [
         'Chìa khóa đỏ vỡ vụn.',
         'Joe bị kéo vào khoảng không.',
         'O Algo đứng lại dưới đáy hố.',
         'Tiếng thở vẫn còn trong bóng tối.',
         'Bụi bay lên, mang theo sự thật.',
         '— CHỜ PHẦN 3 —'
-      ], bw - 36, 10.5);
-      bh = 128 + lines.length * 17 + 78;
-      L.by = (H - bh) / 2;
-      L.bh = bh;
-      L.lines = lines;
-      L.menu = { x: bx + 26, y: L.by + bh - 62, w: bw - 52, h: 44 };
+      ];
+      var el = wrapLines(endLines, bw - 36, ls);
+      var eh = 128 + el.length * lh + 78;
+      if (eh > maxH) { lh = 15; ls = 9.5; el = wrapLines(endLines, bw - 36, ls); eh = 128 + el.length * lh + 78; }
+      eh = Math.min(maxH, eh);
+      L.by = Math.max(14, (H - eh) / 2);
+      L.bh = eh;
+      L.lines = el;
+      L.lineH = lh;
+      L.lineSize = ls;
+      L.menu = { x: bx + 26, y: L.by + eh - 62, w: bw - 52, h: 44 };
       return L;
     }
 
-    lines = c.kind === 'clear'
-      ? wrapLines(cfg.clear.concat([''], [cfg.note]), bw - 36, 10)
-      : wrapLines(cfg.intro, bw - 36, 10.5);
+    var baseLines = c.kind === 'clear'
+      ? cfg.clear.concat([''], [cfg.note])
+      : cfg.intro;
+    var lines = wrapLines(baseLines, bw - 36, ls);
+    var natural;
+    if (c.kind === 'intro') {
+      natural = 236 + lines.length * lh;
+      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 236 + lines.length * lh; }
+    } else {
+      natural = 302 + lines.length * lh;
+      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 302 + lines.length * lh; }
+    }
+    var bh = Math.min(maxH, natural);
     L.lines = lines;
+    L.lineH = lh;
+    L.lineSize = ls;
+    L.by = Math.max(14, (H - bh) / 2);
+    L.bh = bh;
 
     if (c.kind === 'intro') {
-      bh = 78 + lines.length * 17 + 92 + 46 + 34;
-      L.by = (H - bh) / 2;
-      L.bh = bh;
-      var diffY = L.by + 78 + lines.length * 17 + 26;
+      L.close = { x: bx + bw - 42, y: L.by + 2, w: 40, h: 40 };
+      var diffY = L.by + 78 + lines.length * lh + 22;
       var dw = (bw - 36 - 16) / 3;
       L.diffRects = [];
       for (var d = 0; d < DIFF_ORDER.length; d++) {
@@ -10896,15 +11053,12 @@ var skins = {
           x: bx + 18 + d * (dw + 8),
           y: diffY,
           w: dw,
-          h: 34
+          h: 40
         });
       }
-      L.start = { x: bx + 26, y: diffY + 44, w: bw - 52, h: 46 };
+      L.start = { x: bx + 26, y: diffY + 62, w: bw - 52, h: 46 };
     } else {
-      var top = 116 + lines.length * 17 + 18;
-      bh = top + 3 * 50 + 18;
-      L.by = (H - bh) / 2;
-      L.bh = bh;
+      var top = 116 + lines.length * lh + 18;
       L.next = { x: bx + 26, y: L.by + top, w: bw - 52, h: 42 };
       L.replay = { x: bx + 26, y: L.by + top + 50, w: bw - 52, h: 42 };
       L.menu = { x: bx + 26, y: L.by + top + 100, w: bw - 52, h: 42 };
@@ -10949,6 +11103,7 @@ var skins = {
     var titleColor = paper ? '#8a4a12' : '#ffe9b0';
     var ink = paper ? '#5a3a1a' : '#efe2c4';
     var subColor = paper ? '#a07a3a' : '#c99a4a';
+    if (L.close) drawPanelClose({ x: L.close.x + 5, y: L.close.y + 5, w: 30, h: 30 });
 
     if (clear) {
       drawText(tr('MÀN') + ' ' + (L.idx + 1) + ' ' + tr('HOÀN THÀNH'), W / 2, L.by + 26, 18, titleColor);
@@ -10976,7 +11131,7 @@ var skins = {
       ctx.stroke();
     } else {
       drawText(L.cfg.chapter, W / 2, L.by + 20, 9, subColor);
-      drawText((L.idx + 1) + '. ' + tr(L.cfg.name), W / 2, L.by + 42, 16, titleColor);
+      drawText((L.idx + 1) + '. ' + tr(L.cfg.name), W / 2, L.by + 42, fitFontSize((L.idx + 1) + '. ' + tr(L.cfg.name), L.bw - 56, 16, 9), titleColor);
       ctx.strokeStyle = 'rgba(201,154,74,0.4)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -10987,8 +11142,8 @@ var skins = {
 
     var lineTop = end ? 84 : (clear ? 112 : 78);
     for (var i = 0; i < L.lines.length; i++) {
-      drawText(L.lines[i], W / 2, L.by + lineTop + i * 17,
-        clear ? 10 : 10.5, clear ? ink : '#efe2c4');
+      drawText(L.lines[i], W / 2, L.by + lineTop + i * (L.lineH || 17),
+        L.lineSize || (clear ? 10 : 10.5), clear ? ink : '#efe2c4');
     }
 
     if (c.kind === 'intro') {
@@ -11004,10 +11159,11 @@ var skins = {
         rr(r.x, r.y, r.w, r.h, 10);
         ctx.fill();
         ctx.stroke();
-        drawText(d.label, r.x + r.w / 2, r.y + 12, 10, on ? '#ffffff' : '#c9b46a');
+        drawText(d.label, r.x + r.w / 2, r.y + 14, 10, on ? '#ffffff' : '#c9b46a');
         var st = '';
         for (var q = 0; q < d.stars; q++) st += '★';
-        drawText(st, r.x + r.w / 2, r.y + 26, 8.5, on ? '#fff3d2' : '#9a8a5a');
+        drawText(st, r.x + r.w / 2, r.y + 29, 8.5, on ? '#fff3d2' : '#9a8a5a');
+        drawText('x' + d.speed.toFixed(1) + ' • ' + d.hits + ' HP', r.x + r.w / 2, r.y + 50, 8, on ? '#ffe9b0' : '#9a8a5a');
       }
       drawStoryButton(L.start, 'BẮT ĐẦU', '#f6a13a', '#7a4a12', 15);
 
@@ -11054,9 +11210,9 @@ var skins = {
       bx: bx, by: by, bw: bw, bh: bh, pageW: pageW, gap: gap,
       left: { x: bx + 10, y: by + 10, w: pageW, h: bh - 20 },
       right: { x: bx + 10 + pageW + gap, y: by + 10, w: pageW, h: bh - 20 },
-      close: { x: bx + bw - 38, y: Math.max(SAFE_TOP + 4, by - 38), w: 30, h: 30 },
-      prev: { x: bx + bw / 2 - 66, y: by + bh + 12, w: 48, h: 30 },
-      next: { x: bx + bw / 2 + 18, y: by + bh + 12, w: 48, h: 30 }
+      close: { x: Math.min(W - 38, bx + bw - 34), y: Math.max(SAFE_TOP + 4, by - 36), w: 32, h: 32 },
+      prev: { x: bx + bw / 2 - 66, y: by + bh + 10, w: 56, h: 40 },
+      next: { x: bx + bw / 2 + 10, y: by + bh + 10, w: 56, h: 40 }
     };
   }
 
@@ -11154,27 +11310,33 @@ var skins = {
           drawText('Hoàn thành một màn', r.x + r.w / 2, r.y + 90, 8.5, '#a08a5a');
           drawText('có kỷ vật để mở.', r.x + r.w / 2, r.y + 106, 8.5, '#a08a5a');
         } else {
-          for (var i = 0; i < items.length && i < 8; i++) {
-            var iy = r.y + 54 + i * 24;
-            drawText(truncName(tr(items[i].name), 20), r.x + 30, iy, 8, '#6b4a1a', null, 'left');
-            drawText(String(i + 3), r.x + r.w - 16, iy, 8, '#8a6a2f', null, 'right');
+          var stepY = Math.min(24, (r.h - 68) / Math.max(1, items.length));
+          for (var i = 0; i < items.length; i++) {
+            var iy = r.y + 54 + i * stepY;
+            drawText(truncName(tr(items[i].name), 20), r.x + 30, iy, 9, '#6b4a1a', null, 'left');
+            drawText(String(i + 3), r.x + r.w - 16, iy, 9, '#8a6a2f', null, 'right');
           }
         }
       } else if (page.type === 'artifact') {
         var it = page.item;
-        drawText(tr('KỶ VẬT') + ' ' + page.n, r.x + r.w / 2, r.y + 24, 8, '#a07a3a');
-        drawText(it.name, r.x + r.w / 2, r.y + 42, 10.5, '#7a4a12');
+        drawText(tr('KỶ VẬT') + ' ' + page.n, r.x + r.w / 2, r.y + 24, 9, '#a07a3a');
+        var nameLines = wrapText(tr(it.name), r.w - 30, 10.5);
+        var nameY = r.y + 42;
+        for (var nl = 0; nl < nameLines.length; nl++) {
+          drawText(nameLines[nl], r.x + r.w / 2, nameY + nl * 13, 10.5, '#7a4a12');
+        }
+        var divY = nameY + Math.max(1, nameLines.length) * 13 + 2;
         ctx.strokeStyle = 'rgba(160,120,60,0.4)';
         ctx.beginPath();
-        ctx.moveTo(r.x + 18, r.y + 54);
-        ctx.lineTo(r.x + r.w - 12, r.y + 54);
+        ctx.moveTo(r.x + 18, divY);
+        ctx.lineTo(r.x + r.w - 12, divY);
         ctx.stroke();
         var jlines = it.journal || [it.line];
         var row = 0;
         for (var j = 0; j < jlines.length; j++) {
-          var wrapped = wrapText(tr(jlines[j]), r.w - 34, 8.2);
+          var wrapped = wrapText(tr(jlines[j]), r.w - 34, 9);
           for (var wl = 0; wl < wrapped.length; wl++) {
-            drawText(wrapped[wl], r.x + r.w / 2, r.y + 76 + row * 16, 8.2, '#5a3a1a');
+            drawText(wrapped[wl], r.x + r.w / 2, divY + 20 + row * 16, 9, '#5a3a1a');
             row++;
           }
         }
@@ -11708,6 +11870,7 @@ var skins = {
       var CL = storyCardLayout();
       if (!card || !CL) { panel = null; return; }
       if (card.kind === 'intro') {
+        if (inRect(lx, ly, CL.close)) { storyCard = null; panel = 'levels'; return; }
         for (var di = 0; di < CL.diffRects.length; di++) {
           var dr = CL.diffRects[di];
           if (inRect(lx, ly, dr)) {
@@ -11844,7 +12007,8 @@ var skins = {
             return;
           }
           if (buySkin(target)) {
-            panel = null;
+            panel = 'skins';
+            showToast(tr('ĐÃ MỞ KHÓA:') + ' ' + tr(SKIN_NAMES[target] || target), '#ffd75e');
           }
           return;
         }
@@ -11856,6 +12020,7 @@ var skins = {
       }
       var L = skinPanelLayout();
       if (inRect(lx, ly, L.close)) { panel = null; infoFor = null; confirmSkin = null; return; }
+      if (ly < L.view.y || ly > L.view.y + L.view.h || lx < L.view.x || lx > L.view.x + L.view.w) return;
       for (var i = 0; i < L.entries.length; i++) {
         var e = L.entries[i];
         if (SKIN_INFO[e.key] && inRect(lx, ly, skinInfoRect(e))) {
@@ -11896,6 +12061,8 @@ var skins = {
         if (inRect(lx, ly, skinRect())) {
           panel = 'skins';
           infoFor = null;
+          confirmSkin = null;
+          skinScroll = 0;
           return;
         }
         var MR = modeRects();
@@ -11955,12 +12122,21 @@ var skins = {
         flap();
         sfxFlap();
       }
-    } else if (state === 'dead' && time - deadAt > 1.9) {
-      var mb = deadMenuRect();
-      if (lx !== null && inRect(lx, ly, mb)) {
-        mode = 'endless';
+    } else if (state === 'dead' && time - deadAt > deadRetryDelay()) {
+      var AR = deadActionRects();
+      if (lx !== null && inRect(lx, ly, AR.menu)) {
         dailyRng = null;
         resetToReady();
+        return;
+      }
+      if (lx !== null && AR.levels && inRect(lx, ly, AR.levels)) {
+        mode = 'story';
+        resetToReady();
+        storyPlayIdx = Math.min(storyPlayIdx, storyLevelIdx);
+        panel = 'levels';
+        storyCard = null;
+        var LV = levelSelectLayout();
+        levelScroll = clamp(Math.floor(storyPlayIdx / 2) * LV.rowH - LV.view.h * 0.4, 0, LV.maxScroll);
         return;
       }
       if (mode === 'daily') {
@@ -11984,6 +12160,7 @@ var skins = {
     langDrag = null;
     levelDrag = null;
     gfxDrag = null;
+    skinDrag = null;
   }
 
   function retryStoryClear() {
@@ -12014,6 +12191,10 @@ var skins = {
     }
     if (panel === 'graphics') {
       gfxDrag = { x: t.clientX, y: t.clientY, start: gfxScroll, moved: false };
+      return;
+    }
+    if (panel === 'skins' && !confirmSkin && !infoFor) {
+      skinDrag = { x: t.clientX, y: t.clientY, start: skinScroll, moved: false };
       return;
     }
     if (state === 'play' && !panel && level && level.boss === 'jaw' &&
@@ -12050,6 +12231,12 @@ var skins = {
       var gdy = t.clientY - gfxDrag.y;
       if (Math.abs(gdy) > 6) gfxDrag.moved = true;
       setGfxScroll(gfxDrag.start - gdy / S);
+      return;
+    }
+    if (panel === 'skins' && skinDrag) {
+      var sdy = t.clientY - skinDrag.y;
+      if (Math.abs(sdy) > 6) skinDrag.moved = true;
+      setSkinScroll(skinDrag.start - sdy / S);
       return;
     }
     if (!sliderActive) return;
@@ -12096,6 +12283,12 @@ var skins = {
       if (!gd.moved) handleTap(gd.x, gd.y);
       return;
     }
+    if (panel === 'skins' && skinDrag) {
+      var sd = skinDrag;
+      skinDrag = null;
+      if (!sd.moved) handleTap(sd.x, sd.y);
+      return;
+    }
     if (sliderActive) {
       sliderActive = false;
       saveVolume();
@@ -12104,6 +12297,11 @@ var skins = {
   });
 
   canvas.addEventListener('wheel', function (e) {
+    if (panel === 'skins') {
+      e.preventDefault();
+      setSkinScroll(skinScroll + e.deltaY / S);
+      return;
+    }
     if (panel === 'graphics') {
       e.preventDefault();
       setGfxScroll(gfxScroll + e.deltaY / S);
@@ -12135,6 +12333,10 @@ var skins = {
       gfxDrag = { x: e.clientX, y: e.clientY, start: gfxScroll, moved: false };
       return;
     }
+    if (panel === 'skins' && !confirmSkin && !infoFor) {
+      skinDrag = { x: e.clientX, y: e.clientY, start: skinScroll, moved: false };
+      return;
+    }
     handleTap(e.clientX, e.clientY);
   });
 
@@ -12155,6 +12357,12 @@ var skins = {
       var gdy = e.clientY - gfxDrag.y;
       if (Math.abs(gdy) > 6) gfxDrag.moved = true;
       setGfxScroll(gfxDrag.start - gdy / S);
+      return;
+    }
+    if (panel === 'skins' && skinDrag) {
+      var sdy = e.clientY - skinDrag.y;
+      if (Math.abs(sdy) > 6) skinDrag.moved = true;
+      setSkinScroll(skinDrag.start - sdy / S);
       return;
     }
     if (!sliderActive) return;
@@ -12185,6 +12393,12 @@ var skins = {
       var gd = gfxDrag;
       gfxDrag = null;
       if (!gd.moved) handleTap(gd.x, gd.y);
+      return;
+    }
+    if (panel === 'skins' && skinDrag) {
+      var sd = skinDrag;
+      skinDrag = null;
+      if (!sd.moved) handleTap(sd.x, sd.y);
       return;
     }
     brakeHeld = false;
@@ -12444,7 +12658,7 @@ var skins = {
     if (panel === 'story' && storyCard && storyCard.kind === 'intro') { storyCard = null; panel = 'levels'; return true; }
     if (panel) { panel = null; return true; }
     if (state === 'play') { panel = 'pause'; stopKeysAlert(); sliderActive = false; return true; }
-    if (state === 'dead' && time - deadAt > 0.5) { resetToReady(); return true; }
+    if (state === 'dead' && time - deadAt > deadRetryDelay()) { resetToReady(); return true; }
     return false;
   };
 

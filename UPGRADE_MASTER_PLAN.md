@@ -102,7 +102,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 - [x] **PHASE 3:** [x] `P3.1` · [x] `P3.2` · [x] `P3.3` · [x] `P3.4` · [x] `P3.5`
 - [x] **PHASE 4:** [x] `P4.1` · [x] `P4.2` · [x] `P4.3` · [x] `P4.4` · [x] `P4.5`
 - [x] **PHASE 5:** [x] `P5.1` · [x] `P5.2` · [x] `P5.3` · [x] `P5.4` · [x] `P5.5`
-- [ ] **PHASE 6:** `P6.1` · `P6.2` · `P6.3` · `P6.4` · `P6.5` · `P6.6` · `P6.7`
+- [x] **PHASE 6:** [x] `P6.1` · [x] `P6.2` · [x] `P6.3` · [x] `P6.4` · [x] `P6.5` · [x] `P6.6` · [x] `P6.7`
 - [ ] **PHASE 7:** `P7.1` · `P7.2` · `P7.3` · `P7.4` · `P7.5` · `P7.6` · `P7.7` · `P7.8`
 - [ ] **PHASE 8:** `P8.1` · `P8.2` · `P8.3` · `P8.4` · `P8.5`
 - [ ] **PHASE 9:** `P9.1` · `P9.2` · `P9.3` · `P9.4` · `P9.5`
@@ -1293,7 +1293,7 @@ flappy/assets/
     - `journal` (`x=24..198, y=536..576, h=40`) + `skinRect` (`x=208..296, y=536..576, h=40`) → **ZERO OVERLAP!** Touch target đều ≥ `40px`!
     - Hint text: `y = 598` (`FLOOR = 624`, cách `journal` 22px, cách đất 26px)!
   - **Nhớ:** Cập nhật `bird.y = 290` khi `state === 'ready'` trong `drawReady()` (hoặc `resetToReady()`). Kiểm tra `smoke.js`/`i18n.js` vẫn click đúng qua `dbg.modeRects` và `dbg.skinRect` (cả 2 test đều đọc rect động từ `__dbg`, nên **tự khớp 100%!**).
-- **Checklist:** `[ ]` Zero overlap ở `W=320, 360, 480` · `[ ]` Mọi nút `h >= 40` · `[ ]` `smoke.js` & `i18n.js` PASS
+- **Checklist:** `[x]` Zero overlap ở `W=320, 360, 480` · `[x]` Mọi nút `h >= 40` · `[x]` `smoke.js` & `i18n.js` PASS
 
 #### Task P6.3 — Pill Xu tự co giãn chiều rộng + HUD trong màn chơi sắc nét (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 9723–9727, 9738–9815).
@@ -1304,7 +1304,7 @@ flappy/assets/
      - Với `boss === 'key'`, làm thanh máu Boss gọn sắc nét, hiển thị **biểu tượng Phase 2** (viền đỏ rực + skull/crack sáng khi `bossHP <= bossMaxHP / 2`, khớp P7.3!).
      - Với `boss === 'rings'` / `'jaw'`, hiển thị badge nhỏ **`VÒNG THÉP`** / **`HÀM RĂNG`** + thanh tiến độ `score/goal` có màu cảnh báo rõ!
      - Đẩy `drawActivePowerIcons(16, SAFE_TOP + 86)` thành **hàng ngang tối đa 3 icon/hàng** để không chạm vào cạnh trái thanh máu Boss (`bx = 62`)!
-- **Checklist:** `[ ]` Coin pill tự co giãn · `[ ]` Active icons không chạm Boss bar · `[ ]` Đẹp ở `999999` xu
+- **Checklist:** `[x]` Coin pill tự co giãn · `[x]` Active icons không chạm Boss bar · `[x]` Đẹp ở `999999` xu
 
 #### Task P6.4 — Nâng cấp Shop Skin (Cuộn dọc, Tách nút `?`, Dynamic Price Offset, Giữ mở sau khi mua) (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 9031–9070, 9498–9646, 11051–11107).
@@ -1322,7 +1322,7 @@ flappy/assets/
      - Hiển thị luôn **nội tại skin** (từ `SKIN_INFO[key]` hoặc `'Skin trang trí'`) ngay trong hộp xác nhận mua để người chơi biết mình đang mua sức mạnh gì!
   5. **Sửa `infoFor` popup:** thêm nút `×` góc phải + `fitFontSize` cho tiêu đề + chạm ngoài đóng.
   6. **UX mua xong:** sau `if (buySkin(target))` → **giữ mở `panel = 'skins'`** (thay vì ép `panel = null`) và hiện toast `'ĐÃ MỞ KHÓA: ' + tr(SKIN_NAMES[target])`! Kiểm tra xem `smoke.js` có assert `panel === null` sau khi mua skin không! (AI bắt buộc grep `buySkin` / `confirmSkin` trong `smoke.js` trước khi đổi — nếu `smoke.js` assert `panel === null`, cập nhật assertion tương ứng kèm ghi chú rõ trong commit!)
-- **Checklist:** `[ ]` Shop cuộn được · `[ ]` Nút `?` không đè preview · `[ ]` Chữ ≥ 9px · `[ ]` Xác nhận mua hiện nội tại & không double-backdrop · `[ ]` `smoke.js`/`i18n.js` PASS
+- **Checklist:** `[x]` Shop cuộn được · `[x]` Nút `?` không đè preview · `[x]` Chữ ≥ 9px · `[x]` Xác nhận mua hiện nội tại & không double-backdrop · `[x]` `smoke.js`/`i18n.js` PASS
 
 #### Task P6.5 — Story Level Select dễ đọc hơn + Nút Đóng trên Story Intro Card (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 9961–10284, 10943–10962).
@@ -1334,7 +1334,7 @@ flappy/assets/
      - Dùng `fitFontSize` cho tiêu đề `(L.idx + 1) + '. ' + tr(L.cfg.name)`.
      - Tăng chiều cao nút `diffRects` từ `34` → **`40`**, hiển thị thêm gợi ý ngắn dưới độ khó: tốc độ/HP/thưởng xu (P7.6).
 - **Bẫy AI yếu:** `tests/i18n.js` dòng 324 hiện tự vào màn rồi Pause → Menu để thoát `intro` (vẫn hoạt động!). Có thể thêm test kiểm nút `CL.close` ở P11.1!
-- **Checklist:** `[ ]` Intro Card có nút `×` quay về Level Select · `[ ]` Cell ≥ 48px & chữ ≥ 9px · `[ ]` Card không tràn khi dịch EN
+- **Checklist:** `[x]` Intro Card có nút `×` quay về Level Select · `[x]` Cell ≥ 48px & chữ ≥ 9px · `[x]` Card không tràn khi dịch EN
 
 #### Task P6.6 — Sửa Nhật ký Odyssey (`drawJournalPage` + `journalLayout`) (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 10296–10520).
@@ -1343,7 +1343,7 @@ flappy/assets/
   2. Bỏ giới hạn cứng `i < 8` ở Mục lục dòng 10406: hỗ trợ phân trang mục lục hoặc giảm `stepY = Math.min(24, (r.h - 68) / Math.max(1, items.length))` (tự vừa mọi số kỷ vật!).
   3. Tăng nút `prev`/`next` từ `48×30` lên **`56×40`**.
   4. Tăng nhẹ cỡ chữ nội dung `8.2` → **`9`** (cho dễ đọc trên điện thoại 5.5–6.5 inch) và dùng `wrapText` cho cả tiêu đề kỷ vật!
-- **Checklist:** `[ ]` Bỏ cap 8 items · `[ ]` Close bám theo khung sách + Safe Area · `[ ]` Nút lật trang ≥ 40px
+- **Checklist:** `[x]` Bỏ cap 8 items · `[x]` Close bám theo khung sách + Safe Area · `[x]` Nút lật trang ≥ 40px
 
 #### Task P6.7 — Nâng cấp Dead Panel (Hiện nhanh hơn khi không có keys, Nút Chọn màn ở Story, Giữ mode cũ) (`P2`)
 - **File:** `flappy/assets/index.html` (~dòng 9817–9931, 11174–11188).
@@ -1356,7 +1356,7 @@ flappy/assets/
      - Hiển thị thêm độ khó đã chơi (`DỄ`/`VỪA`/`KHÓ`) và số xu nhặt được trong ván (`+X xu` — thêm biến `runCoins` đếm xu kiếm trong ván hiện tại!).
   3. Trên **`BACK TO MENU`**: lưu giữ `lastMenuMode` / không reset `mode` sai nếu đang Daily/Story (chỉ reset `dailyRng = null; resetToReady();`).
   4. **Kiểm tra `smoke.js`:** `deadMenuRect()` vẫn phải trả rect nút Menu chính xác! Mọi nút `'TAP TO RETRY'` / `'SCORE'` / `'BEST'` đã đồng bộ ở P1.7.
-- **Checklist:** `[ ]` Hiện nhanh `0.55s` khi không bị keys bắt · `[ ]` Story dead panel có nút `CHỌN MÀN` · `[ ]` `runCoins` hiển thị · `[ ]` `smoke.js` & `i18n.js` PASS
+- **Checklist:** `[x]` Hiện nhanh `0.55s` khi không bị keys bắt · `[x]` Story dead panel có nút `CHỌN MÀN` · `[x]` `runCoins` hiển thị · `[x]` `smoke.js` & `i18n.js` PASS
 - **Commit cuối Phase 6:** `git add -A && git commit -m "feat(phase6): responsive ready/menu layout, scrollable shop, story close, journal & dead panel UX"`
 
 ---
