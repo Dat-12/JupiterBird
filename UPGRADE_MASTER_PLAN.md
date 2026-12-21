@@ -86,10 +86,10 @@
 - [x] `P6.1` Cập nhật & bổ sung test trong `tests/smoke.js`, `tests/audit_suite.js`, `tests/i18n.js`
 - [x] `P6.2` Chạy full 3 suite PASS 100%
 - [x] `P6.3` Quét regex kiểm tra sạch `shadowBlur` trong render loop, `ctx.filter`, `roundRect`, `createConicGradient`
-- [ ] `P7.1` Xác nhận `version.json` vẫn là `2.0` / `versionCode: 4`
-- [ ] `P7.2` Chạy `./build.sh` và xác nhận APK đóng gói thành công
-- [ ] `P7.3` Kiểm tra `git status` & `git diff --stat`
-- [ ] `P7.4` Báo cáo tổng kết (KHÔNG `git push`)
+- [x] `P7.1` Xác nhận `version.json` vẫn là `2.0` / `versionCode: 4`
+- [x] `P7.2` Chạy `./build.sh` và xác nhận APK đóng gói thành công
+- [x] `P7.3` Kiểm tra `git status` & `git diff --stat`
+- [x] `P7.4` Báo cáo tổng kết (KHÔNG `git push`)
 
 ---
 
