@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 set -e
 cd "$(dirname "$0")"
 
@@ -16,6 +16,9 @@ else
 fi
 
 BT=/opt/android-sdk/build-tools/35.0.0
+if [ ! -f "$BT/lib/d8.jar" ] && [ -f "$TMPDIR/opencode/bt/lib/d8.jar" ]; then
+  BT="$TMPDIR/opencode/bt"
+fi
 D8() { java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 "$@"; }
 APKSIGNER() { java -jar "$BT/lib/apksigner.jar" "$@"; }
 
@@ -26,13 +29,18 @@ command -v java >/dev/null || { echo "java missing"; exit 1; }
 
 python3 icon.py
 
-# WebView cần index.html ở android/android_asset/
-[ -f assets/index.html ] && [ ! -f android/android_asset/index.html ] && cp assets/index.html android/android_asset/
+# Đồng bộ toàn bộ assets/ sang android/android_asset/ mỗi lần build
+rm -rf android/android_asset
+mkdir -p android/android_asset
+cp -a assets/. android/android_asset/
 
 rm -rf build
 mkdir -p build/classes build/dex build/gen
 
 AAPT2 compile --dir android/res -o build/res.zip
+
+VER_NAME="$(python3 -c "import json; print(json.load(open('version.json'))['version'])")"
+VER_CODE="$(python3 -c "import json; print(json.load(open('version.json')).get('versionCode', 3))")"
 
 AAPT2 link \
   --manifest android/AndroidManifest.xml \
@@ -40,8 +48,8 @@ AAPT2 link \
   --java build/gen \
   --min-sdk-version 23 \
   --target-sdk-version 33 \
-  --version-code 3 \
-  --version-name 1.2 \
+  --version-code "$VER_CODE" \
+  --version-name "$VER_NAME" \
   --auto-add-overlay \
   -o build/base.apk \
   build/res.zip
@@ -57,7 +65,18 @@ D8 --release --min-api 23 --lib sdk/android.jar \
 python3 add_dex.py build/base.apk build/dex/classes.dex build/unsigned.apk
 
 # Thêm assets cho WebView (ERR_FILE_NOT_FOUND fix)
-python3 -c "import zipfile; z=zipfile.ZipFile('build/unsigned.apk','a'); z.write('android/android_asset/index.html','assets/index.html',zipfile.ZIP_DEFLATED); z.close()"
+python3 -c "
+import os, zipfile
+src = 'android/android_asset'
+with zipfile.ZipFile('build/unsigned.apk', 'a') as z:
+  for root, _, files in os.walk(src):
+    for f in sorted(files):
+      full = os.path.join(root, f)
+      rel = os.path.relpath(full, src).replace(os.sep, '/')
+      arc = 'assets/' + rel
+      ctype = zipfile.ZIP_STORED if f.lower().endswith(('.mp3', '.ogg', '.wav')) else zipfile.ZIP_DEFLATED
+      z.write(full, arc, ctype)
+"
 
 APKSIGNER sign \
   --ks keys/flappy.keystore \
@@ -66,6 +85,16 @@ APKSIGNER sign \
   --key-pass pass:flappy123 \
   --out ../JupiterBird2011.apk \
   build/unsigned.apk
+
+python3 -c "
+import zipfile, sys
+with zipfile.ZipFile('../JupiterBird2011.apk') as z:
+  names = set(z.namelist())
+  for req in ('assets/index.html', 'assets/keys_alert.mp3', 'classes.dex', 'resources.arsc'):
+    if req not in names:
+      sys.exit('MISSING IN APK: ' + req)
+print('APK asset check OK:', len(names), 'entries')
+"
 
 AAPT2 dump badging ../JupiterBird2011.apk | head -3
 echo "OK: ../JupiterBird2011.apk"

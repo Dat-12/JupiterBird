@@ -96,7 +96,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 
 ### 0.4. Bảng theo dõi tiến độ tổng thể (AI cập nhật sau mỗi task)
 
-- [ ] **PHASE 0:** `P0.1` · `P0.2` · `P0.3` · `P0.4`
+- [x] **PHASE 0:** [x] `P0.1` · [x] `P0.2` · [x] `P0.3` · [x] `P0.4`
 - [ ] **PHASE 1:** `P1.1` · `P1.2` · `P1.3` · `P1.4` · `P1.5` · `P1.6` · `P1.7`
 - [ ] **PHASE 2:** `P2.1` · `P2.2` · `P2.3` · `P2.4` · `P2.5`
 - [ ] **PHASE 3:** `P3.1` · `P3.2` · `P3.3` · `P3.4` · `P3.5`
@@ -336,7 +336,7 @@ flappy/assets/
   3. Cập nhật `.gitignore` ở **P0.2** trước, rồi commit sạch baseline (`assets/index.html`, `android/android_asset/index.html`, `assets/keys_alert.mp3`, `android/android_asset/keys_alert.mp3`, `tests/smoke.js`, `.gitignore`).
 - **Rủi ro:** Không commit `build/` hay `graphify-out/`.
 - **Kiểm chứng:** `git status --short` sạch (trừ những gì đã ignore), `git log -n 2 --oneline` thấy commit baseline.
-- **Checklist:** `[ ]` Đã backup ra `$TMPDIR` · `[ ]` Baseline tests PASS · `[ ]` Đã commit baseline an toàn
+- **Checklist:** `[x]` Đã backup ra `$TMPDIR` · `[x]` Baseline tests PASS · `[x]` Đã commit baseline an toàn
 
 #### Task P0.2 — Chuẩn hoá `flappy/.gitignore` (`P0`)
 - **File:** `flappy/.gitignore` (hiện chỉ có 1 dòng: `build/classes/**/*.class`).
@@ -356,7 +356,7 @@ flappy/assets/
   git rm -r --cached build/ 2>/dev/null || true
   ```
 - **Kiểm chứng:** `git status --short` không còn liệt kê `build/unsigned.apk` hay `graphify-out/`.
-- **Checklist:** `[ ]` `.gitignore` đầy đủ · `[ ]` `build/` đã untracked nhưng vẫn còn trên đĩa
+- **Checklist:** `[x]` `.gitignore` đầy đủ · `[x]` `build/` đã untracked nhưng vẫn còn trên đĩa
 
 #### Task P0.3 — Sửa `flappy/build.sh` để LUÔN sync TOÀN BỘ `assets/` & đóng gói `keys_alert.mp3` (`P0`)
 - **File:** `flappy/build.sh` (dòng 29–31 và 59–61).
@@ -404,7 +404,7 @@ flappy/assets/
      ```
   4. **Bẫy AI yếu:** Tuyệt đối không dùng `z.write` trong `add_dex.py` sai thứ tự khiến `resources.arsc` mất 4-byte alignment; kiểm tra `add_dex.py` vẫn in `mod 4 = 0`.
 - **Kiểm chứng:** `./build.sh` exit 0 và in `APK asset check OK` + `unzip -l ../JupiterBird2011.apk | grep assets/`.
-- **Checklist:** `[ ]` `assets/` sync sạch · `[ ]` `keys_alert.mp3` có trong APK · `[ ]` `mod 4 = 0` giữ nguyên
+- **Checklist:** `[x]` `assets/` sync sạch · `[x]` `keys_alert.mp3` có trong APK · `[x]` `mod 4 = 0` giữ nguyên
 
 #### Task P0.4 — Đồng bộ nguồn Version duy nhất cho `build.sh` (`P2`)
 - **File:** `flappy/build.sh` (dòng 43–44) & `flappy/version.json`.
