@@ -103,7 +103,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 - [x] **PHASE 4:** [x] `P4.1` · [x] `P4.2` · [x] `P4.3` · [x] `P4.4` · [x] `P4.5`
 - [x] **PHASE 5:** [x] `P5.1` · [x] `P5.2` · [x] `P5.3` · [x] `P5.4` · [x] `P5.5`
 - [x] **PHASE 6:** [x] `P6.1` · [x] `P6.2` · [x] `P6.3` · [x] `P6.4` · [x] `P6.5` · [x] `P6.6` · [x] `P6.7`
-- [ ] **PHASE 7:** `P7.1` · `P7.2` · `P7.3` · `P7.4` · `P7.5` · `P7.6` · `P7.7` · `P7.8`
+- [x] **PHASE 7:** [x] `P7.1` · [x] `P7.2` · [x] `P7.3` · [x] `P7.4` · [x] `P7.5` · [x] `P7.6` · [x] `P7.7` · [x] `P7.8`
 - [ ] **PHASE 8:** `P8.1` · `P8.2` · `P8.3` · `P8.4` · `P8.5`
 - [ ] **PHASE 9:** `P9.1` · `P9.2` · `P9.3` · `P9.4` · `P9.5`
 - [ ] **PHASE 10:** `P10.1` · `P10.2` · `P10.3` · `P10.4` · `P10.5`
@@ -1380,7 +1380,7 @@ flappy/assets/
   ```
   Và Boss 30 (`level.boss === 'key'`): **Easy = 18 HP stamina, Normal = 14, Hard = 10** (hoặc giữ `easy: 18, normal: 15, hard: 12` để vừa thách thức vừa công bằng vì Boss Hard nhiều đòn hơn!).
 - **Bẫy AI yếu:** Grep `diffHits` và `staminaMax` trong `tests/smoke.js`! Đảm bảo cập nhật assertion nào đang hardcode `15` hoặc `10/20` nếu có!
-- **Checklist:** `[ ]` Easy dễ thở hơn Normal & Hard · `[ ]` Boss 30 hết bị đảo ngược độ khó · `[ ]` `smoke.js` PASS
+- **Checklist:** `[x]` Easy dễ thở hơn Normal & Hard · `[x]` Boss 30 hết bị đảo ngược độ khó · `[x]` `smoke.js` PASS
 
 #### Task P7.2 — Cân bằng Hitbox Màn 27 (Vòng Thép) & Màn 28 (Hàm Sắt) + Boss Feedback (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 1360–1386, 1503–1523, 1637–1644, 5780).
@@ -1414,7 +1414,7 @@ flappy/assets/
 - **3. Feedback Boss cho Màn 27 & 28:**
   - `bossTick()` thêm nổ mảnh thép + `shakeScreen(0.4)` mỗi 8 điểm, và thêm thanh tiến độ boss (`drawBossMiniBar`) dưới `score/goal`!
 - **Kiểm chứng:** `smoke.js` (kiểm test `ring` dòng 2195: `bird.y - 40`, `r: 40` → `ady = 40`, `40 - 6 - 12 = 22 <= 40 <= 58` → **VẪN PASS `lethal`!**) + thêm test xác nhận điểm cách tâm hàm sắt `38px` không còn chết oan!
-- **Checklist:** `[ ]` Ring `rimThick = 6` + `|dx| < 16` · `[ ]` Jaw `jry = h.r * 0.36 + r` · `[ ]` `jawPassed` check gần hàm · `[ ]` `smoke.js` PASS
+- **Checklist:** `[x]` Ring `rimThick = 6` + `|dx| < 16` · `[x]` Jaw `jry = h.r * 0.36 + r` · `[x]` `jawPassed` check gần hàm · `[x]` `smoke.js` PASS
 
 #### Task P7.3 — Nâng cấp Boss Red Key (Màn 30): Phase 2 (HP < 50%), Hitbox `mini`, Powerup Pool, Strike Mượt (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 1173, 1719–2325).
@@ -1435,7 +1435,7 @@ flappy/assets/
   4. **Sửa `bossPool` powerup (dòng 1174):** bỏ `'x2'` và `'magnet'` vô ích trong trận Boss (giữ `['shield', 'mini', 'ghost']` và thêm `'heal'` nếu làm P7.4, cộng 1 `'boost'` hoặc `'slow'` nếu muốn!).
   5. **Giảm thời gian `stunned` khi trúng đòn Boss:** từ `0.85s` xuống `0.45s` trong `bossHitBird()` để không bị rơi thẳng xuống đáy chết oan chỉ vì dính 1 viên đạn lửa!
 - **Bẫy:** Kiểm tra `smoke.js` các test `bossEmberSpec`, `bossBeamSpec`, `bossTick`, `bossStrike`! Chỉ áp dụng cộng thêm Phase 2 bên trong `fireBossBeamVolley()` / `fireBossEmberBurst()` / `bossSkillCooldown()` khi `bossHP > 0 && bossHP <= bossMaxHP / 2` (nên các unit test ở HP đầy vẫn PASS 100%!).
-- **Checklist:** `[ ]` Phase 2 khi HP ≤ 50% + luồng plasma/beam mới · `[ ]` `tentacle`/`wave` dùng `birdR()` · `[ ]` Strike lướt mượt · `[ ]` `bossPool` hữu ích · `[ ]` `smoke.js` PASS
+- **Checklist:** `[x]` Phase 2 khi HP ≤ 50% + luồng plasma/beam mới · `[x]` `tentacle`/`wave` dùng `birdR()` · `[x]` Strike lướt mượt · `[x]` `bossPool` hữu ích · `[x]` `smoke.js` PASS
 
 #### Task P7.4 — Cân bằng Cơ chế Phanh (Brake/Nhiệt) & Sửa Power-up (`Ghost`, `Galileo`, `Slow`) (`P2`)
 - **File:** `flappy/assets/index.html` (~dòng 1262–1295, 2483–2498, 2594, 4266–4360, 6587–6620).
@@ -1455,7 +1455,7 @@ flappy/assets/
 - **3. Sửa `drawActivePowerIcons()` cho Galileo + `rocket`:**
   - `var pw = skin === 'galileo' ? 1.25 : 1;` rồi nhân `dur * pw` cho `shield`/`slow`/`magnet`/`x2`/`mini`/`ghost`/`beam`/`radar`!
 - **4. Nâng cấp `slowUntil` (Bão Đỏ):** giảm `worldSpeed` thêm `15%` (và tốc độ hazard `20%`) trong 4s để người chơi thấy rõ hiệu quả tức thì!
-- **Checklist:** `[ ]` Brake nhiệt nhạy hơn & có visual overheat · `[ ]` Ghost nhặt được xu + sửa `smoke.js:930` · `[ ]` Galileo icon dur chuẩn · `[ ]` `slowUntil` làm chậm hazard nhẹ
+- **Checklist:** `[x]` Brake nhiệt nhạy hơn & có visual overheat · `[x]` Ghost nhặt được xu + sửa `smoke.js:930` · `[x]` Galileo icon dur chuẩn · `[x]` `slowUntil` làm chậm hazard nhẹ
 
 #### Task P7.5 — Sửa các Hazard bất hợp lý (`shards`, `vortex`, Endless `diagbolt`) (`P2`)
 - **File:** `flappy/assets/index.html` (~dòng 1109–1114, 1440–1452).
@@ -1464,7 +1464,7 @@ flappy/assets/
   2. `vortex` thêm cảnh báo mũi tên lực kéo nhẹ + kẹp lực hút hợp lý (`Math.min(pull, 320 * dt)`) để không giật ngược chim ngay cả khi mới lọt rìa `270px`.
   3. Endless `diagbolt`: spawn có độ báo trước **`h.x = clamp(bird.x + gRand(90, 210), 40, W - 40)`** hoặc tăng thời gian báo `0.9s` → `1.1s` (không spawn ngay đè lên đầu chim!).
   4. `spawnPipe` Endless: nếu 2 hazard gần nhau trùng lane `< 85px`, dời nhẹ `y` tránh "combo bất khả thi".
-- **Checklist:** `[ ]` `shardDist` cap `115` · `[ ]` Endless `diagbolt` công bằng · `[ ]` `smoke.js` PASS
+- **Checklist:** `[x]` `shardDist` cap `115` · `[x]` Endless `diagbolt` công bằng · `[x]` `smoke.js` PASS
 
 #### Task P7.6 — Cân bằng Kinh tế Xu & Sửa Nội tại 16 Skin (`P2`)
 - **File:** `flappy/assets/index.html` (~dòng 2350–2391, 6291, 8212–8243, 9012–9029).
@@ -1479,7 +1479,7 @@ flappy/assets/
   - Chơi lại màn đã thắng: `+5 xu` (chống cày quá dễ nhưng vẫn có thưởng).
   - Daily ván 2–3: thưởng `+10 xu` nếu vượt kỷ lục hôm nay!
   - Cộng dồn `runCoins` để hiển thị trên Dead Panel / Story Clear Card (`+X xu`!).
-- **Checklist:** `[ ]` Phoenix hồi sinh cả `'faint'` · `[ ]` Giá `nonla` hợp lý · `[ ]` Thưởng xu Story & chênh sao · `[ ]` `smoke.js` PASS
+- **Checklist:** `[x]` Phoenix hồi sinh cả `'faint'` · `[x]` Giá `nonla` hợp lý · `[x]` Thưởng xu Story & chênh sao · `[x]` `smoke.js` PASS
 
 #### Task P7.7 — Chuẩn hoá Pacing 30 Màn Story (`P2`)
 - **File:** `flappy/assets/index.html` (`STORY_LEVELS` ~dòng 8271–8515).
@@ -1493,7 +1493,7 @@ flappy/assets/
      - `STORY_LEVELS[19].note`: `'Sự thật dưới lớp mây đỏ. — HẾT PHẦN 1.'` (nhất quán).
      - `drawStoryCard():10223`: `'PHẦN 2 — HẾT'` (giữ khớp `i18n.js:407`!).
      - `STORY_LEVELS[29].note` và `end` card: `'— CHỜ PHẦN 3 —'` (giữ khớp `i18n.js:427`!).
-- **Checklist:** `[ ]` Pacing Màn 19–21 mượt · `[ ]` `drawRhythmPips` không đè toast · `[ ]` `i18n.js` PASS
+- **Checklist:** `[x]` Pacing Màn 19–21 mượt · `[x]` `drawRhythmPips` không đè toast · `[x]` `i18n.js` PASS
 
 #### Task P7.8 — Kiểm tra tính nhất quán `STORY_LEVELS` / `SKIN_*` (`P3`)
 - Thêm helper kiểm tra (tích hợp trong test P11.1): đảm bảo 100% skin trong `SKIN_ORDER` đều tồn tại trong `skins`, `SKIN_NAMES`, `SKIN_PRICES`, `SKIN_ACCENT`; và mọi `STORY_LEVELS[i]` đều có `theme` tồn tại trong `PIPE_THEMES`/`GROUND_THEMES`, `name`, `chapter`, `intro`, `clear`, `note`.

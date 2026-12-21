@@ -726,6 +726,7 @@ var skins = {
   var outroStartY = 0;
   var outroCrew = null; // {kind, x, sc} crew entity met during the outro
   var bossPhase = 0; // tones of cracks: damage taken by the final boss
+  var bossPhase2Announced = false;
   var bossFlashUntil = 0;
   var bossHP = 0; // final boss health, by difficulty
   var bossMaxHP = 0;
@@ -755,6 +756,10 @@ var skins = {
   var brakeTouchId = null; // identifier ngón tay đang giữ nút PHANH (Màn 28)
   var brakeEnergy = 1;     // năng lượng PHANH 0..1 (tự hồi nhanh khi thả)
   var brakeOverheat = 0;   // > 0 thì tạm khoá PHANH ngắn sau khi cạn năng lượng
+  var brakeNeedsCharge = false;
+  var BRAKE_DRAIN = 0.36;
+  var BRAKE_COOL = 0.72;
+  var BRAKE_OVERHEAT_CD = 0.75;
   var brakeKeyHeld = false; // Shift / ArrowDown trên desktop
   var staminaMax = 0;
   var trapShown = false;
@@ -1339,7 +1344,7 @@ var skins = {
       levelTimer = level.time || 0;
       staminaMax = level.keys === false
         ? (level.boss === 'key'
-          ? (level.diff === 'easy' ? 10 : (level.diff === 'hard' ? 20 : 15))
+          ? (level.diff === 'easy' ? 18 : (level.diff === 'hard' ? 10 : 14))
           : ((DIFFICULTIES[level.diff] || DIFFICULTIES.normal).hits || 10))
         : 0;
       stamina = staminaMax;
@@ -1381,6 +1386,7 @@ var skins = {
     brakeTouchId = null;
     brakeEnergy = 1;
     brakeOverheat = 0;
+    brakeNeedsCharge = false;
     brakeKeyHeld = false;
     bird.x = W * 0.42;
     bird.y = H * 0.45;
@@ -1463,7 +1469,19 @@ var skins = {
     if (!(level && level.noPipes)) pipes.push({ x: x, gapY: gapY, gap: gap, scored: false });
     maybeSpawnPowerup(x, gapY);
     maybeSpawnCoins(x, gapY);
+    var hzBefore = hazards.length;
     maybeSpawnHazard(x, gapY);
+    if (mode !== 'story' && hazards.length > hzBefore && hazards.length >= 2) {
+      var nh = hazards[hazards.length - 1];
+      var ph = hazards[hazards.length - 2];
+      if (nh.type !== 'plasma' && ph.type !== 'plasma' && nh.type !== 'diagbolt' && ph.type !== 'diagbolt' &&
+          Math.abs(nh.x - ph.x) < 85 && Math.abs(nh.y - ph.y) < 85) {
+        var shiftY = nh.y >= ph.y ? 90 : -90;
+        var ny = ph.y + shiftY;
+        if (ny < 110 || ny > FLOOR - 110) ny = ph.y - shiftY;
+        nh.y = clamp(ny, 110, FLOOR - 110);
+      }
+    }
   }
 
   function maybeSpawnCoins(pipeX, gapY) {
@@ -1559,9 +1577,9 @@ var skins = {
       }
     }
     if (type === 'diagbolt') {
-      // Endless bolts land anywhere, not only at the right edge.
+      // Endless bolts land ahead of the bird, never straight on top of it.
       h.slantX = (gRnd() < 0.5 ? -1 : 1) * gRand(DIAG_MIN, DIAG_MAX);
-      h.x = gRand(30, W - 30);
+      h.x = clamp(bird.x + gRand(90, 210), 40, W - 40);
       h.y = FLOOR / 2;
     }
     if (type === 'ring') {
@@ -1623,7 +1641,7 @@ var skins = {
     // The final boss has no keys or background hazards, so only powers
     // that work during the fight can drop.
     if (level && level.boss === 'key') {
-      var bossPool = ['shield', 'magnet', 'x2', 'mini', 'ghost'];
+      var bossPool = ['shield', 'mini', 'ghost', 'boost', 'slow'];
       kind = bossPool[Math.floor(gRnd() * bossPool.length)];
     } else if (level &&
         ((level.keys === false && (kind === 'stun' || kind === 'boost' || kind === 'slow')) ||
@@ -1741,7 +1759,6 @@ var skins = {
           c.y += rdy * rpull;
         }
       }
-      if (ghosting) continue;
       var dx = c.x - bird.x;
       var dy = c.y - bird.y;
       if (dx * dx + dy * dy < 22 * 22) {
@@ -1780,6 +1797,7 @@ var skins = {
   }
 
   function updateHazards(dt, worldSpeed) {
+    if (slowUntil > time) worldSpeed *= 0.8;
     var beaming = beamUntil > time;
     // Free-roaming slanted bolts: random time, random x, max two at once.
     var levelAllows = !level || levelHasStorm(level) || level.bolts;
@@ -1815,11 +1833,13 @@ var skins = {
         if (h.baseY === undefined) h.baseY = h.y;
         h.y = clamp(h.baseY + Math.sin(h.t * (h.driftSpd || 1.3) + (h.phase || 0)) * (h.driftAmp || 0), 140, FLOOR - 110);
         // Threading dead-center of the ring: bonus once per ring.
-        if (!h.threaded && state === 'play' && Math.abs(bird.x - h.x) < 10 && Math.abs(bird.y - h.y) < h.r - birdR() - 6) {
+        if (!h.threaded && state === 'play' && Math.abs(bird.x - h.x) < 16 && Math.abs(bird.y - h.y) < h.r - birdR() - 6) {
           h.threaded = true;
           ringCombo++;
           h.passed = true;
           score += ringCombo >= 2 ? 2 : 1;
+          if (ringCombo >= 2) { coins += 2; runCoins += 2; markCoinsDirty(); }
+          shakeScreen(0.22);
           bossTick();
           spawnBurst(h.x, h.y, '#9eeaff', ringCombo >= 2 ? ('x' + ringCombo) : '+1');
           showToast(ringCombo >= 2 ? (tr('LUỒN TÂM') + ' x' + ringCombo + '!') : tr('LUỒN TÂM!'), '#9eeaff');
@@ -1831,7 +1851,7 @@ var skins = {
       if (h.type === 'jaw' && !h.jawPassed && state === 'play' && h.x + h.r * 0.5 < bird.x - birdR()) {
         h.jawPassed = true;
         var jwPass = h.t % 1.8;
-        if (jwPass < 0.95 || jwPass >= 1.25) {
+        if ((jwPass < 0.95 || jwPass >= 1.25) && Math.abs(bird.y - h.y) < h.r * 1.45) {
           spawnBurst(bird.x, bird.y, '#ffd75e', '');
           showToast(tr('LÁCH HÀM!'), '#ffd75e');
           sfxCoin();
@@ -1894,14 +1914,14 @@ var skins = {
       var dy = h.y - bird.y;
       var d = Math.sqrt(dx * dx + dy * dy) || 1;
       if (d < 270) {
-        var pull = 1500 * dt * (1 - d / 270) * (skin === 'jupiter' ? 0.5 : 1);
+        var pull = Math.min(320 * dt, 1500 * dt * (1 - d / 270) * (skin === 'jupiter' ? 0.5 : 1));
         bird.vy += (dy / d) * pull;
       }
     }
   }
 
   function shardDist(h) {
-    return 30 + h.t * 55;
+    return Math.min(115, 30 + h.t * 48);
   }
 
   function hitsHazard() {
@@ -1956,8 +1976,8 @@ var skins = {
       if (h.type === 'ring') {
         // 3D portal ring: only the top/bottom rim kills, the center is safe.
         var rx = h.rx || 18;
-        var halfX = rx * 0.65 + r;
-        var rimThick = 10;
+        var halfX = rx * 0.6 + r;
+        var rimThick = 6;
         var maxDistY = h.r + rimThick + r;
         if (Math.abs(dx) < halfX) {
           var ady = Math.abs(dy);
@@ -1968,8 +1988,8 @@ var skins = {
         if (jw < 0.95 || jw >= 1.25) continue;
         // Offset ellipse matching the drawn jaws (-1.5r .. +0.5r, center -0.55r).
         var jcx = h.x - h.r * 0.55;
-        var jrx = h.r * 0.95 + r;
-        var jry = h.r * 0.65 + r;
+        var jrx = h.r * 0.90 + r * 0.7;
+        var jry = h.r * 0.36 + r;
         var ex = (bird.x - jcx) / jrx;
         var ey = (bird.y - h.y) / jry;
         if (ex * ex + ey * ey < 1) return true;
@@ -2062,8 +2082,13 @@ var skins = {
   }
 
   // Final boss health follows difficulty: hard has the most HP.
+  function isBossPhase2() {
+    return bossHP > 0 && bossMaxHP > 0 && bossHP <= Math.ceil(bossMaxHP * 0.5);
+  }
+
   function initBossFight() {
     bossPhase = 0;
+    bossPhase2Announced = false;
     bossFlashUntil = 0;
     bossHP = 0;
     bossMaxHP = 0;
@@ -2098,7 +2123,11 @@ var skins = {
     if (!(level && level.boss && level.boss !== 'key')) return;
     if (score > 0 && score % 8 === 0) {
       bossFlashUntil = time + 0.3;
-      shakeScreen(0.35);
+      shakeScreen(0.4);
+      spawnCrumbs(10, ['#cfd8e3', '#8a9bb0', '#ffd75e'], {
+        shape: 'shard', x: W * 0.5, y: H * 0.32,
+        vx0: -170, vx1: 170, vy0: -220, vy1: 90, life: 0.65, s: 1.1
+      });
     }
   }
 
@@ -2191,6 +2220,13 @@ var skins = {
       return true;
     }
 
+    if (isBossPhase2() && !bossPhase2Announced) {
+      bossPhase2Announced = true;
+      shakeScreen(1.0);
+      showToast(tr('CHÌA KHÓA ĐỎ NỔI GIẬN!'), '#ff5c6c');
+      playKeysAlert('boss_intro', { bossMode: true, maxMs: 2200, fadeMs: 500 });
+    }
+
     if (bossStrike) {
       var st = time - bossStrike.t0;
       var mouth = redThingMouth();
@@ -2214,10 +2250,12 @@ var skins = {
           sfxHit();
           sfxBossSub(0.45, 0.13, 'death');
         }
-        bird.x = W * 0.42;
-        bird.y = H * 0.45;
+        var retreat = clamp((st - 0.55) / 0.4, 0, 1);
+        var re = retreat * retreat * (3 - 2 * retreat);
+        bird.x = mouth.x + (W * 0.42 - mouth.x) * re;
+        bird.y = mouth.y + (H * 0.45 - mouth.y) * re;
         bird.vy = 0;
-        bird.rot = 0;
+        bird.rot += (0 - bird.rot) * Math.min(1, dt * 10);
       }
       if (st >= 0.95) {
         bossStrike = null;
@@ -2311,18 +2349,22 @@ var skins = {
 
   function bossSkillCooldown() {
     if (!level) return 3.4;
-    return level.diff === 'easy' ? 5.0 : (level.diff === 'hard' ? 2.2 : 3.4);
+    var base = level.diff === 'easy' ? 5.0 : (level.diff === 'hard' ? 2.2 : 3.4);
+    return isBossPhase2() ? base * 0.8 : base;
   }
 
   function bossEmberSpec() {
     var d = bossDiff();
+    var spec;
     if (d === 'easy') {
-      return { dur: 2.2, gap: 0.36, n: 1, alt: 2, cycle: 3, speedMin: 220, speedMax: 260, spread: 0.26, tell: 0.72 };
+      spec = { dur: 2.2, gap: 0.36, n: 1, alt: 2, cycle: 3, speedMin: 220, speedMax: 260, spread: 0.26, tell: 0.72 };
+    } else if (d === 'hard') {
+      spec = { dur: 4.6, gap: 0.17, n: 2, alt: 3, cycle: 3, speedMin: 265, speedMax: 330, spread: 0.46, tell: 0.62 };
+    } else {
+      spec = { dur: 3.4, gap: 0.24, n: 1, alt: 2, cycle: 2, speedMin: 245, speedMax: 295, spread: 0.36, tell: 0.68 };
     }
-    if (d === 'hard') {
-      return { dur: 4.6, gap: 0.17, n: 2, alt: 3, cycle: 3, speedMin: 265, speedMax: 330, spread: 0.46, tell: 0.62 };
-    }
-    return { dur: 3.4, gap: 0.24, n: 1, alt: 2, cycle: 2, speedMin: 245, speedMax: 295, spread: 0.36, tell: 0.68 };
+    if (isBossPhase2()) { spec.n += 1; spec.alt += 1; }
+    return spec;
   }
 
   function bossRainSpec() {
@@ -2359,9 +2401,12 @@ var skins = {
 
   function bossWaveSpec() {
     var d = bossDiff();
-    if (d === 'easy') return { rings: 1, ringGap: 0.95, speed: 190, gapW: 1.65, tell: 0.78 };
-    if (d === 'hard') return { rings: 3, ringGap: 0.82, speed: 260, gapW: 1.15, tell: 0.62 };
-    return { rings: 2, ringGap: 0.95, speed: 225, gapW: 1.38, tell: 0.70 };
+    var spec;
+    if (d === 'easy') spec = { rings: 1, ringGap: 0.95, speed: 190, gapW: 1.65, tell: 0.78 };
+    else if (d === 'hard') spec = { rings: 3, ringGap: 0.82, speed: 260, gapW: 1.15, tell: 0.62 };
+    else spec = { rings: 2, ringGap: 0.95, speed: 225, gapW: 1.38, tell: 0.70 };
+    if (isBossPhase2()) spec.speed *= 1.12;
+    return spec;
   }
 
   function pickBossSkill() {
@@ -2468,6 +2513,16 @@ var skins = {
         kind: 'beam', x1: ey.x, y1: ey.y, x2: end.x, y2: end.y, t: 0,
         dur: (bossSkill && bossSkill.beamDur) || 0.45,
         r: (bossSkill && bossSkill.beamR) || 10
+      });
+    }
+    if (isBossPhase2()) {
+      var bm = redThingPos();
+      var tx = bird.x;
+      var ty = clamp(bird.y + bird.vy * 0.25, 24, FLOOR - 24);
+      var pend = bossRayEnd(bm.x, bm.y, tx, ty);
+      bossFx.push({
+        kind: 'plasmabeam', x1: bm.x, y1: bm.y, x2: pend.x, y2: pend.y,
+        t: 0, delay: 0.45, dur: 0.40, r: 13
       });
     }
     sfxHazard('plasma');
@@ -2682,6 +2737,7 @@ var skins = {
     if (time < invincibleUntil) return;
     if (ghostUntil > time) return;
     hitPipe();
+    if (state === 'play' && stunned > 0.45) stunned = 0.45;
     // One hit per volley: a brief mercy window stops stacked embers from
     // draining several stamina in a single frame.
     if (state === 'play') invincibleUntil = Math.max(invincibleUntil, time + 0.45);
@@ -2755,10 +2811,23 @@ var skins = {
           bossFx.splice(i, 1);
           continue;
         }
-        if (Math.abs(bird.y - f.y) < 18 &&
+        if (Math.abs(bird.y - f.y) < 12 + birdR() * 0.6 &&
             bird.x > f.x - 106 && bird.x < f.x + 4) {
           bossHitBird();
         }
+      } else if (f.kind === 'plasmabeam') {
+        if (f.t < (f.delay || 0)) continue;
+        if (f.t > (f.delay || 0) + (f.dur || 0.4)) {
+          bossFx.splice(i, 1);
+          continue;
+        }
+        var pbdx = f.x2 - f.x1, pbdy = f.y2 - f.y1;
+        var pblen = pbdx * pbdx + pbdy * pbdy || 1;
+        var pbt = clamp(((bird.x - f.x1) * pbdx + (bird.y - f.y1) * pbdy) / pblen, 0, 1);
+        var pbnx = f.x1 + pbdx * pbt, pbny = f.y1 + pbdy * pbt;
+        var pbdx2 = bird.x - pbnx, pbdy2 = bird.y - pbny;
+        var pbRad = (f.r || 13) + br;
+        if (pbdx2 * pbdx2 + pbdy2 * pbdy2 < pbRad * pbRad) bossHitBird();
       } else if (f.kind === 'beam') {
         if (f.t > (f.dur || 0.45)) {
           bossFx.splice(i, 1);
@@ -2779,7 +2848,7 @@ var skins = {
         }
         var wdx = bird.x - f.x, wdy = bird.y - f.y;
         var wd = Math.sqrt(wdx * wdx + wdy * wdy) || 1;
-        if (Math.abs(wd - f.r) < 14 &&
+        if (Math.abs(wd - f.r) < 8 + birdR() * 0.55 &&
             bossAngleGap(Math.atan2(wdy, wdx), f.gap) > f.gapW / 2) {
           bossHitBird();
         }
@@ -2817,7 +2886,21 @@ var skins = {
     panel = 'story';
     storyCard = { kind: 'clear', idx: idx };
     // Stars are the difficulty beaten; keep the best result per level.
-    if (!storyStars[idx] || storyStars[idx] < d.stars) {
+    var prevStars = storyStars[idx] || 0;
+    var reward = 5;
+    if (!prevStars) {
+      reward = d.coinBonus;
+    } else if (d.stars > prevStars) {
+      var prevD = DIFF_ORDER[prevStars - 1];
+      reward = Math.max(5, d.coinBonus - (DIFFICULTIES[prevD] || DIFFICULTIES.easy).coinBonus);
+    }
+    if (reward > 0) {
+      coins += reward;
+      runCoins += reward;
+      markCoinsDirty();
+      showToast('+' + reward + ' XU', '#ffd75e');
+    }
+    if (!prevStars || prevStars < d.stars) {
       storyStars[idx] = d.stars;
       saveStars();
     }
@@ -2840,7 +2923,10 @@ var skins = {
   function die(reason) {
     if (state !== 'play') return;
     if (skin === 'phoenix' && !phoenixRevived &&
-        (reason === 'caught' || reason === 'ground' || reason === 'lethal')) {
+        (reason === 'caught' || reason === 'ground' || reason === 'lethal' || reason === 'faint')) {
+      if (reason === 'faint' && staminaMax) {
+        stamina = Math.max(2, Math.ceil(staminaMax * 0.4));
+      }
       // Phượng Hoàng: once per run, flames burst and the bird flies on.
       phoenixRevived = true;
       stunned = 0;
@@ -2888,6 +2974,12 @@ var skins = {
       daily.best = score;
       newBest = true;
       saveDaily();
+      if (daily.plays >= 2) {
+        coins += 10;
+        runCoins += 10;
+        markCoinsDirty();
+        showToast('+' + 10 + ' XU', '#ffd75e');
+      }
     }
   }
 
@@ -2951,18 +3043,22 @@ var skins = {
     }
 
     var worldSpeed = SPEED * (level ? level.speed : endlessSpeedMult());
-    var wantBrake = (brakeHeld || brakeKeyHeld) && level && level.boss === 'jaw' && introDone() && brakeOverheat <= 0;
+    if (slowUntil > time) worldSpeed *= 0.85;
+    if (brakeNeedsCharge && brakeEnergy >= 0.25) brakeNeedsCharge = false;
+    var wantBrake = (brakeHeld || brakeKeyHeld) && level && level.boss === 'jaw' && introDone() &&
+      brakeOverheat <= 0 && !brakeNeedsCharge;
     if (brakeOverheat > 0) brakeOverheat = Math.max(0, brakeOverheat - dt);
     if (level && level.boss === 'jaw') {
       if (wantBrake) {
-        brakeEnergy = Math.max(0, brakeEnergy - dt * 0.30);
+        brakeEnergy = Math.max(0, brakeEnergy - dt * BRAKE_DRAIN);
         if (brakeEnergy <= 0) {
-          brakeOverheat = 0.85;
+          brakeOverheat = BRAKE_OVERHEAT_CD;
+          brakeNeedsCharge = true;
           wantBrake = false;
           showToast(tr('PHANH QUÁ NHIỆT!'), '#ff8a6b');
         }
       } else {
-        brakeEnergy = Math.min(1, brakeEnergy + dt * 0.55);
+        brakeEnergy = Math.min(1, brakeEnergy + dt * BRAKE_COOL);
       }
     }
     var braking = wantBrake;
@@ -3594,6 +3690,9 @@ var skins = {
     ctx.arc(0, 0, final ? 270 : 215, 0, Math.PI * 2);
     ctx.fill();
 
+    if (isBossPhase2() && gfx.glow > 0) {
+      drawGlow('fire', 0, 0, 150 + 18 * Math.sin(time * 6), 0.32 + 0.10 * Math.sin(time * 9));
+    }
     // Enraged aura when the boss drops below half health.
     if (bossMaxHP && bossHP / bossMaxHP < 0.5) {
       var rageP = 0.5 + 0.5 * Math.sin(time * 5.2);
@@ -3796,7 +3895,7 @@ var skins = {
 
     // Ember eyes with angry brows; the pupils track the bird.
     var blink = Math.sin(time * 0.9) > 0.965 ? 0.12 : 1;
-    var eyeGlow = 0.55 + 0.45 * Math.abs(Math.sin(time * 2.2));
+    var eyeGlow = isBossPhase2() ? (0.80 + 0.20 * Math.abs(Math.sin(time * 5))) : (0.55 + 0.45 * Math.abs(Math.sin(time * 2.2)));
     var lookX = clamp((bird.x - cx) / W, -0.85, 0.85) * (final ? 9 : 6);
     var lookY = clamp((bird.y - cy) / H, -0.85, 0.85) * (final ? 6 : 4);
     for (var e = 0; e < 2; e++) {
@@ -3804,7 +3903,7 @@ var skins = {
       ctx.save();
       ctx.translate(ex, -80);
       if (e) ctx.rotate(0.28); else ctx.rotate(-0.28);
-      ctx.fillStyle = 'rgba(255,80,60,' + eyeGlow.toFixed(3) + ')';
+      ctx.fillStyle = (isBossPhase2() ? 'rgba(255,40,25,' : 'rgba(255,80,60,') + eyeGlow.toFixed(3) + ')';
       ctx.beginPath();
       ctx.ellipse(0, 0, 12, 7 * blink, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -4628,6 +4727,63 @@ var skins = {
         } else {
           drawBossTentacleBody(f);
         }
+      } else if (f.kind === 'plasmabeam') {
+        var pdelay = f.delay || 0;
+        if (f.t < pdelay) {
+          var pk = clamp(f.t / pdelay, 0, 1);
+          var pp = 0.5 + 0.5 * Math.abs(Math.sin(time * 22));
+          ctx.globalAlpha = 0.45 + 0.4 * pp;
+          ctx.strokeStyle = '#e070ff';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([7, 7]);
+          ctx.lineDashOffset = -time * 90;
+          ctx.beginPath();
+          ctx.moveTo(f.x1, f.y1);
+          ctx.lineTo(f.x2, f.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
+          ctx.strokeStyle = 'rgba(255,120,230,' + (0.25 + 0.3 * pk).toFixed(3) + ')';
+          ctx.lineWidth = 10 + 10 * pk;
+          ctx.beginPath();
+          ctx.moveTo(f.x1, f.y1);
+          ctx.lineTo(f.x2, f.y2);
+          ctx.stroke();
+          drawGlow('fire', f.x1, f.y1, 26 + 18 * pk, 0.7 + 0.3 * pp);
+        } else {
+          var pbe = f.t - pdelay;
+          var pdur = f.dur || 0.4;
+          if (pbe <= pdur) {
+            var pfade = pbe > pdur - 0.1 ? Math.max(0, (pdur - pbe) / 0.1) : 1;
+            ctx.globalAlpha = pfade;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgba(160,40,255,0.28)';
+            ctx.lineWidth = 36;
+            ctx.beginPath();
+            ctx.moveTo(f.x1, f.y1);
+            ctx.lineTo(f.x2, f.y2);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(255,80,220,0.65)';
+            ctx.lineWidth = 18;
+            ctx.beginPath();
+            ctx.moveTo(f.x1, f.y1);
+            ctx.lineTo(f.x2, f.y2);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(255,190,255,0.9)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(f.x1, f.y1);
+            ctx.lineTo(f.x2, f.y2);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(f.x1, f.y1);
+            ctx.lineTo(f.x2, f.y2);
+            ctx.stroke();
+            drawGlow('fire', f.x1, f.y1, 30, 0.9);
+          }
+        }
       } else if (f.kind === 'beam') {
         var bd = f.dur || 0.45;
         var bfade = f.t > bd - 0.12 ? Math.max(0, (bd - f.t) / 0.12) : 1;
@@ -4810,7 +4966,21 @@ var skins = {
       ctx.arc(cx, cy, 38, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-      drawText(tr('NÉ ĐÁ!'), cx, r.y - 8, 9, '#ffe066', 'rgba(60,30,10,0.7)');
+      drawText(tr('NÉ ĐÁ!'), cx, r.y - 16, 9, '#ffe066', 'rgba(60,30,10,0.7)');
+    }
+    if (brakeOverheat > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#ff3b30';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - 9, cy - 9);
+      ctx.lineTo(cx + 9, cy + 9);
+      ctx.moveTo(cx + 9, cy - 9);
+      ctx.lineTo(cx - 9, cy + 9);
+      ctx.stroke();
+      ctx.restore();
+      drawText(tr('NÓNG'), cx, r.y + r.h + 24, 9, '#ff5a4d', 'rgba(40,10,14,0.7)');
     }
     // Brake energy arc around the button.
     var lowE = brakeEnergy < 0.3 || brakeOverheat > 0;
@@ -4831,13 +5001,13 @@ var skins = {
 
   function drawRhythmPips() {
     if (!(mode === 'story' && level && level.rhythm)) return;
-    drawText('BA TIẾNG GÕ', W / 2, 132, 8, 'rgba(255,180,160,0.9)', 'rgba(60,10,10,0.6)');
+    drawText('BA TIẾNG GÕ', W / 2, 108, 8, 'rgba(255,180,160,0.9)', 'rgba(60,10,10,0.6)');
     var beat = time % 1.2;
     for (var i = 0; i < 3; i++) {
       var on = beat >= i * 0.18 && beat < i * 0.18 + 0.14;
       ctx.fillStyle = on ? '#ff6b6b' : 'rgba(255,180,160,0.3)';
       ctx.beginPath();
-      ctx.arc(W / 2 - 20 + i * 20, 148, on ? 5 : 3.5, 0, Math.PI * 2);
+      ctx.arc(W / 2 - 20 + i * 20, 124, on ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -6100,6 +6270,25 @@ var skins = {
       ctx.strokeStyle = '#ff7a3c';
       ctx.lineWidth = 2;
       ctx.stroke();
+      var wPulse = 0.45 + 0.35 * Math.abs(Math.sin(time * 6 + h.phase));
+      ctx.strokeStyle = 'rgba(255,190,120,' + wPulse.toFixed(3) + ')';
+      ctx.fillStyle = 'rgba(255,190,120,' + wPulse.toFixed(3) + ')';
+      ctx.lineWidth = 2;
+      for (var wa = 0; wa < 4; wa++) {
+        var wang = wa * Math.PI / 2 + rot * 0.25;
+        var wca = Math.cos(wang), wsa = Math.sin(wang);
+        var r0 = h.r + 26, r1 = h.r + 13;
+        ctx.beginPath();
+        ctx.moveTo(h.x + wca * r0, h.y + wsa * r0);
+        ctx.lineTo(h.x + wca * r1, h.y + wsa * r1);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(h.x + wca * (r1 - 6), h.y + wsa * (r1 - 6));
+        ctx.lineTo(h.x + wca * r1 + wsa * 4, h.y + wsa * r1 - wca * 4);
+        ctx.lineTo(h.x + wca * r1 - wsa * 4, h.y + wsa * r1 + wca * 4);
+        ctx.closePath();
+        ctx.fill();
+      }
     } else if (h.type === 'meteor') {
       ctx.translate(h.x, h.y);
       var mrot = time * 2.2 + h.phase;
@@ -7170,15 +7359,16 @@ var skins = {
   function drawActivePowerIcons(x, startY) {
     // Shared strip of active power-up icons (used by chase meter and stamina bar).
     var list = [];
-    if (shield && !shieldBlinkHidden()) list.push({ kind: 'shield', until: shieldUntil, dur: SHIELD_TIME });
-    if (slowUntil > time) list.push({ kind: 'slow', until: slowUntil, dur: 4 });
+    var pw = skin === 'galileo' ? 1.25 : 1;
+    if (shield && !shieldBlinkHidden()) list.push({ kind: 'shield', until: shieldUntil, dur: SHIELD_TIME * pw });
+    if (slowUntil > time) list.push({ kind: 'slow', until: slowUntil, dur: 4 * pw });
     if (boostUntil > time) list.push({ kind: 'boost', until: boostUntil, dur: 0.56 });
-    if (magnetUntil > time) list.push({ kind: 'magnet', until: magnetUntil, dur: 6 });
-    if (x2Until > time) list.push({ kind: 'x2', until: x2Until, dur: 10 });
-    if (miniUntil > time) list.push({ kind: 'mini', until: miniUntil, dur: 6 });
-    if (ghostUntil > time) list.push({ kind: 'ghost', until: ghostUntil, dur: 4 });
-    if (beamUntil > time) list.push({ kind: 'beam', until: beamUntil, dur: 5 });
-    if (radarUntil > time) list.push({ kind: 'radar', until: radarUntil, dur: 8 });
+    if (magnetUntil > time) list.push({ kind: 'magnet', until: magnetUntil, dur: 6 * pw });
+    if (x2Until > time) list.push({ kind: 'x2', until: x2Until, dur: 10 * pw });
+    if (miniUntil > time) list.push({ kind: 'mini', until: miniUntil, dur: 6 * pw });
+    if (ghostUntil > time) list.push({ kind: 'ghost', until: ghostUntil, dur: 4 * pw });
+    if (beamUntil > time) list.push({ kind: 'beam', until: beamUntil, dur: 5 * pw });
+    if (radarUntil > time) list.push({ kind: 'radar', until: radarUntil, dur: 8 * pw });
     if (rocketShots > 0) list.push({ kind: 'rocket', until: 0, dur: 0 });
     for (var ai = 0; ai < list.length; ai++) {
       var it = list[ai];
@@ -8832,7 +9022,7 @@ var skins = {
     drawText('SKIN', sr.x + sr.w - 24, cy, 10, '#fff3d2', 'rgba(80,36,24,0.75)');
   }
 
-  var SKIN_ORDER = ['default', 'retro', 'pink', 'blackbird', 'vest', 'neon', 'redeyes', 'banhmi', 'ufo', 'ring', 'whale', 'nonla', 'galileo', 'robot', 'jupiter', 'phoenix'];
+  var SKIN_ORDER = ['default', 'retro', 'pink', 'blackbird', 'vest', 'neon', 'nonla', 'redeyes', 'banhmi', 'ufo', 'ring', 'whale', 'galileo', 'robot', 'jupiter', 'phoenix'];
   var SKIN_NAMES = {
     'default': 'Mặc định',
     retro: 'Cổ điển',
@@ -8868,9 +9058,9 @@ var skins = {
   // Story mode: the bird of Odyssey 9, following the Jupiter 2011 incident.
   // Difficulty is picked on each level card. Stars equal the difficulty beaten.
   var DIFFICULTIES = {
-    easy: { key: 'easy', label: 'DỄ', stars: 1, speed: 1.0, gap: 6, hazard: 0.10, keyRate: 1.0, hits: 15, color: '#6bbf4a', edge: '#3f7a2a' },
-    normal: { key: 'normal', label: 'VỪA', stars: 2, speed: 1.3, gap: 12, hazard: 0.20, keyRate: 1.2, hits: 15, color: '#f6a13a', edge: '#7a4a12' },
-    hard: { key: 'hard', label: 'KHÓ', stars: 3, speed: 1.5, gap: 24, hazard: 0.30, keyRate: 1.4, hits: 15, color: '#d64545', edge: '#7a1f1f' }
+    easy:   { key: 'easy',   label: 'DỄ',  stars: 1, speed: 0.95, gap: 8,  hazard: 0.08, keyRate: 0.9,  hits: 18, coinBonus: 10, color: '#3dd68c', edge: '#155e3c' },
+    normal: { key: 'normal', label: 'VỪA', stars: 2, speed: 1.18, gap: 12, hazard: 0.18, keyRate: 1.15, hits: 12, coinBonus: 20, color: '#ff9f43', edge: '#7a3408' },
+    hard:   { key: 'hard',   label: 'KHÓ', stars: 3, speed: 1.38, gap: 22, hazard: 0.28, keyRate: 1.35, hits: 8,  coinBonus: 35, color: '#ff5c6c', edge: '#6e1622' }
   };
   var DIFF_ORDER = ['easy', 'normal', 'hard'];
 
@@ -9033,7 +9223,7 @@ var skins = {
     },
     {
       name: 'Hộp Đen Thứ Hai', chapter: 'CHƯƠNG III — SỰ THẬT', theme: 'bridge',
-      goal: 50, goalEasy: 34, goalHard: 87, speed: 1.26, gap: 146, spawn: 230, hazards: ['vortex', 'satellite', 'plasma'], chance: 0.78, keys: false, noPipes: true, bolts: true,
+      goal: 40, goalEasy: 28, goalHard: 60, speed: 1.26, gap: 146, spawn: 230, hazards: ['vortex', 'satellite', 'plasma'], chance: 0.78, keys: false, noPipes: true, bolts: true,
       intro: ['Hộp đen thứ hai còn một đoạn mã.', 'Bụi ghép nó với băng của Speed.', 'Hai đoạn ghi khớp nhau.', 'Có kẻ đã xoá tên O Algo khỏi danh sách crew.'],
       clear: ['O Algo không phải phi hành đoàn.', 'Ông là người đầu tiên nghe thấy tiếng gầm.'],
       note: 'O Algo đã ở trên tàu trước cả phi hành đoàn.',
@@ -9042,7 +9232,7 @@ var skins = {
     },
     {
       name: 'Mặt Trận Cuối', chapter: 'CHƯƠNG III — SỰ THẬT', theme: 'deep', cameo: 'oalgo',
-      goal: 70, goalEasy: 40, goalHard: 109, speed: 1.30, gap: 144, spawn: 220, hazards: ['vortex', 'meteor', 'storm', 'satellite', 'shards', 'plasma'], chance: 0.82,
+      goal: 52, goalEasy: 34, goalHard: 78, speed: 1.30, gap: 144, spawn: 220, hazards: ['vortex', 'meteor', 'storm', 'satellite', 'shards', 'plasma'], chance: 0.82,
       keys: false, noPipes: true, bolts: true,
       intro: ['Bụi xuống đáy hố đỏ.', 'O Algo đứng đó, còn sống.', 'Keys bay quanh ông, không tấn công.', '"Chúng tôi không phải thứ duy nhất ở đây."'],
       clear: ['O Algo chỉ xuống dưới.', 'Một khối đỏ khổng lồ đang ngủ.', 'Keys chỉ đang chạy trốn nó.', 'Bụi ghi lại tất cả.'],
@@ -9050,7 +9240,7 @@ var skins = {
     },
     {
       name: 'Trang Xé Rời', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'bridge',
-      goal: 18, goalEasy: 14, goalHard: 26, speed: 0.98, gap: 176, spawn: 336, hazards: ['shards'], chance: 0.22, keys: false,
+      goal: 22, goalEasy: 16, goalHard: 30, speed: 1.06, gap: 164, spawn: 336, hazards: ['shards'], chance: 0.22, keys: false,
       intro: ['Bụi lần theo mùi giấy cháy trong khoang khoa học.', 'Dưới tấm bảng điều khiển là một trang giấy bị xé.', 'Nét chữ của Joe, run rẩy.', '"Nó hứa tha cho chúng ta. Chỉ xin một thứ."'],
       clear: ['Bụi giữ mảnh giấy trong túi.', 'Trang còn thiếu nằm dưới hố đỏ.'],
       note: 'Một nửa sự thật đã lộ ra.',
@@ -9488,6 +9678,7 @@ var skins = {
       "PHẦN 2 — HẾT": "PART 2 — END",
       "— CHỜ PHẦN 3 —": "— WAIT FOR PART 3 —",
       "CHÌA KHÓA ĐỎ": "RED KEY",
+      "CHÌA KHÓA ĐỎ NỔI GIẬN!": "THE RED KEY IS ENRAGED!",
       "KHÓA": "LOCKS",
       "PHÁ KHÓA": "LOCK BROKEN",
       "BẪY ĐÃ SẬP!": "IT'S A TRAP!",
@@ -9685,7 +9876,7 @@ var skins = {
     vest: 56,
     neon: 56,
     redeyes: 94,
-    nonla: 141,
+    nonla: 88,
     banhmi: 108,
     ufo: 116,
     ring: 124,
@@ -10544,7 +10735,7 @@ var skins = {
     var topOff = SAFE_TOP * 0.65;
     var bw = Math.min(W - 110, 200);
     var bx = (W - bw) / 2;
-    var by = 126 + topOff;
+    var by = 142 + topOff;
     var bh = 8;
     var goal = Math.max(1, (level && level.goal) || 1);
     var frac = clamp(score / goal, 0, 1);

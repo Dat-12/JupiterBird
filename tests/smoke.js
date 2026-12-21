@@ -916,7 +916,7 @@ assert(dbg.hazards.length === 1 && dbg.hazards[0].x >= dbg.bird.x + 25,
   'beam pushes the hazard away from the bird');
 assert(dbg.stunned === 0, 'beam keeps the bird safe from the deflected hazard');
 
-// Ghost passes through pipes without collecting coins.
+// Ghost passes through pipes and can still collect coins.
 dbg.grantPower('ghost');
 assert(dbg.ghostUntil > dbg.time, 'ghost timer is set');
 dbg.pipes.length = 0;
@@ -929,7 +929,8 @@ dbg.coinPickups.length = 0;
 dbg.coinPickups.push({ x: dbg.bird.x, y: dbg.bird.y, phase: 0 });
 frame();
 assert(dbg.state === 'play' && dbg.stunned === 0, 'ghost passes through pipes');
-assert(dbg.coinPickups.length === 1 && dbg.coins === ghostCoins, 'ghost cannot collect coins');
+assert(dbg.coinPickups.length === 0 &&
+  dbg.coins === ghostCoins + (dbg.x2Until > dbg.time ? 2 : 1), 'ghost can still collect coins');
 dbg.coinPickups.length = 0;
 
 // Mini shrinks the bird.
@@ -1278,7 +1279,7 @@ frame();
 assert(dbg.state === 'play', 'intro card starts the level');
 assert(dbg.level && dbg.level.name === 'Cape Canaveral', 'level one config is active');
 assert(dbg.level.diff === 'easy', 'the selected difficulty is applied');
-assert(Math.abs(dbg.level.speed - 0.9) < 0.001 && dbg.level.gap === 174,
+assert(Math.abs(dbg.level.speed - 0.855) < 0.001 && dbg.level.gap === 172,
   'easy difficulty scales speed and gap');
 assert(dbg.level.keys === false, 'level one has no keys chase');
 assert(drawn.some(s => s.indexOf('MÀN 1/30') !== -1), 'story HUD shows level progress');
@@ -1399,22 +1400,22 @@ tapDiff('easy');
 frame();
 tapStoryStart();
 frame();
-assert(dbg.stamina === 15, 'easy stamina allows fifteen hits');
-assert(dbg.diffHits('easy') === 15 && dbg.diffHits('normal') === 15 &&
-  dbg.diffHits('hard') === 15, 'stamina is 15 on every difficulty');
+assert(dbg.stamina === 18, 'easy stamina allows eighteen hits');
+assert(dbg.diffHits('easy') === 18 && dbg.diffHits('normal') === 12 &&
+  dbg.diffHits('hard') === 8, 'stamina falls as difficulty rises');
 dbg.setGhost(0);
 dbg.pipes.push({ x: dbg.bird.x - 30, gapY: 200, gap: 100, scored: true });
 frame();
-assert(dbg.stamina === 14, 'a real pipe overlap drains one stamina');
+assert(dbg.stamina === 17, 'a real pipe overlap drains one stamina');
 assert(dbg.stunned > 0, 'a pipe overlap stuns the bird on levels without keys');
 dbg.pipes.length = 0;
 dbg.setStun(0);
 dbg.setInvincible(0);
 dbg.hitPipe();
-assert(dbg.stamina === 13, 'a pipe hit costs one stamina');
+assert(dbg.stamina === 16, 'a pipe hit costs one stamina');
 dbg.hitPipe();
-assert(dbg.stamina === 13 && dbg.stunned > 0, 'stun blocks a double stamina hit');
-for (let i = 0; i < 12; i++) {
+assert(dbg.stamina === 16 && dbg.stunned > 0, 'stun blocks a double stamina hit');
+for (let i = 0; i < 15; i++) {
   dbg.setStun(0);
   dbg.setInvincible(0);
   dbg.hitPipe();
@@ -1438,7 +1439,7 @@ for (let i = 0; i < 130; i++) frame();
 tapMode('endless');
 frame();
 assert(dbg.state === 'play' && dbg.level.name === 'Cape Canaveral', 'faint retries the level');
-assert(dbg.stamina === 15, 'a retry refills stamina');
+assert(dbg.stamina === 18, 'a retry refills stamina');
 
 // Hazard-only levels: no pipes, each survived hazard scores.
 let prH = dbg.pauseRect;
@@ -1487,10 +1488,10 @@ dbg.level.hazards = ['satellite'];
 // Pipeless goals scale with difficulty.
 assert(dbg.storyGoal(16, 'easy') === 27 && dbg.storyGoal(16, 'normal') === 45 &&
   dbg.storyGoal(16, 'hard') === 65, 'level 17 goals scale with difficulty');
-assert(dbg.storyGoal(18, 'easy') === 34 && dbg.storyGoal(18, 'normal') === 50 &&
-  dbg.storyGoal(18, 'hard') === 87, 'level 19 goals scale with difficulty');
-assert(dbg.storyGoal(19, 'easy') === 40 && dbg.storyGoal(19, 'normal') === 70 &&
-  dbg.storyGoal(19, 'hard') === 109, 'level 20 goals scale with difficulty');
+assert(dbg.storyGoal(18, 'easy') === 28 && dbg.storyGoal(18, 'normal') === 40 &&
+  dbg.storyGoal(18, 'hard') === 60, 'level 19 goals scale with difficulty');
+assert(dbg.storyGoal(19, 'easy') === 34 && dbg.storyGoal(19, 'normal') === 52 &&
+  dbg.storyGoal(19, 'hard') === 78, 'level 20 goals scale with difficulty');
 assert(dbg.storyGoal(26, 'easy') === 22 && dbg.storyGoal(26, 'normal') === 30 &&
   dbg.storyGoal(26, 'hard') === 48, 'level 27 goals scale with difficulty');
 assert(dbg.storyGoal(27, 'easy') === 24 && dbg.storyGoal(27, 'normal') === 32 &&
@@ -1647,6 +1648,11 @@ assert(dbg.brakeHeld, 'holding Shift engages the brake');
 listeners.keyup({ key: 'Shift' });
 assert(!dbg.brakeHeld, 'releasing Shift lets the bird fly on');
 
+dbg.hazards.length = 0;
+dbg.hazards.push({ type: 'jaw', x: dbg.bird.x + 58 * 0.55, y: dbg.bird.y - 38, r: 58, spin: 0, t: 0.96 });
+frame();
+assert(dbg.state === 'play', 'a closed iron jaw no longer kills 38px from its centre');
+dbg.hazards.length = 0;
 dbg.setInvincible(0);
 dbg.setStun(0);
 dbg.hazards.push({ type: 'jaw', x: dbg.bird.x, y: dbg.bird.y, r: 58, spin: 0, t: 1.0 });
@@ -1681,7 +1687,7 @@ frame();
 assert(dbg.level.name === 'Chìa Khóa Đỏ' && dbg.level.boss === 'key' && dbg.level.redThing === 1,
   'the final level loads the Red Key boss');
 assert(dbg.bossMaxHP === 8 && dbg.bossHP === 8, 'the boss starts with 8 HP on normal');
-assert(dbg.staminaMax === 15, 'the final boss gives 15 stamina on normal');
+assert(dbg.staminaMax === 14, 'the final boss gives 14 stamina on normal');
 assert(Math.abs(dbg.bossKeyWait - 24) < 0.5, 'the golden key drops after 24s on normal');
 const normalSpecs = {
   ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
@@ -1691,7 +1697,7 @@ dbg.setStoryDiff('easy');
 storyRestart(29);
 assert(dbg.bossMaxHP === 5 && Math.abs(dbg.bossKeyWait - 18) < 0.5,
   'easy drops the key sooner and needs fewer hits');
-assert(dbg.staminaMax === 10, 'the final boss gives 10 stamina on easy');
+assert(dbg.staminaMax === 18, 'the final boss gives 18 stamina on easy');
 const easySpecs = {
   ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
   beam: dbg.bossBeamSpec(), pull: dbg.bossPullSpec(), wave: dbg.bossWaveSpec()
@@ -1707,7 +1713,7 @@ dbg.setStoryDiff('hard');
 storyRestart(29);
 assert(dbg.bossMaxHP === 10 && Math.abs(dbg.bossKeyWait - 30) < 0.5,
   'hard has the most HP and the longest key wait');
-assert(dbg.staminaMax === 20, 'the final boss gives 20 stamina on hard');
+assert(dbg.staminaMax === 10, 'the final boss gives 10 stamina on hard');
 const hardSpecs = {
   ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
   beam: dbg.bossBeamSpec(), pull: dbg.bossPullSpec(), wave: dbg.bossWaveSpec()
@@ -1724,7 +1730,7 @@ assert(hardSpecs.rain.waves > normalSpecs.rain.waves &&
   hardSpecs.tentacle.vx < normalSpecs.tentacle.vx &&
   hardSpecs.wave.speed > normalSpecs.wave.speed,
   'every boss skill scales up with difficulty');
-assert(dbg.staminaMax === 20, 'the final boss gives 20 stamina on hard');
+assert(dbg.staminaMax === 10, 'the final boss gives 10 stamina on hard');
 dbg.setStoryDiff('normal');
 storyRestart(29);
 // The boss level never ends by score alone.
@@ -1909,7 +1915,7 @@ dbg.setStun(0);
 dbg.bird.y = 240;
 dbg.bird.vy = 0;
 // The final boss only drops powers that work during the fight.
-const allowedBossPowers = ['shield', 'magnet', 'x2', 'mini', 'ghost'];
+const allowedBossPowers = ['shield', 'mini', 'ghost', 'boost', 'slow'];
 let bossPowerDrops = 0;
 for (let i = 0; i < 200; i++) {
   dbg.powerups.length = 0;
@@ -2023,7 +2029,7 @@ for (let i = 0; i < 330; i++) frame();
 assert(dbg.storyCard.kind === 'clear', 'final clear card appears');
 assert(dbg.storyStars[29] === 2, 'final level records its star');
 assert(dbg.storyEnded, 'finishing the story marks it complete');
-assert(dbg.coins === coinsBeforeEnd + 500, 'finishing the story pays 500 coins');
+assert(dbg.coins === coinsBeforeEnd + 500 + 20, 'finishing the story pays 500 coins plus the clear bonus');
 tapStoryNext();
 frame();
 assert(dbg.storyCard.kind === 'end', 'ending card appears');
