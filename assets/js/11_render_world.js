@@ -914,196 +914,399 @@
   function drawHazard(h) {
     ctx.save();
     if (h.type === 'vortex') {
-      var rot = time * 1.4 + h.phase;
-      ctx.globalAlpha = 0.9;
-      var glow = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, h.r + 34);
-      glow.addColorStop(0, 'rgba(255,120,70,0.28)');
-      glow.addColorStop(1, 'rgba(160,30,20,0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, h.r + 34, 0, Math.PI * 2);
-      ctx.fill();
-      for (var s = 0; s < 4; s++) {
-        ctx.beginPath();
-        ctx.strokeStyle = s % 2 ? '#ff9a52' : '#c9301e';
-        ctx.lineWidth = 6 - s;
-        var rr0 = h.r * (0.3 + s * 0.18);
-        ctx.arc(h.x, h.y, rr0, rot + s, rot + s + Math.PI * 1.35);
-        ctx.stroke();
+      var vr = h.r;
+      var vrot = time * 1.9 + h.phase;
+      ctx.translate(h.x, h.y);
+      // 1. Trường hấp dẫn bẻ cong ánh sáng bên ngoài
+      drawVolumetricGlow(0, 0, vr + 48, 'rgba(255,140,60,0.38)', 'rgba(180,35,35,0.16)', 'rgba(40,5,25,0)');
+      // 2. Các dải xoắn bồi tụ (Accretion disk) bằng bezier + độ dày vuốt nhọn
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var arm = 0; arm < 5; arm++) {
+        var a0 = vrot + arm * (Math.PI * 2 / 5);
+        for (var layer = 0; layer < 2; layer++) {
+          var radIn = vr * (0.34 + layer * 0.10);
+          var radOut = vr * (1.28 - layer * 0.18);
+          var a1 = a0 + 1.55 + layer * 0.35;
+          var x0 = Math.cos(a0) * radOut, y0 = Math.sin(a0) * radOut;
+          var cx1 = Math.cos(a0 + 0.72) * (radOut * 0.84), cy1 = Math.sin(a0 + 0.72) * (radOut * 0.84);
+          var cx2 = Math.cos(a1 - 0.35) * (radIn * 1.65), cy2 = Math.sin(a1 - 0.35) * (radIn * 1.65);
+          var x1 = Math.cos(a1) * radIn, y1 = Math.sin(a1) * radIn;
+          var ag = ctx.createLinearGradient(x0, y0, x1, y1);
+          ag.addColorStop(0, 'rgba(190,40,30,0)');
+          ag.addColorStop(0.5, arm % 2 ? 'rgba(255,130,55,0.52)' : 'rgba(220,55,70,0.48)');
+          ag.addColorStop(1, 'rgba(255,230,175,0.9)');
+          ctx.strokeStyle = ag;
+          ctx.lineWidth = layer === 0 ? 5.5 : 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
+          ctx.stroke();
+        }
       }
-      ctx.fillStyle = '#3a0d0a';
+      ctx.restore();
+      // 3. Chân trời sự kiện (Event Horizon) đen đặc + vành photon sáng chói
+      var coreR = vr * 0.34;
+      ctx.fillStyle = '#07020a';
       ctx.beginPath();
-      ctx.arc(h.x, h.y, h.r * 0.32, 0, Math.PI * 2);
+      ctx.arc(0, 0, coreR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#ff7a3c';
-      ctx.lineWidth = 2;
+      var phG = ctx.createRadialGradient(0, 0, coreR * 0.8, 0, 0, coreR + 6);
+      phG.addColorStop(0, 'rgba(255,245,215,0.95)');
+      phG.addColorStop(0.45, 'rgba(255,145,55,0.65)');
+      phG.addColorStop(1, 'rgba(255,60,20,0)');
+      ctx.strokeStyle = phG;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR + 1.5, 0, Math.PI * 2);
       ctx.stroke();
-      var wPulse = 0.45 + 0.35 * Math.abs(Math.sin(time * 6 + h.phase));
-      ctx.strokeStyle = 'rgba(255,190,120,' + wPulse.toFixed(3) + ')';
-      ctx.fillStyle = 'rgba(255,190,120,' + wPulse.toFixed(3) + ')';
-      ctx.lineWidth = 2;
-      for (var wa = 0; wa < 4; wa++) {
-        var wang = wa * Math.PI / 2 + rot * 0.25;
-        var wca = Math.cos(wang), wsa = Math.sin(wang);
-        var r0 = h.r + 26, r1 = h.r + 13;
+      // 4. Vòng bụi vật chất bị hút chìm vào tâm (thay cho 4 mũi tên que xấu xí!)
+      var dustN = (gfx.particles === 0) ? 4 : 12;
+      for (var di = 0; di < dustN; di++) {
+        var dp = ((time * (0.55 + fxHash(di + h.phase) * 0.5) + fxHash(di * 3.1 + h.phase)) % 1);
+        var dAng = fxHash(di * 7.7 + h.phase) * Math.PI * 2 + vrot * 0.5 + (1 - dp) * 2.2;
+        var dRad = coreR + (1 - dp) * (vr * 1.45);
+        var dx0 = Math.cos(dAng) * dRad, dy0 = Math.sin(dAng) * dRad;
+        var dx1 = Math.cos(dAng + 0.16) * (dRad - 7), dy1 = Math.sin(dAng + 0.16) * (dRad - 7);
+        ctx.strokeStyle = 'rgba(255,210,145,' + (Math.sin(dp * Math.PI) * 0.78).toFixed(3) + ')';
+        ctx.lineWidth = 1.2 + dp * 1.4;
         ctx.beginPath();
-        ctx.moveTo(h.x + wca * r0, h.y + wsa * r0);
-        ctx.lineTo(h.x + wca * r1, h.y + wsa * r1);
+        ctx.moveTo(dx0, dy0);
+        ctx.lineTo(dx1, dy1);
         ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(h.x + wca * (r1 - 6), h.y + wsa * (r1 - 6));
-        ctx.lineTo(h.x + wca * r1 + wsa * 4, h.y + wsa * r1 - wca * 4);
-        ctx.lineTo(h.x + wca * r1 - wsa * 4, h.y + wsa * r1 + wca * 4);
-        ctx.closePath();
-        ctx.fill();
       }
+      // 5. Vòng gợn lực hút mờ (không phải mũi tên!)
+      var ringP = (time * 0.85 + h.phase) % 1;
+      ctx.strokeStyle = 'rgba(255,175,110,' + ((1 - ringP) * 0.36).toFixed(3) + ')';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, vr * (1.45 - ringP * 0.95), 0, Math.PI * 2);
+      ctx.stroke();
     } else if (h.type === 'meteor') {
       ctx.translate(h.x, h.y);
       var mrot = time * 2.2 + h.phase;
-      ctx.fillStyle = 'rgba(255,150,60,0.5)';
+      // 1. Plasma tail cone: multi-stop #fff7d6 → #ff9b38 → #d9301e → smoke fade.
+      var tg = ctx.createLinearGradient(h.r * 0.6, 0, h.r + 58, 0);
+      tg.addColorStop(0, 'rgba(255,247,214,0.95)');
+      tg.addColorStop(0.3, 'rgba(255,155,56,0.72)');
+      tg.addColorStop(0.62, 'rgba(217,48,30,0.45)');
+      tg.addColorStop(1, 'rgba(120,110,110,0)');
+      ctx.fillStyle = tg;
       ctx.beginPath();
-      ctx.moveTo(h.r, -h.r * 0.6);
-      ctx.lineTo(h.r + 34, -h.r * 0.2);
-      ctx.lineTo(h.r + 26, h.r * 0.7);
+      ctx.moveTo(h.r * 0.55, -h.r * 0.75);
+      ctx.quadraticCurveTo(h.r + 34, -h.r * 0.28, h.r + 58, -h.r * 0.06);
+      ctx.lineTo(h.r + 58, h.r * 0.06);
+      ctx.quadraticCurveTo(h.r + 34, h.r * 0.28, h.r * 0.55, h.r * 0.75);
       ctx.closePath();
       ctx.fill();
-      ctx.rotate(mrot);
-      ctx.fillStyle = '#6b4a3a';
-      ctx.strokeStyle = '#2e1a12';
-      ctx.lineWidth = 2;
+      // 2. Bow shock: hot curved arc at the nose (travel direction: left).
+      drawVolumetricGlow(-h.r * 0.85, 0, h.r * 0.85, 'rgba(255,244,214,0.5)', 'rgba(255,150,60,0.28)', 'rgba(120,30,10,0)');
+      ctx.strokeStyle = 'rgba(255,240,200,0.75)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      for (var k = 0; k < 7; k++) {
-        var a = k * Math.PI * 2 / 7;
-        var rad = h.r * (0.85 + 0.25 * Math.sin(k * 2.3));
-        if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      }
-      ctx.closePath();
-      ctx.fill();
+      ctx.arc(-h.r * 0.5, 0, h.r * 0.95, Math.PI * 0.62, Math.PI * 1.38);
       ctx.stroke();
-      ctx.fillStyle = '#ffb04a';
-      ctx.beginPath();
-      ctx.arc(-h.r * 0.25, -h.r * 0.2, h.r * 0.28, 0, Math.PI * 2);
-      ctx.fill();
+      // 3. Ember sparks trailing behind (fixed seeds, zero allocation).
+      var emN = (gfx.particles === 0) ? 4 : 9;
+      for (var em = 0; em < emN; em++) {
+        var ep = (time * (0.9 + fxHash(em * 3.3 + h.phase) * 0.8) + fxHash(em * 7.1)) % 1;
+        var ex = h.r * 0.4 + ep * (h.r + 52);
+        var ey = (fxHash(em * 5.9 + h.phase) - 0.5) * h.r * 1.1 * (1 - ep * 0.4);
+        ctx.fillStyle = 'rgba(255,' + Math.round(150 + 90 * (1 - ep)) + ',60,' + (0.75 * (1 - ep)).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 1.6 - ep, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 4. Basalt body rotating: lit polygon + glowing lava cracks.
+      ctx.save();
+      ctx.rotate(mrot);
+      var mpts = [];
+      for (var k = 0; k < 7; k++) {
+        var ma = k * Math.PI * 2 / 7;
+        var mrad = h.r * (0.99 + 0.13 * Math.sin(k * 2.3 + h.phase));
+        mpts.push([Math.cos(ma) * mrad, Math.sin(ma) * mrad]);
+      }
+      drawLitPolygon(mpts, '#8d7a68', '#5a4234', '#241410', 'rgba(255,170,90,0.6)', '#2e1a12');
+      for (var cr = 0; cr < 3; cr++) {
+        var c1x = (fxHash(cr * 11.3 + h.phase) - 0.5) * h.r;
+        var c1y = (fxHash(cr * 17.7 + h.phase) - 0.5) * h.r;
+        var c2x = c1x + (fxHash(cr * 4.9) - 0.5) * h.r * 0.9;
+        var c2y = c1y + (fxHash(cr * 8.3) - 0.5) * h.r * 0.9;
+        drawElectricArc(c1x, c1y, c2x, c2y, 4, h.r * 0.16, cr * 3.1 + h.phase,
+          cr % 2 ? '#ffe49a' : '#ff8d2b', 'rgba(255,141,43,0.35)', 1.4);
+      }
+      ctx.restore();
     } else if (h.type === 'diagbolt') {
       var cyc = h.t % 2.4;
-      if (cyc < 1.0) {
-        var active = cyc >= 0.9;
-        var alpha = active ? 1 : (0.25 + 0.3 * Math.abs(Math.sin(time * 18)));
-        ctx.globalAlpha = alpha;
-        var bx = h.slantX || 0;
-        for (var pass = 0; pass < 2; pass++) {
+      var bx = h.slantX || 0;
+      if (cyc < 0.9) {
+        // Charge phase: faint flickering plasma path + 6 converging charge
+        // motes so the player reads 100% of the coming bolt line.
+        var ca = 0.18 + 0.22 * Math.abs(Math.sin(time * 18));
+        ctx.strokeStyle = 'rgba(140,205,255,' + ca.toFixed(3) + ')';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(h.x, 0);
+        ctx.lineTo(h.x + bx, FLOOR);
+        ctx.stroke();
+        var moteN = (gfx.particles === 0) ? 3 : 6;
+        for (var mi = 0; mi < moteN; mi++) {
+          var mp = ((time * 1.3 + mi / moteN) % 1);
+          var mx = h.x + bx * mp;
+          var my = FLOOR * mp;
+          ctx.fillStyle = 'rgba(190,235,255,' + (Math.sin(mp * Math.PI) * 0.8).toFixed(3) + ')';
           ctx.beginPath();
-          var segs = 9;
-          for (var q = 0; q <= segs; q++) {
-            var yy = q * FLOOR / segs;
-            var xx = h.x + bx * q / segs;
-            if (q > 0 && q < segs) {
-              xx += (q % 2 ? -1 : 1) * (active ? 9 : 4) * Math.sin(q * 2.1 + h.phase);
-            }
-            if (q === 0) ctx.moveTo(xx, yy);
-            else ctx.lineTo(xx, yy);
-          }
-          // wide soft pass instead of shadowBlur (cheaper on mobile canvas)
-          ctx.strokeStyle = active
-            ? (pass === 0 ? 'rgba(122,212,255,0.35)' : '#eaf6ff')
-            : (pass === 0 ? 'rgba(122,212,255,0.18)' : '#9fd8ff');
-          ctx.lineWidth = pass === 0 ? (active ? 10 : 6) : (active ? 4 : 2);
+          ctx.arc(mx, my, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawVolumetricGlow(h.x, 6, 14, 'rgba(200,240,255,0.4)', 'rgba(90,180,255,0.18)', 'rgba(20,60,120,0)');
+      } else if (cyc < 1.0) {
+        // Strike phase: 3-layer main bolt + fractal branches + burst glows.
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        var segs = 14;
+        var pxs = [], pys = [];
+        for (var q = 0; q <= segs; q++) {
+          var uu = q / segs;
+          var xx = h.x + bx * uu;
+          if (q > 0 && q < segs) xx += (fxHash(q * 17.3 + h.phase + Math.floor(time * 40)) - 0.5) * 30;
+          pxs.push(xx);
+          pys.push(FLOOR * uu);
+        }
+        var layers = [['rgba(150,110,255,0.28)', 15], ['rgba(110,190,255,0.5)', 7], ['#f4fbff', 2.4]];
+        for (var ly = 0; ly < 3; ly++) {
+          ctx.beginPath();
+          ctx.moveTo(pxs[0], pys[0]);
+          for (var lq = 1; lq <= segs; lq++) ctx.lineTo(pxs[lq], pys[lq]);
+          ctx.strokeStyle = layers[ly][0];
+          ctx.lineWidth = layers[ly][1];
+          ctx.lineCap = 'round';
           ctx.stroke();
         }
-        ctx.globalAlpha = 1;
+        for (var br = 0; br < 3; br++) {
+          var bq = 5 + br * 3;
+          drawElectricArc(pxs[bq], pys[bq],
+            pxs[bq] + (fxHash(br * 3.7 + h.phase) - 0.5) * 70, pys[bq] + 30,
+            4, 10, br * 5.1 + h.phase, 'rgba(200,235,255,0.7)', 'rgba(140,110,255,0.25)', 1.2);
+        }
+        drawVolumetricGlow(h.x, 6, 22, 'rgba(220,245,255,0.75)', 'rgba(120,180,255,0.35)', 'rgba(30,60,140,0)');
+        drawVolumetricGlow(h.x + bx, FLOOR - 4, 24, 'rgba(230,250,255,0.8)', 'rgba(130,190,255,0.4)', 'rgba(30,60,140,0)');
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.restore();
       }
     } else if (h.type === 'plasma') {
       var flick = 0.55 + 0.45 * Math.abs(Math.sin(time * 16 + h.phase));
-      ctx.setLineDash([3, 6]);
-      ctx.strokeStyle = 'rgba(150,225,255,' + (0.35 + 0.3 * flick).toFixed(2) + ')';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, PLASMA_R + 12, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // Jagged arcs crackle out of the core.
-      for (var pa = 0; pa < 4; pa++) {
-        var pang = time * 4 + pa * Math.PI / 2 + h.phase;
-        var pj = PLASMA_R + 3 + (pa % 2) * 4;
+      drawVolumetricGlow(h.x, h.y, PLASMA_R + 22, 'rgba(220,250,255,0.6)', 'rgba(70,190,255,0.28)', 'rgba(0,40,120,0)');
+      // Two counter-rotating tilted magnetic rings (front bright, back faint).
+      for (var mg = 0; mg < 2; mg++) {
+        var mAng = time * (mg === 0 ? 2.1 : -2.6) + h.phase + mg * 2;
+        ctx.save();
+        ctx.translate(h.x, h.y);
+        ctx.rotate(mg === 0 ? 0.55 : -0.55);
+        ctx.strokeStyle = 'rgba(190,240,255,' + (0.28 + 0.34 * flick).toFixed(2) + ')';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(h.x + Math.cos(pang) * pj, h.y + Math.sin(pang) * pj);
-        ctx.lineTo(h.x + Math.cos(pang + 0.30) * (pj + 6), h.y + Math.sin(pang + 0.30) * (pj + 6));
-        ctx.lineTo(h.x + Math.cos(pang - 0.12) * (pj + 11), h.y + Math.sin(pang - 0.12) * (pj + 11));
-        ctx.strokeStyle = pa % 2 ? '#bff4ff' : '#7ad8ff';
-        ctx.lineWidth = 1.5;
+        ctx.ellipse(0, 0, PLASMA_R + 9, (PLASMA_R + 9) * 0.36, mAng, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
       }
-      ctx.globalAlpha = 0.22 + 0.38 * flick;
-      ctx.fillStyle = '#7ad8ff';
+      // 3–4 live arcs crackling along the sphere.
+      for (var pa = 0; pa < 4; pa++) {
+        var pang = time * 3.2 + pa * Math.PI / 2 + h.phase;
+        drawElectricArc(h.x + Math.cos(pang) * PLASMA_R * 0.55, h.y + Math.sin(pang) * PLASMA_R * 0.55,
+          h.x + Math.cos(pang + 1.1) * (PLASMA_R + 2), h.y + Math.sin(pang + 1.1) * (PLASMA_R + 2),
+          5, 5, pa * 2.9 + h.phase, pa % 2 ? '#bff4ff' : '#7ad8ff', 'rgba(122,216,255,0.3)', 1.5);
+      }
+      // Layered thermal core: electric-blue rim → pale white-blue → hot center.
+      var core = ctx.createRadialGradient(h.x, h.y, 1, h.x, h.y, PLASMA_R);
+      core.addColorStop(0, '#ffffff');
+      core.addColorStop(0.35, '#e6fcff');
+      core.addColorStop(0.72, '#8fe0ff');
+      core.addColorStop(1, 'rgba(70,200,255,0.25)');
+      ctx.fillStyle = core;
       ctx.beginPath();
-      ctx.arc(h.x, h.y, PLASMA_R + 7, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y, PLASMA_R, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#e8fbff';
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, PLASMA_R * 0.55, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#9fe6ff';
+      ctx.strokeStyle = '#46c8ff';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(h.x, h.y, PLASMA_R, 0, Math.PI * 2);
       ctx.stroke();
     } else if (h.type === 'storm') {
-      ctx.fillStyle = 'rgba(120,70,200,0.12)';
-      ctx.strokeStyle = 'rgba(190,140,255,0.45)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(h.x, h.y, 70, 110, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      for (var t = 0; t < 3; t++) {
-        var aa = time * 1.5 + t * Math.PI * 2 / 3 + h.phase;
+      ctx.translate(h.x, h.y);
+      var flashS = Math.pow(Math.max(0, Math.sin(time * 3.7 + h.phase * 2.1)), 14);
+      // 1. Vùng khí quyển nhiễm điện lớn (không có viền elip cứng!)
+      drawVolumetricGlow(0, 0, 118,
+        flashS > 0.2 ? 'rgba(195,165,255,0.42)' : 'rgba(120,70,210,0.24)',
+        'rgba(55,28,125,0.14)', 'rgba(15,8,40,0)');
+      // 2. Các cuộn mây siêu bão xếp tầng theo hình cột giông
+      var puffs = (gfx.particles === 0) ? 7 : 13;
+      for (var sp = 0; sp < puffs; sp++) {
+        var frac = sp / (puffs - 1) - 0.5;
+        var sw = 48 + Math.sin(sp * 1.9 + h.phase) * 16 + (1 - Math.abs(frac) * 1.4) * 18;
+        var sh = 24 + fxHash(sp * 5.3 + h.phase) * 14;
+        var px = Math.sin(time * (0.9 + fxHash(sp) * 0.5) + sp * 1.7 + h.phase) * 18;
+        var py = frac * 175;
+        var cg = ctx.createRadialGradient(px - sw * 0.2, py - sh * 0.3, 2, px, py, sw);
+        var lit = 0.08 + flashS * 0.42 * (1 - Math.abs(frac));
+        cg.addColorStop(0, sp % 3 === 0
+          ? 'rgba(' + Math.round(165 + lit * 90) + ',' + Math.round(125 + lit * 110) + ',255,0.40)'
+          : 'rgba(' + Math.round(62 + lit * 110) + ',' + Math.round(42 + lit * 80) + ',128,0.52)');
+        cg.addColorStop(0.55, 'rgba(38,22,82,0.32)');
+        cg.addColorStop(1, 'rgba(18,10,42,0)');
+        ctx.fillStyle = cg;
         ctx.beginPath();
-        ctx.strokeStyle = 'rgba(210,170,255,0.55)';
-        ctx.lineWidth = 1.5;
-        ctx.arc(h.x + Math.cos(aa) * 34, h.y + Math.sin(aa) * 56, 8, aa, aa + 2.4);
+        ctx.arc(px, py, sw, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 3. Mắt bão xoáy dọc ở tâm cột giông
+      for (var swi = 0; swi < 4; swi++) {
+        var sa = time * 2.4 + swi * Math.PI / 2 + h.phase;
+        var srY = Math.sin(sa) * 58;
+        var srX = Math.cos(sa) * 34;
+        ctx.strokeStyle = 'rgba(215,185,255,' + (0.28 + 0.24 * flashS).toFixed(3) + ')';
+        ctx.lineWidth = 2.2 - swi * 0.3;
+        ctx.beginPath();
+        ctx.arc(srX * 0.2, srY * 0.3, 22 + swi * 9, sa, sa + 1.45);
         ctx.stroke();
+      }
+      // 4. Vệt gió ion & mưa tích điện nghiêng theo luồng bão
+      var streaks = (gfx.particles === 0) ? 5 : 14;
+      ctx.lineCap = 'round';
+      for (var rk = 0; rk < streaks; rk++) {
+        var rp = (time * (1.8 + fxHash(rk + 9) * 1.1) + fxHash(rk * 4.2 + h.phase)) % 1;
+        var rx0 = (fxHash(rk * 2.7 + h.phase) - 0.5) * 105;
+        var ry0 = -98 + rp * 196;
+        ctx.strokeStyle = 'rgba(200,175,255,' + (Math.sin(rp * Math.PI) * 0.42).toFixed(3) + ')';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(rx0, ry0);
+        ctx.lineTo(rx0 - 12, ry0 + 18);
+        ctx.stroke();
+      }
+      // 5. Tia sét nhánh nội bộ chớp ngẫu nhiên giữa các tầng mây
+      var boltBeat = Math.floor(time * 5 + h.phase * 3);
+      if (fxHash(boltBeat * 9.1) > 0.52 || flashS > 0.15) {
+        var bx0 = (fxHash(boltBeat + 1) - 0.5) * 44;
+        var by0 = -78 + fxHash(boltBeat + 2) * 32;
+        var bx1 = (fxHash(boltBeat + 3) - 0.5) * 46;
+        var by1 = 44 + fxHash(boltBeat + 4) * 38;
+        drawElectricArc(bx0, by0, bx1, by1, 8, 16, boltBeat * 3.7,
+          'rgba(248,238,255,0.95)', 'rgba(170,115,255,0.38)', 2.1);
+        drawElectricArc((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, bx1 + (fxHash(boltBeat + 5) - 0.5) * 52, by1 - 24,
+          4, 9, boltBeat * 5.2, 'rgba(225,205,255,0.75)', 'rgba(145,90,255,0.22)', 1.2);
       }
     } else if (h.type === 'satellite') {
       ctx.translate(h.x, h.y);
       ctx.rotate(Math.sin(h.t * 0.8 + h.phase) * 0.35);
-      ctx.fillStyle = '#3d4a63';
-      ctx.strokeStyle = '#18202e';
-      ctx.lineWidth = 2;
-      rr(-11, -9, 22, 18, 4);
+      // Two solar wings with a slight perspective tilt + photovoltaic grid.
+      for (var w2 = 0; w2 < 2; w2++) {
+        var wx = w2 ? 13 : -35;
+        ctx.save();
+        ctx.transform(1, 0, w2 ? 0.06 : -0.06, 1, 0, 0);
+        var pg = ctx.createLinearGradient(wx, -6, wx + 22, 6);
+        pg.addColorStop(0, '#1d3a6e');
+        pg.addColorStop(0.5, '#2c5aa8');
+        pg.addColorStop(1, '#132748');
+        ctx.fillStyle = pg;
+        ctx.fillRect(wx, -6, 22, 12);
+        ctx.strokeStyle = '#0d1730';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(wx + 11, -6); ctx.lineTo(wx + 11, 6);
+        ctx.moveTo(wx, 0); ctx.lineTo(wx + 22, 0);
+        ctx.stroke();
+        // Starlight sheen sweeping diagonally across the panel.
+        var shp = (time * 0.7 + h.phase + w2 * 0.4) % 1;
+        var sheen = ctx.createLinearGradient(wx, -6, wx + 22, 6);
+        sheen.addColorStop(0, 'rgba(190,220,255,0)');
+        sheen.addColorStop(clamp(shp, 0.05, 0.95), 'rgba(190,220,255,0.35)');
+        sheen.addColorStop(1, 'rgba(190,220,255,0)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(wx, -6, 22, 12);
+        // One burnt/broken corner on the right wing.
+        if (w2) {
+          ctx.fillStyle = '#0b0d14';
+          ctx.beginPath();
+          ctx.moveTo(wx + 22, -6);
+          ctx.lineTo(wx + 15, -6);
+          ctx.lineTo(wx + 22, -1);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.strokeStyle = '#43507a';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(wx, -6, 22, 12);
+        ctx.restore();
+      }
+      // Chamfered alloy bus wrapped in gold MLI foil, scratched steel face.
+      var bg2 = ctx.createLinearGradient(-11, -9, 11, 9);
+      bg2.addColorStop(0, '#d8a83c');
+      bg2.addColorStop(0.45, '#a5761f');
+      bg2.addColorStop(0.75, '#6e4d12');
+      bg2.addColorStop(1, '#3d2a08');
+      ctx.fillStyle = bg2;
+      ctx.strokeStyle = '#241703';
+      ctx.lineWidth = 1.6;
+      rr(-11, -9, 22, 18, 3);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#5b6f9a';
-      ctx.fillRect(-34, -5, 20, 10);
-      ctx.fillRect(14, -5, 20, 10);
-      ctx.strokeRect(-34, -5, 20, 10);
-      ctx.strokeRect(14, -5, 20, 10);
-      ctx.strokeStyle = 'rgba(150,200,255,0.7)';
-      ctx.lineWidth = 1;
-      for (var p = -31; p < -14; p += 6) {
+      ctx.strokeStyle = 'rgba(60,40,8,0.5)';
+      ctx.lineWidth = 0.8;
+      for (var fl = -7; fl < 9; fl += 4) {
         ctx.beginPath();
-        ctx.moveTo(p, -5);
-        ctx.lineTo(p, 5);
+        ctx.moveTo(-10, fl);
+        ctx.lineTo(10, fl + 2);
         ctx.stroke();
       }
-      for (var p2 = 17; p2 < 34; p2 += 6) {
-        ctx.beginPath();
-        ctx.moveTo(p2, -5);
-        ctx.lineTo(p2, 5);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#ffcf6b';
-      ctx.beginPath();
-      ctx.arc(0, -9, 3, Math.PI, Math.PI * 2);
+      var sg2 = ctx.createLinearGradient(-6, -4, 6, 6);
+      sg2.addColorStop(0, '#9aa7bf');
+      sg2.addColorStop(0.5, '#5d6b87');
+      sg2.addColorStop(1, '#39445c');
+      ctx.fillStyle = sg2;
+      rr(-5, -3, 10, 8, 1.5);
       ctx.fill();
+      // Parabolic antenna dish on top.
+      ctx.fillStyle = '#c7d2e6';
+      ctx.strokeStyle = '#2a3448';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, -9, 6, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#8b98b0';
+      ctx.beginPath();
+      ctx.moveTo(0, -9);
+      ctx.lineTo(0, -14);
+      ctx.stroke();
+      // Red blinking beacon + small halo.
+      var blink = 0.5 + 0.5 * Math.sin(time * 7 + h.phase);
+      if (blink > 0.55 && !(typeof gfx !== 'undefined' && gfx.glow === 0)) {
+        drawVolumetricGlow(4, -9, 9, 'rgba(255,90,80,0.5)', 'rgba(180,30,25,0.2)', 'rgba(60,5,5,0)');
+      }
+      ctx.fillStyle = 'rgba(255,80,70,' + (0.35 + 0.65 * blink).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(4, -9, 2, 0, Math.PI * 2);
+      ctx.fill();
+      // Tiny spark snapping from the broken frame.
+      if (fxHash(Math.floor(time * 3) + h.phase) > 0.5) {
+        drawElectricArc(13, -6, 21, -3, 4, 3, h.phase,
+          'rgba(255,240,190,0.85)', 'rgba(255,190,90,0.3)', 1.1);
+      }
     } else if (h.type === 'ring') {
-      // 3D steel portal (tilted ellipse): back half is drawn before the bird,
-      // front half is drawn after the bird by drawRingFront().
+      // 3D titanium acceleration gate: back half here, front half in
+      // drawRingFront() so the bird flies through the middle.
       var rx = h.rx || 18;
       ctx.translate(h.x, h.y);
       if (!h.threaded) {
+        // Ultra-thin gate membrane + breathing center mark.
         ctx.save();
+        ctx.fillStyle = 'rgba(158,234,255,0.06)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 0.92, h.r * 0.94, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.strokeStyle = 'rgba(158,234,255,' + (0.28 + 0.16 * Math.sin(time * 7)).toFixed(2) + ')';
         ctx.lineWidth = 2;
         ctx.setLineDash([4, 4]);
@@ -1111,19 +1314,38 @@
         ctx.moveTo(-rx - 14, 0);
         ctx.lineTo(rx + 14, 0);
         ctx.stroke();
+        ctx.setLineDash([]);
         ctx.restore();
       }
       ctx.save();
       ctx.scale((rx + 18) / (h.r + 18), 1);
       drawGlow('cyan', 0, 0, h.r + 18, h.threaded ? 0.85 : 0.2);
       ctx.restore();
-      for (var rb = 0; rb < 3; rb++) {
+      // 4-layer titanium body (back half).
+      var colB = h.threaded ? ['#2d6b7a', '#6ad4ea', '#c9f6ff'] : ['#2f3b52', '#5d6f95', '#93a8cc'];
+      for (var rb = 0; rb < 4; rb++) {
         ctx.beginPath();
-        ctx.lineWidth = 11 - rb * 3.5;
-        ctx.strokeStyle = h.threaded
-          ? ['#2d6b7a', '#6ad4ea', '#c9f6ff'][rb]
-          : ['#344059', '#6e80a8', '#9eb2d1'][rb];
+        ctx.lineWidth = 12 - rb * 2.6;
+        ctx.strokeStyle = colB[rb];
         ctx.ellipse(0, 0, rx, h.r, 0, -Math.PI / 2, Math.PI / 2);
+        ctx.stroke();
+      }
+      // Moving cyan/gold energy line hugging the inner rim.
+      var ea = -Math.PI / 2 + ((time * 1.6 + h.phase) % 1) * Math.PI;
+      ctx.strokeStyle = (Math.floor(time * 2 + h.phase) % 2) ? 'rgba(90,230,255,0.85)' : 'rgba(255,205,90,0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 0.88, h.r * 0.9, 0, ea - 0.3, ea + 0.3);
+      ctx.stroke();
+      // Glowing anchor studs top and bottom.
+      for (var an = 0; an < 2; an++) {
+        var ay = an ? h.r * 0.98 : -h.r * 0.98;
+        ctx.fillStyle = h.threaded ? '#c9f6ff' : '#b9c8e6';
+        ctx.beginPath();
+        ctx.arc(0, ay, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#33405a';
+        ctx.lineWidth = 1;
         ctx.stroke();
       }
     } else if (h.type === 'jaw') {
@@ -1134,6 +1356,7 @@
       var warn = jw >= 0.7 && jw < 0.95;
       ctx.translate(h.x, h.y);
       if (warn) {
+        // Red LED strobe + tiny sparks while winding up.
         ctx.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(time * 22));
         ctx.strokeStyle = '#ff5a4d';
         ctx.lineWidth = 2;
@@ -1141,6 +1364,8 @@
         ctx.arc(0, 0, h.r + 12, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
+        drawElectricArc(h.r * 0.7, -h.r * 0.5, h.r + 10, -h.r * 0.9, 3, 4, time * 9,
+          'rgba(255,220,150,0.9)', 'rgba(255,120,60,0.4)', 1.2);
       }
       drawGlow('dangerRed', 0, 0, h.r + 22, warn ? 1 : 0.55);
 
@@ -1148,14 +1373,18 @@
       var tipX = -h.r * 1.5;
       var openAng = 0.06 + jawOpen * 0.4;
 
-      // Dark throat behind the fangs.
-      ctx.fillStyle = '#1a0508';
+      // Deep furnace throat: dark pit + red-orange core lighting the fangs.
+      ctx.fillStyle = '#14030a';
       ctx.beginPath();
       ctx.ellipse(-h.r * 0.55, 0, h.r * 0.95, 6 + jawOpen * h.r * 0.45, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(200,40,40,' + (0.25 + jawOpen * 0.25).toFixed(2) + ')';
+      var fg2 = ctx.createRadialGradient(-h.r * 0.75, 0, 1, -h.r * 0.55, 0, h.r * 0.8);
+      fg2.addColorStop(0, 'rgba(255,150,60,' + (0.4 + jawOpen * 0.3).toFixed(2) + ')');
+      fg2.addColorStop(0.55, 'rgba(200,40,40,0.3)');
+      fg2.addColorStop(1, 'rgba(60,8,12,0)');
+      ctx.fillStyle = fg2;
       ctx.beginPath();
-      ctx.ellipse(-h.r * 0.55, 0, h.r * 0.6, 2 + jawOpen * h.r * 0.22, 0, 0, Math.PI * 2);
+      ctx.ellipse(-h.r * 0.55, 0, h.r * 0.75, 3 + jawOpen * h.r * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
 
       for (var jh = 0; jh < 2; jh++) {
@@ -1163,26 +1392,72 @@
         ctx.translate(hingeX, 0);
         if (jh) ctx.scale(1, -1);
         ctx.rotate(openAng);
-        // Metal plate from the hinge to the front tip.
-        ctx.fillStyle = jh ? '#6f7d99' : '#8b99b5';
-        ctx.strokeStyle = '#232c40';
+        // Faceted industrial steel plate with a strengthening rib.
+        var jg = ctx.createLinearGradient(0, -19, 0, 5);
+        jg.addColorStop(0, jh ? '#5d6a84' : '#7b8aa8');
+        jg.addColorStop(0.55, jh ? '#46506a' : '#5d6a88');
+        jg.addColorStop(1, '#2b3348');
+        ctx.fillStyle = jg;
+        ctx.strokeStyle = '#1c2334';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(2, -9);
-        ctx.quadraticCurveTo(-h.r * 0.75, -18, tipX - hingeX, -7);
+        ctx.lineTo(-h.r * 0.35, -19);
+        ctx.lineTo(-h.r * 0.85, -13);
+        ctx.lineTo(tipX - hingeX, -7);
         ctx.lineTo(tipX - hingeX, 3);
-        ctx.quadraticCurveTo(-h.r * 0.7, -2, 2, 5);
+        ctx.lineTo(-h.r * 0.7, -2);
+        ctx.lineTo(2, 5);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        // Five fangs along the biting edge.
-        ctx.fillStyle = '#eef4ff';
+        // Yellow/black hazard stripes along the outer edge.
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(-h.r * 0.4, -17.5);
+        ctx.lineTo(-h.r * 0.8, -12);
+        ctx.lineTo(tipX - hingeX, -6);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(20,16,10,0.85)';
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = '#e8b93a';
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Hydraulic piston stretching with jawOpen.
+        var pl = 9 + jawOpen * 5;
+        ctx.strokeStyle = '#71809c';
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.moveTo(-3, -10);
+        ctx.lineTo(-3 - pl * 0.55, -13);
+        ctx.stroke();
+        ctx.strokeStyle = '#a9b6d0';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-3 - pl * 0.5, -13);
+        ctx.lineTo(-3 - pl, -15);
+        ctx.stroke();
+        // Titan saw fangs with lit + shaded faces.
         for (var jt = 0; jt < 5; jt++) {
           var jtx = 4 - jt * h.r * 0.28;
+          var jty = 10.5 - Math.abs(jt - 2) * 1.6;
+          ctx.fillStyle = '#e8eefc';
+          ctx.strokeStyle = '#9aa8c4';
+          ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.moveTo(jtx - 5, -1.5);
           ctx.lineTo(jtx + 5, -1.5);
-          ctx.lineTo(jtx, 10.5 - Math.abs(jt - 2) * 1.6);
+          ctx.lineTo(jtx, jty);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.8)';
+          ctx.beginPath();
+          ctx.moveTo(jtx - 5, -1.5);
+          ctx.lineTo(jtx, jty);
+          ctx.lineTo(jtx, -1.5);
           ctx.closePath();
           ctx.fill();
         }
@@ -1205,7 +1480,22 @@
       ctx.arc(hingeX, -h.r * 0.17, 2.2, 0, Math.PI * 2);
       ctx.arc(hingeX, h.r * 0.17, 2.2, 0, Math.PI * 2);
       ctx.fill();
+      // Soft steam-wave ring right after the snap.
+      if (jw >= 1.25 && jw < 1.5) {
+        var wp = (jw - 1.25) / 0.25;
+        ctx.strokeStyle = 'rgba(230,245,255,' + ((1 - wp) * 0.4).toFixed(3) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(tipX * 0.4, 0, h.r * (0.6 + wp * 0.9), 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (h.type === 'shards') {
+      // Faint orbital dust ring linking the 3 shards.
+      ctx.strokeStyle = 'rgba(190,225,255,0.14)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, shardDist(h), 0, Math.PI * 2);
+      ctx.stroke();
       for (var i2 = 0; i2 < 3; i2++) {
         var ang = h.spin + i2 * Math.PI * 2 / 3;
         var sx = h.x + Math.cos(ang) * shardDist(h);
@@ -1213,18 +1503,20 @@
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(ang * 2);
-        ctx.fillStyle = '#8d7a6a';
-        ctx.strokeStyle = '#3a2c22';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        for (var v = 0; v < 5; v++) {
-          var va = v * Math.PI * 2 / 5;
-          var vr = 11 * (0.75 + 0.3 * Math.sin(v * 3.1 + i2));
-          if (v === 0) ctx.moveTo(Math.cos(va) * vr, Math.sin(va) * vr);
-          else ctx.lineTo(Math.cos(va) * vr, Math.sin(va) * vr);
+        var spts = [];
+        for (var v = 0; v < 7; v++) {
+          var va = v * Math.PI * 2 / 7;
+          var svr = 11 * (0.8 + 0.28 * Math.sin(v * 3.1 + i2 * 2));
+          spts.push([Math.cos(va) * svr, Math.sin(va) * svr]);
         }
-        ctx.closePath();
-        ctx.fill();
+        drawLitPolygon(spts, '#a99a8a', '#6d5c4e', '#2f241c', 'rgba(190,235,255,0.55)', '#3a2c22');
+        // Ice/cyan crystal streak inside each shard.
+        ctx.strokeStyle = 'rgba(140,225,255,0.6)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-4, 3);
+        ctx.lineTo(2, -1);
+        ctx.lineTo(5, -4);
         ctx.stroke();
         ctx.restore();
       }
@@ -1237,16 +1529,24 @@
     var rx = h.rx || 18;
     ctx.save();
     ctx.translate(h.x, h.y);
-    // Front half of the 3D ring, drawn over the bird for depth.
-    for (var rb = 0; rb < 3; rb++) {
+    if (h.threaded) {
+      // Aurora burst while the bird threads the gate.
+      drawVolumetricGlow(0, 0, rx + 26, 'rgba(190,255,250,0.5)', 'rgba(90,220,235,0.3)', 'rgba(10,60,80,0)');
+    }
+    var colF = h.threaded ? ['#3b8796', '#8be4f6', '#e6fbff'] : ['#39455f', '#7486ad', '#b9c9e6'];
+    for (var rb = 0; rb < 4; rb++) {
       ctx.beginPath();
-      ctx.lineWidth = 12 - rb * 3.5;
-      ctx.strokeStyle = h.threaded
-        ? ['#3b8796', '#8be4f6', '#e6fbff'][rb]
-        : ['#3d4a66', '#7d8fb5', '#c8d8f0'][rb];
+      ctx.lineWidth = 13 - rb * 2.8;
+      ctx.strokeStyle = colF[rb];
       ctx.ellipse(0, 0, rx, h.r, 0, Math.PI / 2, Math.PI * 1.5);
       ctx.stroke();
     }
+    var ea = Math.PI / 2 + ((time * 1.6 + h.phase) % 1) * Math.PI;
+    ctx.strokeStyle = (Math.floor(time * 2 + h.phase) % 2) ? 'rgba(90,230,255,0.9)' : 'rgba(255,205,90,0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 0.88, h.r * 0.9, 0, ea - 0.3, ea + 0.3);
+    ctx.stroke();
     var ringRot = h.spin + (h.phase || 0);
     for (var rv = 0; rv < 4; rv++) {
       var ra = Math.PI / 2 + ((ringRot * 0.9 + rv * Math.PI / 4) % Math.PI);
