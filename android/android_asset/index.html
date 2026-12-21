@@ -566,6 +566,53 @@ var skins = {
     gfxScroll = clamp(v, 0, L.maxScroll);
   }
 
+  var UI_THEME = {
+    cosmos: {
+      bgDeep: '#0e0720',
+      panelBg: 'rgba(20, 14, 42, 0.94)',
+      panelBorder: '#f4b860',
+      panelInner: 'rgba(130, 210, 255, 0.22)',
+      textPrimary: '#fff6de',
+      textSecondary: '#b8c4e0',
+      accent: '#ff9f43',
+      accentEdge: '#7a3408',
+      primary: '#3dd68c',
+      primaryEdge: '#155e3c',
+      info: '#48b8ff',
+      infoEdge: '#184b7a',
+      danger: '#ff5c6c',
+      dangerEdge: '#6e1622',
+      muted: '#5e5d7a',
+      mutedEdge: '#2e2d40',
+      gold: '#ffd75e',
+      backdrop: 'rgba(6, 3, 16, 0.72)'
+    },
+    classic: {
+      bgDeep: '#120a2b',
+      panelBg: '#fdf5d8',
+      panelBorder: '#c9b46a',
+      panelInner: 'rgba(255,255,255,0.85)',
+      textPrimary: '#5a3a1a',
+      textSecondary: '#8a6a2f',
+      accent: '#f6a13a',
+      accentEdge: '#7a4a12',
+      primary: '#6bbf4a',
+      primaryEdge: '#3f7a2a',
+      info: '#5a86b8',
+      infoEdge: '#2f4f72',
+      danger: '#d64545',
+      dangerEdge: '#7a1f1f',
+      muted: '#8a6a3a',
+      mutedEdge: '#5a3f1a',
+      gold: '#ffd75e',
+      backdrop: 'rgba(0,0,0,0.48)'
+    }
+  };
+
+  function uiPalette() {
+    return UI_THEME[gfx.visualTheme] || UI_THEME.cosmos;
+  }
+
   function checkAutoFps(sec) {
     if (!gfx.autoFps || fpsWarned || gfx.preset === 'ultra_low') return;
     if (introT < 2.0) { fpsLowTime = 0; return; }
@@ -629,6 +676,26 @@ var skins = {
   var radarUntil = 0;
   var rocketShots = 0;
   var shake = 0;
+  var shakeX = 0;
+  var shakeY = 0;
+  var hitstopTimer = 0;
+  var uiButtonDown = false;
+  function triggerHitstop(sec) {
+    if (gfx.glow < 1) return;
+    hitstopTimer = Math.min(0.09, Math.max(hitstopTimer, sec));
+  }
+  function shakeScreen(intensity, dirX, dirY) {
+    if (gfx.shake <= 0) return;
+    var amt = clamp(intensity * gfx.shake, 0, 1.8);
+    if (amt > shake) shake = amt;
+    if (dirX || dirY) {
+      shakeX = clamp(dirX || 0, -1, 1);
+      shakeY = clamp(dirY || 0, -1, 1);
+    } else {
+      shakeX = 0;
+      shakeY = 0;
+    }
+  }
   var toast = null;
   var deathReason = 'caught';
   var attackHits = 0;
@@ -666,6 +733,7 @@ var skins = {
   var bossDeathT = 0; // shatter animation timer, then outro
   var bossDefeated = false; // the boss is gone for the rest of the run
   var bossShards = []; // debris for the shatter animation
+  var bossShatterStages = 0;
   var bossFx = []; // boss attacks: embers, rain, tentacles, beams, waves
   var bossSkill = null; // {kind, t0, tell, phase}
   var bossSkillAt = 0; // next boss skill, seconds
@@ -969,6 +1037,8 @@ var skins = {
     fxTimer = 0;
     ufoWarnCount = 0;
     shake = 0;
+    shakeX = 0;
+    shakeY = 0;
     toast = null;
     deathReason = 'caught';
     attackHits = 0;
@@ -1367,7 +1437,8 @@ var skins = {
         spawnBurst(bird.x + 10, bird.y, '#ff7a4a', 'RẦM!');
         spawnCrumbs(6, null, null, true);
         sfxStun();
-        shake = 0.5;
+        shakeScreen(0.5);
+        triggerHitstop(0.045);
         invincibleUntil = time + 0.35;
         return;
       }
@@ -1921,8 +1992,10 @@ var skins = {
       shield = false;
       shieldUntil = 0;
       invincibleUntil = time + 0.9;
-      shake = 0.65;
-      spawnCrumbs(6, null, null, true);
+      shakeScreen(0.65);
+      spawnCrumbs(10, ['#7ae0ff', '#bff2ff', '#3ab8e8'], { shape: 'shard', vx0: -220, vx1: 220, vy0: -220, vy1: 140, life: 0.8 });
+      spawnBurst(bird.x, bird.y, '#7ae0ff', '');
+      triggerHitstop(0.045);
       showToast('TỪ TRƯỜNG VỠ!', '#9eeaff');
       sfxShield();
       return;
@@ -1932,7 +2005,10 @@ var skins = {
       // Robot 2011: first collision each run is absorbed by the iron shield.
       robotShieldUsed = true;
       invincibleUntil = time + 0.9;
-      shake = 0.65;
+      shakeScreen(0.65);
+      spawnCrumbs(10, ['#9fd8ff', '#d6f0ff', '#5a9ad8'], { shape: 'shard', vx0: -220, vx1: 220, vy0: -220, vy1: 140, life: 0.8 });
+      spawnBurst(bird.x, bird.y, '#9fd8ff', '');
+      triggerHitstop(0.045);
       showToast('KHIÊN SẮT!', '#9fd8ff');
       sfxShield();
       return;
@@ -1954,7 +2030,8 @@ var skins = {
     if (!noKeys && introDone()) {
       chaseGap = Math.max(0, chaseGap - STUN_GAP);
     }
-    shake = 1;
+    shakeScreen(1);
+    triggerHitstop(0.045);
     spawnCrumbs(8, null, null, true);
     showToast(noKeys ? tr('SỨC BỀN') + ' ' + stamina : 'CHOÁNG!', '#ffd36b');
     sfxStun();
@@ -2014,7 +2091,7 @@ var skins = {
     if (!(level && level.boss && level.boss !== 'key')) return;
     if (score > 0 && score % 8 === 0) {
       bossFlashUntil = time + 0.3;
-      shake = Math.max(shake, 0.35);
+      shakeScreen(0.35);
     }
   }
 
@@ -2083,7 +2160,9 @@ var skins = {
         delay: rand(0, 0.25)
       });
     }
-    shake = 1.5;
+    shakeScreen(1.5);
+    triggerHitstop(0.09);
+    bossShatterStages = 0;
     var bm = redThingMouth();
     spawnBurst(bm.x, bm.y - 20, '#ffd75e', '');
     spawnBurst(bm.x, bm.y, '#ff6b6b', '');
@@ -2121,7 +2200,8 @@ var skins = {
           bossHP = Math.max(0, bossHP - 1);
           bossPhase = bossMaxHP - bossHP;
           bossFlashUntil = time + 0.55;
-          shake = Math.max(shake, 1.1);
+          shakeScreen(1.1);
+          triggerHitstop(0.07);
           spawnBurst(mouth.x, mouth.y, '#ffd75e', '');
           spawnBurst(mouth.x, mouth.y, '#ff6b6b', '');
           sfxHit();
@@ -2368,7 +2448,7 @@ var skins = {
       });
     }
     if (idx % 3 === 0) sfxHazard('meteor');
-    shake = Math.max(shake, 0.07);
+    shakeScreen(0.07);
   }
 
   function fireBossBeamVolley() {
@@ -2384,7 +2464,7 @@ var skins = {
       });
     }
     sfxHazard('plasma');
-    shake = Math.max(shake, 0.32);
+    shakeScreen(0.32);
   }
 
   function beginBossSkill() {
@@ -2494,7 +2574,7 @@ var skins = {
     } else if (kind === 'rain') {
       pushBossRainWaves();
       sfxHazard('meteor');
-      shake = Math.max(shake, 0.2);
+      shakeScreen(0.2);
     } else if (kind === 'tentacle') {
       for (var tr = 0; tr < bossSkill.arms.length; tr++) {
         var arm = bossSkill.arms[tr];
@@ -2518,7 +2598,7 @@ var skins = {
       bossPullGrav = spec.grav;
       spawnBurst(m.x - 20, m.y - 30, '#ff9a86', '');
       sfxHazard('vortex');
-      shake = Math.max(shake, 0.25);
+      shakeScreen(0.25);
     } else if (kind === 'wave') {
       bossFx.push({
         kind: 'wave', x: m.x, y: m.y, r: 34,
@@ -2526,7 +2606,7 @@ var skins = {
       });
       bossSkill.nextRingAt = time + bossSkill.ringGap;
       sfxHazard('vortex');
-      shake = Math.max(shake, 0.22);
+      shakeScreen(0.22);
     }
   }
 
@@ -2580,7 +2660,7 @@ var skins = {
           bossSkill.ringIdx++;
           bossSkill.nextRingAt += bossSkill.ringGap;
           sfxHazard('vortex');
-          shake = Math.max(shake, 0.25);
+          shakeScreen(0.25);
         }
       }
     }
@@ -2661,7 +2741,7 @@ var skins = {
         if (!f.launched) {
           f.launched = true;
           sfxHazard('vortex');
-          shake = Math.max(shake, 0.14);
+          shakeScreen(0.14);
         }
         f.x += f.vx * dt;
         if (f.x < -120) {
@@ -2761,7 +2841,11 @@ var skins = {
       invincibleUntil = time + 1.5;
       bird.vy = FLAP;
       if (reason === 'ground') bird.y = FLOOR - birdR() - 40;
+      shakeScreen(0.9);
+      triggerHitstop(0.07);
+      spawnCrumbs(16, ['#ff7a4a', '#ffd36b', '#ff4a2a'], { shape: 'star', vx0: -240, vx1: 240, vy0: -240, vy1: 160, life: 1.0, s: 1.2 });
       spawnBurst(bird.x, bird.y, '#ff7a4a', 'HỒI SINH!');
+      spawnBurst(bird.x + 8, bird.y - 6, '#ffd36b', '');
       showToast('HỒI SINH LỬA!', '#ff7a4a');
       sfxPower();
       return;
@@ -2771,6 +2855,7 @@ var skins = {
     deadAt = time;
     stunned = 0;
     endStunPower();
+    shakeScreen(1.0);
 
     if (deathReason === 'ground' || deathReason === 'faint') {
       bird.vy = Math.min(bird.vy, -260);
@@ -2802,8 +2887,9 @@ var skins = {
   function update(dt) {
     if (panel) return;
     time += dt;
-    updateBursts(dt);
-    updateCrumbs(dt);
+    var vdt = hitstopTimer > 0 ? dt * 0.15 : dt;
+    updateBursts(vdt);
+    updateCrumbs(vdt);
     skinTrailFx(dt);
 
     if (shake > 0) shake = Math.max(0, shake - dt * 2.8);
@@ -2838,7 +2924,7 @@ var skins = {
         attackHits++;
         var cp = attackContact(attackHits - 1);
         spawnBurst(cp.x, cp.y, '#ffcf6b', '');
-        shake = Math.max(shake, 0.5);
+        shakeScreen(0.5);
         sfxHit();
       }
 
@@ -2957,7 +3043,7 @@ var skins = {
       }
       if (level && level.trap) {
         trapShown = true;
-        shake = Math.max(shake, 0.8);
+        shakeScreen(0.8);
         showToast('BẪY ĐÃ SẬP!', '#ff6b6b');
         spawnBurst(bird.x, bird.y, '#ff6b6b', '');
       }
@@ -3112,7 +3198,7 @@ var skins = {
         shieldUntil = 0;
         chaseGap = Math.min(CHASE_MAX, chaseGap + CATCH_PUSH);
         invincibleUntil = time + 0.9;
-        shake = 0.7;
+        shakeScreen(0.7);
         showToast('TỪ TRƯỜNG VỠ!', '#9eeaff');
         sfxShield();
       } else {
@@ -3163,6 +3249,32 @@ var skins = {
     ctx.arcTo(x, y + h, x, y, r);
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
+  }
+
+  function drawSpeedlines() {
+    ctx.save();
+    ctx.strokeStyle = '#fff2d6';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    for (var i = 0; i < 8; i++) {
+      var len = 24 + (i % 3) * 18;
+      var y = ((i * 97 - time * 1100) % (H + 40) + (H + 40)) % (H + 40) - 20;
+      ctx.globalAlpha = 0.10 + (i % 3) * 0.06;
+      ctx.beginPath();
+      if (i % 2) {
+        ctx.moveTo(2, y);
+        ctx.lineTo(2 + len, y + 3);
+        ctx.moveTo(W - 2, y + 8);
+        ctx.lineTo(W - 2 - len, y + 11);
+      } else {
+        ctx.moveTo(2, y + 6);
+        ctx.lineTo(2 + len, y + 3);
+        ctx.moveTo(W - 2, y + 2);
+        ctx.lineTo(W - 2 - len, y + 5);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function drawSky() {
@@ -3236,6 +3348,28 @@ var skins = {
     hz.addColorStop(1, 'rgba(248,184,110,' + (0.10 + warm * 0.08).toFixed(3) + ')');
     ctx.fillStyle = hz;
     ctx.fillRect(0, FLOOR - 120, W, 120);
+    if (gfx.bgDetail >= 2) {
+      for (var di = 0; di < DUST_POOL.length; di++) {
+        var dp = DUST_POOL[di];
+        var dx = ((dp.x + time * dp.vx) % (W + 20) + (W + 20)) % (W + 20) - 10;
+        var dy = ((dp.y + Math.sin(time * 0.5 + dp.ph) * 8) % FLOOR + FLOOR) % FLOOR;
+        ctx.fillStyle = 'rgba(255,232,190,' + (0.16 + 0.22 * (0.5 + 0.5 * Math.sin(time * 0.9 + dp.ph))).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(dx, dy, dp.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  var DUST_POOL = [];
+  for (var dpi = 0; dpi < 18; dpi++) {
+    DUST_POOL.push({
+      x: (dpi * 71 + 13) % 331,
+      y: (dpi * 53 + 29) % 520 + 20,
+      vx: 4 + (dpi % 5) * 2.5,
+      r: 0.7 + (dpi % 3) * 0.45,
+      ph: dpi * 1.7
+    });
   }
 
   function drawBand(y, h, color, amp, phase) {
@@ -3332,6 +3466,15 @@ var skins = {
 
   function drawHills() {
     // Three parallax layers with atmospheric perspective gradients.
+    if (gfx.bgDetail >= 1) {
+      var offBelt = (groundScroll * 0.25) % 260;
+      ctx.fillStyle = 'rgba(214,150,120,0.20)';
+      for (var xb = -260 - offBelt; xb < W + 260; xb += 260) {
+        ctx.beginPath();
+        ctx.ellipse(xb + 130, FLOOR - 84, 96, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     var gFar = ctx.createLinearGradient(0, FLOOR - 100, 0, FLOOR);
     gFar.addColorStop(0, 'rgba(196,118,92,0.72)');
     gFar.addColorStop(1, 'rgba(140,70,66,0.85)');
@@ -3851,6 +3994,17 @@ var skins = {
     if (bossDeathT <= 0) return;
     var k = bossDeathT;
     var m = redThingMouth();
+    if (k >= 0.15 && bossShatterStages < 1) {
+      bossShatterStages = 1;
+      spawnBurst(m.x - 26, m.y + 14, '#ff9f43', '');
+      spawnCrumbs(10, ['#ffd75e', '#ff6b6b', '#ff9f43'], { x: m.x, y: m.y, shape: 'star', vx0: -200, vx1: 200, vy0: -220, vy1: 80, life: 1.1 });
+    }
+    if (k >= 0.4 && bossShatterStages < 2) {
+      bossShatterStages = 2;
+      spawnBurst(m.x + 24, m.y - 10, '#ff6b6b', '');
+      spawnCrumbs(12, ['#ffd75e', '#ff6b6b', '#a51b28'], { x: m.x, y: m.y - 12, shape: 'shard', vx0: -240, vx1: 240, vy0: -240, vy1: 100, life: 1.2 });
+    }
+    if (k < 1.2) drawGlow('fire', m.x, m.y, 70 + k * 180, 0.55 * (1 - k / 1.2));
     ctx.save();
     if (k < 0.5) {
       ctx.globalAlpha = 1 - k * 2;
@@ -4681,7 +4835,58 @@ var skins = {
     }
   }
 
+  var storyBgLayers = {};
+  var storyBgKeys = [];
+  var cachedDeepGrad = null;
+  var cachedDeepKey = '';
+
   function drawStoryBackground(th) {
+    var theme = th || 'default';
+    if (gfx.bgDetail <= 0) return;
+    var key = theme + '|' + W + 'x' + H + '|' + (gfx.visualTheme || 'cosmos');
+    var layer = storyBgLayers[key];
+    if (!layer) {
+      layer = makeLayer(W, H, function () { drawStoryBackgroundArt(theme); });
+      storyBgLayers[key] = layer;
+      storyBgKeys.push(key);
+      while (storyBgKeys.length > 3) delete storyBgLayers[storyBgKeys.shift()];
+    }
+    ctx.drawImage(layer, 0, 0, W, H);
+    if (theme === 'storm' && gfx.glow > 0) {
+      var flash = Math.max(0, Math.sin(time * 1.7) - 0.93) * 8;
+      if (flash > 0) {
+        ctx.fillStyle = 'rgba(220,235,255,' + Math.min(0.5, flash).toFixed(2) + ')';
+        ctx.fillRect(0, 0, W, FLOOR);
+      }
+      if (Math.sin(time * 1.7) > 0.85) {
+        ctx.strokeStyle = 'rgba(230,245,255,0.7)';
+        ctx.lineWidth = 2.5;
+        var lx = W * 0.78;
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx - 14, 70);
+        ctx.lineTo(lx + 6, 92);
+        ctx.lineTo(lx - 10, 164);
+        ctx.stroke();
+      }
+    } else if (theme === 'deep') {
+      var dkey = W + 'x' + H;
+      if (!cachedDeepGrad || cachedDeepKey !== dkey) {
+        cachedDeepKey = dkey;
+        cachedDeepGrad = ctx.createRadialGradient(W / 2, FLOOR + 10, 10, W / 2, FLOOR + 10, W * 0.65);
+        cachedDeepGrad.addColorStop(0, 'rgba(255,120,90,0.55)');
+        cachedDeepGrad.addColorStop(1, 'rgba(120,10,20,0)');
+      }
+      var pulse = 0.55 + 0.45 * Math.sin(time * 0.7);
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = cachedDeepGrad;
+      ctx.fillRect(0, FLOOR - 260, W, 356);
+      ctx.restore();
+    }
+  }
+
+  function drawStoryBackgroundArt(th) {
     var theme = th || 'default';
     var g;
     var i;
@@ -5583,6 +5788,9 @@ var skins = {
       drawGroundArt(th);
       return;
     }
+    var G = GROUND_THEMES[th] || GROUND_THEMES.default;
+    ctx.fillStyle = G.bg;
+    ctx.fillRect(-24, FLOOR, W + 48, GROUND_H + 24);
     var off = groundScroll % 180;
     ctx.drawImage(layer, -off, FLOOR, W + 180, GROUND_H);
   }
@@ -6564,8 +6772,10 @@ var skins = {
         c = crumbPool.length ? crumbPool.pop() : {};
         crumbs.push(c);
       }
-      c.x = bird.x + rand(-6, 6);
-      c.y = bird.y + rand(-6, 6);
+      var bx0 = o.x != null ? o.x : bird.x;
+      var by0 = o.y != null ? o.y : bird.y;
+      c.x = bx0 + rand(-6, 6);
+      c.y = by0 + rand(-6, 6);
       c.vx = rand(o.vx0 != null ? o.vx0 : -90, o.vx1 != null ? o.vx1 : 90);
       c.vy = rand(o.vy0 != null ? o.vy0 : -120, o.vy1 != null ? o.vy1 : 30);
       c.t = 0;
@@ -6608,7 +6818,7 @@ var skins = {
 
   // Ribbon trails: skins priced >= banhmi leave a continuous path instead of
   // loose particles. One ring buffer of past positions, redrawn each frame.
-  var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1, jupiter: 1, neon: 1, robot: 1, nonla: 1 };
+  var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1, jupiter: 1, neon: 1, robot: 1, nonla: 1, banhmi: 1 };
   var TRAIL_LEN = 10;
   var trailPts = [];
   var trailPool = [];
@@ -6620,7 +6830,8 @@ var skins = {
     neon: [['#3df2ff', 5], ['#ff4fd8', 2.8]],
     robot: [['#7ab8ff', 4.5], ['#c8e0ff', 2]],
     nonla: [['#7ec46a', 4], ['#d8e8a8', 1.8]],
-    ring: [['#b9a8ff', 5]]
+    ring: [['#b9a8ff', 5]],
+    banhmi: [['#e8b872', 4.5], ['#b87832', 2]]
   };
 
   function updateTrailPts(dt, worldSpeed) {
@@ -6843,6 +7054,26 @@ var skins = {
         ctx.lineTo(c.x, c.y + 2.8 * c.s);
         ctx.lineTo(c.x - 2.2 * c.s, c.y);
         ctx.closePath();
+      } else if (c.shape === 'shard') {
+        ctx.moveTo(c.x - 3 * c.s, c.y - 1.5 * c.s);
+        ctx.lineTo(c.x + 3 * c.s, c.y);
+        ctx.lineTo(c.x - 1 * c.s, c.y + 2.2 * c.s);
+        ctx.closePath();
+      } else if (c.shape === 'star') {
+        for (var st = 0; st < 8; st++) {
+          var sr = (st % 2 ? 1.1 : 3) * c.s;
+          var sa = st * Math.PI / 4 + c.t * 4;
+          var px = c.x + Math.cos(sa) * sr, py = c.y + Math.sin(sa) * sr;
+          if (st === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else if (c.shape === 'ring') {
+        ctx.lineWidth = 1.5 * c.s;
+        ctx.strokeStyle = c.c;
+        ctx.arc(c.x, c.y, (4 + c.t * 18) * c.s, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        continue;
       } else {
         ctx.ellipse(c.x, c.y, 2.4 * c.s, 1.7 * c.s, c.t * 6, 0, Math.PI * 2);
       }
@@ -9569,27 +9800,29 @@ var skins = {
   }
 
   function drawPanelCard(L) {
-    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    var P = uiPalette();
+    ctx.fillStyle = P.backdrop;
     ctx.fillRect(-20, -20, W + 40, H + 40);
 
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     rr(L.px + 4, L.py + 6, L.pw, L.ph, 16);
     ctx.fill();
-    ctx.fillStyle = '#fdf5d8';
-    ctx.strokeStyle = '#c9b46a';
+    ctx.fillStyle = P.panelBg;
+    ctx.strokeStyle = P.panelBorder;
     ctx.lineWidth = 3;
     rr(L.px, L.py, L.pw, L.ph, 16);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.strokeStyle = P.panelInner;
     ctx.lineWidth = 2;
     rr(L.px + 5, L.py + 5, L.pw - 10, L.ph - 10, 12);
     ctx.stroke();
   }
 
   function drawPanelClose(c) {
-    ctx.strokeStyle = '#d64545';
+    var P = uiPalette();
+    ctx.strokeStyle = P.danger;
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -9601,6 +9834,13 @@ var skins = {
   }
 
   function drawPanelButton(b, label, color, edge, size) {
+    ctx.save();
+    if (uiButtonDown) {
+      var bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+      ctx.translate(bcx, bcy);
+      ctx.scale(0.96, 0.96);
+      ctx.translate(-bcx, -bcy);
+    }
     ctx.fillStyle = color;
     ctx.strokeStyle = edge;
     ctx.lineWidth = 3;
@@ -9608,6 +9848,7 @@ var skins = {
     ctx.fill();
     ctx.stroke();
     drawText(label, b.x + b.w / 2, b.y + b.h / 2, size || 13, '#ffffff', edge);
+    ctx.restore();
   }
 
   function drawFlag(code, x, y, w, h) {
@@ -9646,6 +9887,9 @@ var skins = {
   }
 
   function drawLangButton(b, color, edge) {
+    var P = uiPalette();
+    color = color || P.info;
+    edge = edge || P.infoEdge;
     ctx.fillStyle = color;
     ctx.strokeStyle = edge;
     ctx.lineWidth = 3;
@@ -9658,77 +9902,83 @@ var skins = {
   }
 
   function drawSlider(s) {
-    drawText('ÂM LƯỢNG', W / 2, s.y - 26, 12, '#8a6a2f');
-    ctx.fillStyle = 'rgba(120,100,60,0.25)';
+    var P = uiPalette();
+    drawText('ÂM LƯỢNG', W / 2, s.y - 26, 12, P.textSecondary);
+    ctx.fillStyle = gfx.visualTheme === 'classic' ? 'rgba(120,100,60,0.25)' : 'rgba(255,255,255,0.18)';
     rr(s.x, s.y, s.w, 8, 4);
     ctx.fill();
-    ctx.fillStyle = '#e8a53a';
+    ctx.fillStyle = P.accent;
     rr(s.x, s.y, Math.max(4, s.w * volume), 8, 4);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#8a5a12';
+    ctx.strokeStyle = P.accentEdge;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(s.x + s.w * volume, s.y + 4, 10, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    drawText(Math.round(volume * 100) + '%', W / 2, s.y + 30, 11, '#8a6a2f');
+    drawText(Math.round(volume * 100) + '%', W / 2, s.y + 30, 11, P.textSecondary);
   }
 
   function drawPausePanel() {
+    var P = uiPalette();
     var L = pausePanelLayout();
     drawPanelCard(L);
-    drawText('TẠM DỪNG', W / 2, L.py + 36, 24, '#f6a13a', '#7a4a12');
+    drawText('TẠM DỪNG', W / 2, L.py + 36, 24, P.accent, P.accentEdge);
     var subLine = mode === 'story' && level
       ? (tr('MÀN') + ' ' + (storyPlayIdx + 1) + ' • ' +
         (level.time ? (Math.max(0, Math.ceil(levelTimer)) + 's / ' + level.time + 's')
           : (Math.min(score, level.goal || 0) + '/' + (level.goal || 0))))
       : (tr('ĐIỂM') + ' ' + score + ' • ' + tr('KỶ LỤC') + ' ' + best);
-    drawText(subLine, W / 2, L.py + 62, 10, '#8a6a2f');
+    drawText(subLine, W / 2, L.py + 62, 10, P.textSecondary);
     drawSlider(L.slider);
-    drawLangButton(L.lang, '#5a86b8', '#2f4f72');
-    drawPanelButton(L.mixer, 'MIXER ÂM THANH', '#f6a13a', '#7a4a12', 12);
-    drawPanelButton(L.graphics, 'ĐỒ HOẠ', '#8a6ac8', '#4a2f72', 13);
-    drawPanelButton(L.resume, 'TIẾP TỤC', '#6bbf4a', '#3f7a2a');
-    drawPanelButton(L.menu, 'VỀ MENU CHÍNH', '#f6a13a', '#7a4a12');
+    drawLangButton(L.lang, P.info, P.infoEdge);
+    drawPanelButton(L.mixer, 'MIXER ÂM THANH', P.accent, P.accentEdge, 12);
+    drawPanelButton(L.graphics, 'ĐỒ HOẠ', P.info, P.infoEdge, 13);
+    drawPanelButton(L.resume, 'TIẾP TỤC', P.primary, P.primaryEdge);
+    drawPanelButton(L.menu, 'VỀ MENU CHÍNH', P.accent, P.accentEdge);
   }
 
   function drawSettingsPanel() {
+    var P = uiPalette();
     var L = settingsPanelLayout();
     drawPanelCard(L);
-    drawText('CÀI ĐẶT', W / 2, L.py + 36, 24, '#f6a13a', '#7a4a12');
+    drawText('CÀI ĐẶT', W / 2, L.py + 36, 24, P.accent, P.accentEdge);
     drawPanelClose(L.close);
     drawSlider(L.slider);
 
-    drawLangButton(L.lang, '#5a86b8', '#2f4f72');
-    drawPanelButton(L.sounds, 'MIXER ÂM THANH', '#f6a13a', '#7a4a12', 12);
-    drawPanelButton(L.graphics, 'ĐỒ HOẠ', '#8a6ac8', '#4a2f72', 13);
+    drawLangButton(L.lang, P.info, P.infoEdge);
+    drawPanelButton(L.sounds, 'MIXER ÂM THANH', P.accent, P.accentEdge, 12);
+    drawPanelButton(L.graphics, 'ĐỒ HOẠ', P.info, P.infoEdge, 13);
     var exitLabel = exitArmedAt > 0 && uiTime - exitArmedAt < 2.5 ? 'BẤM LẠI ĐỂ THOÁT' : 'THOÁT GAME';
-    drawPanelButton(L.exit, exitLabel, '#d64545', '#7a1f1f');
+    drawPanelButton(L.exit, exitLabel, P.danger, P.dangerEdge);
     var resetLabel = resetArmedAt > 0 && uiTime - resetArmedAt < 2.5 ? 'BẤM LẠI ĐỂ XOÁ' : 'XOÁ TIẾN TRÌNH';
-    drawPanelButton(L.reset, resetLabel, '#8a6a3a', '#5a3f1a', 12);
-    drawText('v' + CURRENT_VERSION, W / 2, L.py + L.ph - 16, 9, '#a08a5a');
+    drawPanelButton(L.reset, resetLabel, P.muted, P.mutedEdge, 12);
+    drawText('v' + CURRENT_VERSION, W / 2, L.py + L.ph - 16, 9, P.textSecondary);
   }
 
 
   function drawGraphicsPanel() {
+    var P = uiPalette();
+    var classic = gfx.visualTheme === 'classic';
+    var rowBg = classic ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.10)';
     var L = graphicsPanelLayout();
     drawPanelCard(L);
-    drawText('ĐỒ HOẠ', W / 2, L.py + 30, 20, '#f6a13a', '#7a4a12');
+    drawText('ĐỒ HOẠ', W / 2, L.py + 30, 20, P.accent, P.accentEdge);
     drawPanelClose(L.close);
     if (gfx.preset === 'custom') {
-      drawText('TUỲ CHỈNH', L.px + 18, L.py + 30, 9, '#c07a12', null, 'left');
+      drawText('TUỲ CHỈNH', L.px + 18, L.py + 30, 9, P.gold, null, 'left');
     }
     for (var p = 0; p < L.presets.length; p++) {
       var pr = L.presets[p];
       var on = gfx.preset === pr.key;
-      ctx.fillStyle = on ? '#ffd76b' : 'rgba(255,255,255,0.72)';
-      ctx.strokeStyle = on ? '#c07a12' : 'rgba(160,135,75,0.5)';
+      ctx.fillStyle = on ? (classic ? '#ffe9a8' : P.accent) : rowBg;
+      ctx.strokeStyle = on ? P.panelBorder : P.panelInner;
       ctx.lineWidth = on ? 2.5 : 1.5;
       rr(pr.x, pr.y, pr.w, pr.h, 15);
       ctx.fill();
       ctx.stroke();
-      drawText(GFX_PRESET_LABELS[pr.key], pr.x + pr.w / 2, pr.y + pr.h / 2, 9.5, on ? '#5a3a1a' : '#6b4a1a');
+      drawText(GFX_PRESET_LABELS[pr.key], pr.x + pr.w / 2, pr.y + pr.h / 2, 9.5, on ? (classic ? '#5a3a1a' : '#2a1608') : P.textPrimary);
     }
 
     ctx.save();
@@ -9738,14 +9988,14 @@ var skins = {
     for (var i = 0; i < L.rows.length; i++) {
       var r = L.rows[i];
       var cy = r.y + r.h / 2;
-      drawText(r.label, L.view.x + 4, cy, 11, '#5a3a1a', null, 'left');
-      ctx.fillStyle = '#fff7dd';
-      ctx.strokeStyle = '#a8905a';
+      drawText(r.label, L.view.x + 4, cy, 11, P.textPrimary, null, 'left');
+      ctx.fillStyle = classic ? '#fff7dd' : 'rgba(255,255,255,0.10)';
+      ctx.strokeStyle = P.panelInner;
       ctx.lineWidth = 2;
       rr(r.btn.x, r.btn.y, r.btn.w, r.btn.h, 15);
       ctx.fill();
       ctx.stroke();
-      drawText(gfxOptionValueLabel(r.key), r.btn.x + r.btn.w / 2, r.btn.y + r.btn.h / 2, 10, '#5a3a1a');
+      drawText(gfxOptionValueLabel(r.key), r.btn.x + r.btn.w / 2, r.btn.y + r.btn.h / 2, 10, P.textPrimary);
     }
     ctx.restore();
 
@@ -9754,22 +10004,24 @@ var skins = {
       var ratio = L.view.h / (GFX_ROWS.length * 40);
       var thumbH = Math.max(18, trackH * ratio);
       var thumbY = L.view.y + 6 + (trackH - thumbH) * (clamp(gfxScroll, 0, L.maxScroll) / L.maxScroll);
-      ctx.fillStyle = 'rgba(120,100,60,0.16)';
+      ctx.fillStyle = P.panelInner;
       rr(L.view.x + L.view.w - 3, L.view.y + 6, 3, trackH, 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(120,100,60,0.5)';
+      ctx.fillStyle = P.panelBorder;
       rr(L.view.x + L.view.w - 3, thumbY, 3, thumbH, 2);
       ctx.fill();
     }
 
-    drawPanelButton(L.reset, 'MẶC ĐỊNH', '#8a6a3a', '#5a3f1a', 12);
-    drawText(tr('FPS HIỆN TẠI') + ': ' + Math.round(fpsAvg || 0), L.px + L.pw - 18, L.py + L.ph - 15, 9, '#a08a5a', null, 'right');
+    drawPanelButton(L.reset, 'MẶC ĐỊNH', P.muted, P.mutedEdge, 12);
+    drawText(tr('FPS HIỆN TẠI') + ': ' + Math.round(fpsAvg || 0), L.px + L.pw - 18, L.py + L.ph - 15, 9, P.textSecondary, null, 'right');
   }
 
   function drawLanguagePanel() {
+    var P = uiPalette();
+    var classic = gfx.visualTheme === 'classic';
     var L = languagePanelLayout();
     drawPanelCard(L);
-    drawText('NGÔN NGỮ', W / 2, L.py + 32, 19, '#f6a13a', '#7a4a12');
+    drawText('NGÔN NGỮ', W / 2, L.py + 32, 19, P.accent, P.accentEdge);
     drawPanelClose(L.close);
 
     ctx.save();
@@ -9780,15 +10032,15 @@ var skins = {
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
       var on = LANG === r.code;
-      ctx.fillStyle = on ? '#ffe9a8' : 'rgba(255,255,255,0.72)';
-      ctx.strokeStyle = on ? '#e09b2d' : 'rgba(160,135,75,0.45)';
+      ctx.fillStyle = on ? (classic ? '#ffe9a8' : P.accent) : (classic ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.10)');
+      ctx.strokeStyle = on ? P.panelBorder : P.panelInner;
       ctx.lineWidth = on ? 2.5 : 1.5;
       rr(r.x, r.y, r.w, r.h, 10);
       ctx.fill();
       ctx.stroke();
       drawFlag(r.code, r.x + 10, r.y + r.h / 2 - 9, 27, 18);
-      drawText(r.name, r.x + 48, r.y + r.h / 2, 13, '#5a3a1a', null, 'left');
-      if (on) drawText('✓', r.x + r.w - 20, r.y + r.h / 2, 15, '#c07a12');
+      drawText(r.name, r.x + 48, r.y + r.h / 2, 13, on ? (classic ? '#5a3a1a' : '#2a1608') : P.textPrimary, null, 'left');
+      if (on) drawText('✓', r.x + r.w - 20, r.y + r.h / 2, 15, classic ? '#c07a12' : '#2a1608');
     }
     ctx.restore();
 
@@ -9797,10 +10049,10 @@ var skins = {
       var trackH = L.view.h - 12;
       var thumbH = Math.max(18, trackH * L.view.h / (LANG_OPTIONS.length * L.rowH));
       var thumbY = L.view.y + 6 + (trackH - thumbH) * (langScroll / maxScroll);
-      ctx.fillStyle = 'rgba(120,100,60,0.16)';
+      ctx.fillStyle = P.panelInner;
       rr(L.view.x + L.view.w - 3, L.view.y + 6, 3, trackH, 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(120,100,60,0.5)';
+      ctx.fillStyle = P.panelBorder;
       rr(L.view.x + L.view.w - 3, thumbY, 3, thumbH, 2);
       ctx.fill();
     }
@@ -9843,15 +10095,16 @@ var skins = {
   }
 
   function drawMixerSlider(s, val) {
+    var P = uiPalette();
     var t = clamp(val / MIXER_VOL_MAX, 0, 1);
-    ctx.fillStyle = 'rgba(120,100,60,0.25)';
+    ctx.fillStyle = gfx.visualTheme === 'classic' ? 'rgba(120,100,60,0.25)' : 'rgba(255,255,255,0.18)';
     rr(s.x, s.y, s.w, 8, 4);
     ctx.fill();
-    ctx.fillStyle = '#e8a53a';
+    ctx.fillStyle = P.accent;
     rr(s.x, s.y, Math.max(4, s.w * t), 8, 4);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#8a5a12';
+    ctx.strokeStyle = P.accentEdge;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(s.x + s.w * t, s.y + 4, 9, 0, Math.PI * 2);
@@ -9860,15 +10113,16 @@ var skins = {
   }
 
   function drawDailyPanel() {
+    var P = uiPalette();
     syncDaily();
     var L = dailyPanelLayout();
     drawPanelCard(L);
-    drawText('THỬ THÁCH NGÀY', W / 2, L.py + 36, 21, '#f6a13a', '#7a4a12');
+    drawText('THỬ THÁCH NGÀY', W / 2, L.py + 36, 21, P.accent, P.accentEdge);
     drawPanelClose(L.close);
 
     var d = new Date();
     drawText(pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear(),
-      W / 2, L.py + 66, 11, '#8a6a2f');
+      W / 2, L.py + 66, 11, P.textSecondary);
 
     var rowY = L.py + 112;
     var labels = ['KỶ LỤC HÔM NAY', 'CHUỖI NGÀY', 'LƯỢT CÒN LẠI'];
@@ -9876,9 +10130,9 @@ var skins = {
     var values = [daily.best + ' ★', String(daily.streak), left + '/' + DAILY_PLAYS];
     for (var i = 0; i < 3; i++) {
       var y = rowY + i * 38;
-      drawText(labels[i], L.px + 28, y, 10, '#8a6a2f', null, 'left');
-      drawText(values[i], L.px + L.pw - 28, y, 13, '#5a3a1a', null, 'right');
-      ctx.strokeStyle = 'rgba(160,135,75,0.25)';
+      drawText(labels[i], L.px + 28, y, 10, P.textSecondary, null, 'left');
+      drawText(values[i], L.px + L.pw - 28, y, 13, P.textPrimary, null, 'right');
+      ctx.strokeStyle = P.panelInner;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(L.px + 24, y + 15);
@@ -9887,37 +10141,39 @@ var skins = {
     }
 
     if (daily.plays >= DAILY_PLAYS) {
-      drawText('HẸN NGÀY MAI', W / 2, L.start.y - 24, 13, '#c07a12');
-      drawPanelButton(L.start, 'ĐÃ HẾT LƯỢT', '#9a8a6a', '#6a5a3a', 13);
+      drawText('HẸN NGÀY MAI', W / 2, L.start.y - 24, 13, P.gold);
+      drawPanelButton(L.start, 'ĐÃ HẾT LƯỢT', P.muted, P.mutedEdge, 13);
     } else {
-      if (daily.plays === 0) drawText('Ván đầu mỗi ngày: +30 xu', W / 2, L.start.y - 24, 9.5, '#c07a12');
-      else drawText('Ván đầu mỗi ngày: +30 xu', W / 2, L.start.y - 24, 8.5, '#a08a5a');
-      drawPanelButton(L.start, 'CHƠI NGAY', '#6bbf4a', '#3f7a2a', 15);
+      if (daily.plays === 0) drawText('Ván đầu mỗi ngày: +30 xu', W / 2, L.start.y - 24, 9.5, P.gold);
+      else drawText('Ván đầu mỗi ngày: +30 xu', W / 2, L.start.y - 24, 8.5, P.textSecondary);
+      drawPanelButton(L.start, 'CHƠI NGAY', P.primary, P.primaryEdge, 15);
     }
   }
 
   function drawMixerPanel() {
+    var P = uiPalette();
+    var classic = gfx.visualTheme === 'classic';
     var L = mixerPanelLayout();
     drawPanelCard(L);
-    drawText('MIXER ÂM THANH', W / 2, L.py + 36, 20, '#f6a13a', '#7a4a12');
+    drawText('MIXER ÂM THANH', W / 2, L.py + 36, 20, P.accent, P.accentEdge);
     drawPanelClose(L.close);
     for (var i = 0; i < L.rows.length; i++) {
       var grp = MIXER_GROUPS[i];
       var m = mixer[grp.key];
       var row = L.rows[i];
-      drawText(grp.label, L.px + 26, row.labelY, 11, '#6b4a1a', null, 'left');
-      drawText(Math.round(m.vol * 100) + '%', row.wave.x - 10, row.labelY, 10, '#8a6a2f', null, 'right');
+      drawText(grp.label, L.px + 26, row.labelY, 11, P.textPrimary, null, 'left');
+      drawText(Math.round(m.vol * 100) + '%', row.wave.x - 10, row.labelY, 10, P.textSecondary, null, 'right');
       var wl = m.wave === 'auto' ? 'GỐC' : m.wave.toUpperCase();
-      ctx.fillStyle = '#f7ead0';
-      ctx.strokeStyle = '#a8905a';
+      ctx.fillStyle = classic ? '#f7ead0' : 'rgba(255,255,255,0.10)';
+      ctx.strokeStyle = P.panelBorder;
       ctx.lineWidth = 2;
       rr(row.wave.x, row.wave.y, row.wave.w, row.wave.h, 12);
       ctx.fill();
       ctx.stroke();
-      drawText(wl, row.wave.x + row.wave.w / 2, row.wave.y + row.wave.h / 2, 10, '#6b4a1a', null);
+      drawText(wl, row.wave.x + row.wave.w / 2, row.wave.y + row.wave.h / 2, 10, P.textPrimary, null);
       drawMixerSlider(row.slider, m.vol);
     }
-    drawPanelButton(L.reset, 'MẶC ĐỊNH', '#8a6a3a', '#5a3f1a', 12);
+    drawPanelButton(L.reset, 'MẶC ĐỊNH', P.muted, P.mutedEdge, 12);
   }
 
   function setMixerVolFromX(lx) {
@@ -9977,12 +10233,13 @@ var skins = {
   }
 
   function drawSkinConfirm(L) {
+    var P = uiPalette();
     ensureSkinPreviews();
     var key = confirmSkin;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(-20, -20, W + 40, H + 40);
     drawPanelCard(L);
-    drawText(tr('XÁC NHẬN MUA'), W / 2, L.py + 26, 17, '#f6a13a', '#7a4a12');
+    drawText(tr('XÁC NHẬN MUA'), W / 2, L.py + 26, 17, P.accent, P.accentEdge);
 
     // Real preview so the player knows exactly what they are buying.
     var pvx = W / 2;
@@ -9991,7 +10248,7 @@ var skins = {
     ctx.beginPath();
     ctx.arc(pvx, pvy, 28, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#c99a4a';
+    ctx.strokeStyle = P.panelBorder;
     ctx.lineWidth = 2;
     ctx.stroke();
     if (skinPreviewLayers[key]) {
@@ -9999,20 +10256,20 @@ var skins = {
     }
 
     var name = SKIN_NAMES[key] || key;
-    drawText(name, W / 2, L.py + 122, fitFontSize(name, L.pw - 36, 15, 9), '#6b4a1a');
+    drawText(name, W / 2, L.py + 122, fitFontSize(name, L.pw - 36, 15, 9), P.textPrimary);
 
     var price = SKIN_PRICES[key] || 0;
     var after = coins - price;
     var rowX = L.px + 24;
     var valX = L.px + L.pw - 24;
     var rows = [
-      { label: 'GIÁ', val: String(price), color: '#8a5a12', coin: true },
-      { label: 'XU HIỆN CÓ', val: String(coins), color: '#8a5a12', coin: true },
-      { label: 'SAU KHI MUA', val: String(after), color: after >= 0 ? '#3f7a2a' : '#c62828', coin: false }
+      { label: 'GIÁ', val: String(price), color: P.gold, coin: true },
+      { label: 'XU HIỆN CÓ', val: String(coins), color: P.gold, coin: true },
+      { label: 'SAU KHI MUA', val: String(after), color: after >= 0 ? P.primary : P.danger, coin: false }
     ];
     for (var i = 0; i < rows.length; i++) {
       var ry = L.py + 142 + i * 19;
-      drawText(tr(rows[i].label), rowX, ry, 10, '#8a6a2f', null, 'left');
+      drawText(tr(rows[i].label), rowX, ry, 10, P.textSecondary, null, 'left');
       if (rows[i].coin) {
         drawCoinIcon(valX - 26, ry, 6);
         drawText(rows[i].val, valX, ry, 11, rows[i].color, null, 'right');
@@ -10021,26 +10278,28 @@ var skins = {
       }
     }
 
-    drawPanelButton(L.cancel, 'HỦY', '#8a6a3a', '#5a3f1a', 13);
+    drawPanelButton(L.cancel, 'HỦY', P.muted, P.mutedEdge, 13);
     if (after >= 0) {
-      drawPanelButton(L.buy, 'MUA', '#6bbf4a', '#3f7a2a', 13);
+      drawPanelButton(L.buy, 'MUA', P.primary, P.primaryEdge, 13);
     } else {
-      drawPanelButton(L.buy, 'MUA', '#9a8a6a', '#6a5a3a', 13);
+      drawPanelButton(L.buy, 'MUA', P.muted, P.mutedEdge, 13);
     }
   }
 
   function drawSkinPanel() {
+    var P = uiPalette();
+    var classic = gfx.visualTheme === 'classic';
     ensureSkinPreviews();
     var L = skinPanelLayout();
     drawPanelCard(L);
-    drawText('CHỌN SKIN', W / 2, L.py + 30, 19, '#f6a13a', '#7a4a12');
+    drawText('CHỌN SKIN', W / 2, L.py + 30, 19, P.accent, P.accentEdge);
     drawPanelClose(L.close);
 
     var openedCount = 0;
     for (var oi = 0; oi < SKIN_ORDER.length; oi++) if (owned[SKIN_ORDER[oi]]) openedCount++;
     drawCoinIcon(L.px + L.pw - 110, L.py + 54, 8);
-    drawText(String(coins), L.px + L.pw - 98, L.py + 54, 12, '#8a5a12', null, 'left');
-    drawText(openedCount + '/' + SKIN_ORDER.length, L.px + L.pw - 16, L.py + 54, 9, '#8a6a2f', null, 'right');
+    drawText(String(coins), L.px + L.pw - 98, L.py + 54, 12, P.gold, null, 'left');
+    drawText(openedCount + '/' + SKIN_ORDER.length, L.px + L.pw - 16, L.py + 54, 9, P.textSecondary, null, 'right');
 
     for (var i = 0; i < L.entries.length; i++) {
       var e = L.entries[i];
@@ -10049,8 +10308,8 @@ var skins = {
       var unlocked = !!owned[key];
       var price = SKIN_PRICES[key] || 0;
 
-      ctx.fillStyle = selected ? '#ffe9a8' : 'rgba(255,255,255,0.75)';
-      ctx.strokeStyle = selected ? '#e09b2d' : 'rgba(160,135,75,0.4)';
+      ctx.fillStyle = selected ? (classic ? '#ffe9a8' : 'rgba(255,159,67,0.22)') : (classic ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.08)');
+      ctx.strokeStyle = selected ? P.panelBorder : P.panelInner;
       ctx.lineWidth = selected ? 3 : 1.5;
       rr(e.x, e.y, e.w, e.h, 10);
       ctx.fill();
@@ -10073,14 +10332,14 @@ var skins = {
 
       var tx = e.x + 68;
       var sName = SKIN_NAMES[key] || key;
-      drawText(sName, tx, e.y + 22, fitFontSize(sName, e.w - 72, 12, 7), '#6b4a1a', null, 'left');
+      drawText(sName, tx, e.y + 22, fitFontSize(sName, e.w - 72, 12, 9), P.textPrimary, null, 'left');
       if (!unlocked) {
         drawCoinIcon(tx + 7, e.y + 45, 6);
-        drawText(String(price), tx + 17, e.y + 45, 11, '#8a5a12', null, 'left');
+        drawText(String(price), tx + 17, e.y + 45, 11, P.gold, null, 'left');
       } else if (selected) {
-        drawText('ĐANG DÙNG', tx, e.y + 45, 9, '#c07a12', null, 'left');
+        drawText('ĐANG DÙNG', tx, e.y + 45, 9, P.gold, null, 'left');
       } else {
-        drawText('ĐÃ MỞ', tx, e.y + 45, 9, '#8a9a6a', null, 'left');
+        drawText('ĐÃ MỞ', tx, e.y + 45, 9, P.primary, null, 'left');
       }
 
       // Perk badge: only premium skins with an innate ability.
@@ -10088,14 +10347,14 @@ var skins = {
         var ir = skinInfoRect(e);
         var icx = ir.x + ir.w / 2;
         var icy = ir.y + ir.h / 2;
-        ctx.fillStyle = '#fff7dd';
-        ctx.strokeStyle = '#c99a4a';
+        ctx.fillStyle = classic ? '#fff7dd' : P.panelBg;
+        ctx.strokeStyle = P.panelBorder;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(icx, icy, 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        drawText('?', icx, icy + 1, 10, '#8a5a12');
+        drawText('?', icx, icy + 1, 10, P.textPrimary);
       }
     }
 
@@ -10107,17 +10366,17 @@ var skins = {
       var by = (H - bh) / 2;
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.fillRect(-20, -20, W + 40, H + 40);
-      ctx.fillStyle = '#fff7dd';
-      ctx.strokeStyle = '#c99a4a';
+      ctx.fillStyle = classic ? '#fff7dd' : P.panelBg;
+      ctx.strokeStyle = P.panelBorder;
       ctx.lineWidth = 2;
       rr(bx, by, bw, bh, 12);
       ctx.fill();
       ctx.stroke();
-      drawText(SKIN_NAMES[infoFor] || infoFor, W / 2, by + 22, 14, '#8a4a12');
+      drawText(SKIN_NAMES[infoFor] || infoFor, W / 2, by + 22, 14, P.accent);
       for (var li = 0; li < lines.length; li++) {
-        drawText(lines[li], W / 2, by + 44 + li * 16, 10, '#5a3a1a');
+        drawText(lines[li], W / 2, by + 44 + li * 16, 10, P.textPrimary);
       }
-      drawText('Nhấn để đóng', W / 2, by + bh - 14, 8, '#a08a5a');
+      drawText('Nhấn để đóng', W / 2, by + bh - 14, 9, P.textSecondary);
     }
 
     if (confirmSkin) drawSkinConfirm(skinConfirmLayout());
@@ -10654,13 +10913,16 @@ var skins = {
   }
 
   function drawStoryButton(b, label, color, edge, size) {
-    ctx.fillStyle = color;
-    ctx.strokeStyle = edge;
+    var P = uiPalette();
+    var c = color === '#8a6a3a' ? P.muted : (color === '#f6a13a' ? P.accent : color);
+    var e = edge === '#5a3f1a' ? P.mutedEdge : (edge === '#7a4a12' ? P.accentEdge : edge);
+    ctx.fillStyle = c;
+    ctx.strokeStyle = e;
     ctx.lineWidth = 2.5;
     rr(b.x, b.y, b.w, b.h, b.h / 2);
     ctx.fill();
     ctx.stroke();
-    drawText(label, b.x + b.w / 2, b.y + b.h / 2, size || 12, '#ffffff', edge);
+    drawText(label, b.x + b.w / 2, b.y + b.h / 2, size || 12, '#ffffff', e);
   }
 
   function drawStoryCard() {
@@ -11014,9 +11276,8 @@ var skins = {
     var sx = 0;
     var sy = 0;
     if (shake > 0) {
-      var shk = (typeof gfx !== 'undefined' && gfx.shake != null) ? gfx.shake : 1;
-      sx = rand(-1, 1) * shake * 6 * shk;
-      sy = rand(-1, 1) * shake * 6 * shk;
+      sx = (shakeX * 0.4 + rand(-1, 1) * 0.6) * shake * 6;
+      sy = (shakeY * 0.4 + rand(-1, 1) * 0.6) * shake * 6;
     }
 
     ctx.fillStyle = '#0e0720';
@@ -11105,9 +11366,6 @@ var skins = {
       drawCrumbs();
 
       drawDanger();
-      if (state === 'play') {
-        drawPlayingHUD();
-      }
     } else {
       drawGround();
       if (panel === 'story' && storyCard && storyCard.kind === 'intro') {
@@ -11122,6 +11380,9 @@ var skins = {
 
     ctx.restore();
 
+    if (state === 'play' && gfx.bgDetail > 0 &&
+        (boostUntil > time || endlessSpeedMult() >= 1.35)) drawSpeedlines();
+    if (state === 'play') drawPlayingHUD();
     if (state === 'dead') drawDeadPanel();
     if (state === 'play') drawPauseButton();
     if (state === 'ready') {
@@ -11677,7 +11938,7 @@ var skins = {
           if (brakeOverheat <= 0) brakePulseUntil = uiTime + 0.25;
           else {
             tone(130, 0.05, 'square', 0.025, null, 'crash');
-            shake = Math.max(shake, 0.15);
+            shakeScreen(0.15);
           }
           return;
         }
@@ -11717,6 +11978,7 @@ var skins = {
     brakeHeld = false;
     brakeTouchId = null;
     brakeKeyHeld = false;
+    uiButtonDown = false;
     sliderActive = false;
     mixerSliderRow = -1;
     langDrag = null;
@@ -11740,6 +12002,7 @@ var skins = {
   canvas.addEventListener('touchstart', function (e) {
     e.preventDefault();
     lastTouch = Date.now();
+    if (panel) uiButtonDown = true;
     var t = e.changedTouches[0];
     if (panel === 'language') {
       langDrag = { x: t.clientX, y: t.clientY, start: langScroll, moved: false };
@@ -11761,7 +12024,7 @@ var skins = {
       if (brakeOverheat <= 0) brakePulseUntil = uiTime + 0.25;
       else {
         tone(130, 0.05, 'square', 0.025, null, 'crash');
-        shake = Math.max(shake, 0.15);
+        shakeScreen(0.15);
       }
       return;
     }
@@ -11800,6 +12063,7 @@ var skins = {
   }, { passive: false });
 
   canvas.addEventListener('touchend', function (e) {
+    uiButtonDown = false;
     if (!e || !e.changedTouches) {
       brakeHeld = false;
       brakeTouchId = null;
@@ -11858,6 +12122,7 @@ var skins = {
   canvas.addEventListener('mousedown', function (e) {
     e.preventDefault();
     if (Date.now() - lastTouch < 500) return;
+    if (panel) uiButtonDown = true;
     if (panel === 'language') {
       langDrag = { x: e.clientX, y: e.clientY, start: langScroll, moved: false };
       return;
@@ -11903,6 +12168,7 @@ var skins = {
   });
 
   window.addEventListener('mouseup', function () {
+    uiButtonDown = false;
     if (panel === 'language' && langDrag) {
       var d = langDrag;
       langDrag = null;
@@ -11947,7 +12213,7 @@ var skins = {
         if (brakeOverheat <= 0) brakePulseUntil = uiTime + 0.25;
         else {
           tone(130, 0.05, 'square', 0.025, null, 'crash');
-          shake = Math.max(shake, 0.15);
+          shakeScreen(0.15);
         }
         return;
       }
@@ -12050,6 +12316,7 @@ var skins = {
     if (dt < 0) dt = 0;
 
     uiTime += dt;
+    if (hitstopTimer > 0) hitstopTimer = Math.max(0, hitstopTimer - dt);
 
     // Track rolling FPS during active gameplay (used by Auto-FPS Guard in Phase 4).
     if (state === 'play' && !panel && dt > 0) {

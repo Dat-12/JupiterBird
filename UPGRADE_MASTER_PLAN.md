@@ -101,7 +101,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 - [x] **PHASE 2:** [x] `P2.1` · [x] `P2.2` · [x] `P2.3` · [x] `P2.4` · [x] `P2.5`
 - [x] **PHASE 3:** [x] `P3.1` · [x] `P3.2` · [x] `P3.3` · [x] `P3.4` · [x] `P3.5`
 - [x] **PHASE 4:** [x] `P4.1` · [x] `P4.2` · [x] `P4.3` · [x] `P4.4` · [x] `P4.5`
-- [ ] **PHASE 5:** `P5.1` · `P5.2` · `P5.3` · `P5.4` · `P5.5`
+- [x] **PHASE 5:** [x] `P5.1` · [x] `P5.2` · [x] `P5.3` · [x] `P5.4` · [x] `P5.5`
 - [ ] **PHASE 6:** `P6.1` · `P6.2` · `P6.3` · `P6.4` · `P6.5` · `P6.6` · `P6.7`
 - [ ] **PHASE 7:** `P7.1` · `P7.2` · `P7.3` · `P7.4` · `P7.5` · `P7.6` · `P7.7` · `P7.8`
 - [ ] **PHASE 8:** `P8.1` · `P8.2` · `P8.3` · `P8.4` · `P8.5`
@@ -1183,7 +1183,7 @@ flappy/assets/
   2. Refactor `drawPanelCard(L)`, `drawPanelButton()`, `drawPanelClose()`, `drawSlider()`, `drawStoryButton()` đọc màu từ `uiPalette()` (không hardcode `#fdf5d8` / `#c9b46a` rải rác nữa!).
   3. Trong chế độ `'cosmos'`, các card tối trong suốt có viền vàng-hổ phách/cyan tinh tế đồng nhất với bầu trời Sao Mộc, tăng độ tương phản chữ! Chế độ `'classic'` giữ đúng vẻ giấy kem 2011 cho fan hoài cổ.
 - **Bẫy:** Khi đổi `visualTheme`, kiểm tra tất cả nhãn chữ đều có tỷ lệ tương phản tốt (không vẽ chữ nâu tối `#5a3a1a` trên nền tối `#140e2a`!).
-- **Checklist:** `[ ]` `drawPanelCard`/`Button`/`Slider` dùng `uiPalette()` · `[ ]` Chữ dễ đọc ở cả `cosmos` lẫn `classic`
+- **Checklist:** `[x]` `drawPanelCard`/`Button`/`Slider` dùng `uiPalette()` · `[x]` Chữ dễ đọc ở cả `cosmos` lẫn `classic`
 
 #### Task P5.2 — Hàm tập trung `shakeScreen(amt, dirX, dirY)` & Fix khe hở nền khi rung (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 378, 995, 1549, 1560, 1582, 1642, 1710, 1748, 1995, 2011, 2121, 2145, 2153, 2207, 2288, 2431, 2463, 2582, 2737, 10522–10625).
@@ -1217,7 +1217,7 @@ flappy/assets/
     1. **Đưa `drawPlayingHUD()` RA NGOÀI `ctx.restore()`** (ngang hàng `drawPauseButton()` dòng 10628) để HUD luôn sắc nét đứng yên!
     2. Trong `drawGround()`: vẽ tràn biên thêm `16px` trái/phải và `12px` dưới (hoặc vẽ `ctx.fillStyle` màu nền đất phủ `y = FLOOR..FLOOR+GROUND_H+24, x = -24..W+24` ngay sau `drawImage`), xoá 100% khe hở tím khi rung mạnh!
     3. Có thêm rung định hướng nhỏ `(shakeX * 0.4 + rand(-1,1) * 0.6) * shake * 6`.
-- **Checklist:** `[ ]` `shakeScreen()` dùng thống nhất mọi nơi · `[ ]` `die()` có rung · `[ ]` `drawPlayingHUD()` không rung theo thế giới · `[ ]` Không hở viền khi rung
+- **Checklist:** `[x]` `shakeScreen()` dùng thống nhất mọi nơi · `[x]` `die()` có rung · `[x]` `drawPlayingHUD()` không rung theo thế giới · `[x]` Không hở viền khi rung
 
 #### Task P5.3 — Hitstop (Freeze-frame micro) & Speedlines & Phản hồi bấm nút (`P2`)
 - **File:** `flappy/assets/index.html` (`update()`, `render()`).
@@ -1227,7 +1227,7 @@ flappy/assets/
   - Trong `frame()`: nếu `hitstopTimer > 0`, trừ `hitstopTimer -= dt`, giữ nguyên thế giới, vẫn cộng `uiTime` và `render()` (tạo cảm giác "đầm" cực sướng khi đấm trúng Boss!).
   - Vẽ **speedlines** nhẹ hai bên mép khi `boostUntil > time` hoặc `endlessSpeedMult() >= 1.35` (tắt nếu `gfx.bgDetail === 0`).
   - Khi `uiButtonDown` (nhấn giữ nút trên menu/panel), thu nhỏ nút `scale(0.96)` (feedback tactile rõ ràng!).
-- **Checklist:** `[ ]` Hitstop chỉ ≤0.09s và tắt ở `gfx.glow === 0` · `[ ]` Không kẹt game (kiểm `smoke.js`)
+- **Checklist:** `[x]` Hitstop chỉ ≤0.09s và tắt ở `gfx.glow === 0` · `[x]` Không kẹt game (kiểm `smoke.js`)
 
 #### Task P5.4 — Nâng cấp Particle VFX cho va chạm, chết, luồn tâm, hồi sinh & Boss shatter (`P2`)
 - **File:** `flappy/assets/index.html` (`spawnBurst`, `drawBursts`, `updateCrumbs`, `drawCrumbs`, `drawBossShatterFx`).
@@ -1238,7 +1238,7 @@ flappy/assets/
   - Khi `bossShatter()`: 3 đợt nổ lệch `0.15s`, `0.4s` theo `bossDeathT`, kèm vòng sáng mở rộng (`drawGlow('fire', ...)`).
   - Bổ sung `TRAIL_SKINS.banhmi = 1;` và màu vụn bánh mì vàng nâu ấm (`['#e8b872', '#b87832']`) trong `TRAIL_COLORS` (sửa luôn B37!).
   - Tất cả tự co giãn theo `gfx.particles` (Phase 4) nên không tụt FPS trên máy yếu!
-- **Checklist:** `[ ]` Mọi FX tôn trọng `gfx.particles` · `[ ]` `banhmi` có trail · `[ ]` `smoke.js` PASS
+- **Checklist:** `[x]` Mọi FX tôn trọng `gfx.particles` · `[x]` `banhmi` có trail · `[x]` `smoke.js` PASS
 
 #### Task P5.5 — Cải thiện thị giác Bầu trời & Chiều sâu Parallax (`P3`)
 - **File:** `flappy/assets/index.html` (`drawSky()`, `drawHills()`, `drawStoryBackground()`).
