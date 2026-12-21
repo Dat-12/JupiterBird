@@ -100,7 +100,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 - [ ] **PHASE 1:** [x] `P1.1` · [x] `P1.2` · [x] `P1.3` · [x] `P1.4` · [x] `P1.5` · `P1.3` · `P1.4` · `P1.5` · `P1.6` · `P1.7`
 - [x] **PHASE 2:** [x] `P2.1` · [x] `P2.2` · [x] `P2.3` · [x] `P2.4` · [x] `P2.5`
 - [x] **PHASE 3:** [x] `P3.1` · [x] `P3.2` · [x] `P3.3` · [x] `P3.4` · [x] `P3.5`
-- [ ] **PHASE 4:** `P4.1` · `P4.2` · `P4.3` · `P4.4` · `P4.5`
+- [x] **PHASE 4:** [x] `P4.1` · [x] `P4.2` · [x] `P4.3` · [x] `P4.4` · [x] `P4.5`
 - [ ] **PHASE 5:** `P5.1` · `P5.2` · `P5.3` · `P5.4` · `P5.5`
 - [ ] **PHASE 6:** `P6.1` · `P6.2` · `P6.3` · `P6.4` · `P6.5` · `P6.6` · `P6.7`
 - [ ] **PHASE 7:** `P7.1` · `P7.2` · `P7.3` · `P7.4` · `P7.5` · `P7.6` · `P7.7` · `P7.8`
@@ -1111,7 +1111,7 @@ flappy/assets/
   - Load/validate trong `loadStores()` (mỗi field clamp/whitelist chặt — JSON hỏng tự fallback `'medium'`).
   - Save qua `saveGfx()`.
 - **Bẫy:** Không đổi `smoke.js` mặc định sang `ultra_low` (sẽ làm `trailPts.length` khác `10` ở `smoke.js:980`!). Mặc định khi `navigator.deviceMemory` không tồn tại (Node `smoke.js`) phải là `'high'` hoặc `'medium'` có `trail: 2`, `particles: 2`! → Chọn mặc định **`'medium'`** với `trail: 2`, `particles: 2`, `resScale: 1.0`, `dprCap: 2`, `fpsCap: 0` (hoặc `'high'` mặc định và chỉ tự chọn `'low'` khi `navigator.deviceMemory <= 2`). **Tốt nhất:** `detectDefaultPreset()` trả `'high'` nếu không có thông tin phần cứng yếu, để `smoke.js` PASS 100% và người dùng máy khoẻ có full đẹp ngay!
-- **Checklist:** `[ ]` 4 preset + custom · `[ ]` Validate schema · `[ ]` `applyGfx()` không crash trong Node
+- **Checklist:** `[x]` 4 preset + custom · `[x]` Validate schema · `[x]` `applyGfx()` không crash trong Node
 
 #### Task P4.2 — Nối mọi công tắc Đồ hoạ vào Pipeline Render & Physics (`P1`)
 - **Đấu nối cụ thể từng toggle:**
@@ -1127,7 +1127,7 @@ flappy/assets/
   7. `shake` (`0` / `0.5` / `1.0`): nối vào `shakeScreen()` ở P5.2 (`sy/sx *= gfx.shake`).
   8. `visualTheme` (`'cosmos'` / `'classic'`): nối vào hàm `uiPalette()` ở P5.1!
   9. `autoFps` (`true` / `false`): nối vào `checkAutoFps(sec)` ở P4.4.
-- **Checklist:** `[ ]` Đủ 9 thông số nối thật (không có nút giả!) · `[ ]` Mức `0` vẫn rõ ràng playable (không tắt telegraph Boss/hitbox!)
+- **Checklist:** `[x]` Đủ 9 thông số nối thật (không có nút giả!) · `[x]` Mức `0` vẫn rõ ràng playable (không tắt telegraph Boss/hitbox!)
 
 #### Task P4.3 — Panel UI `'graphics'` (mở từ Settings & Pause!) (`P1`)
 - **File:** `flappy/assets/index.html`
@@ -1148,7 +1148,7 @@ flappy/assets/
     - `CẢNH BÁO FPS THẤP`: `BẬT` / `TẮT`
   - Hàng cuối: Nút **`MẶC ĐỊNH`** + hiển thị **`FPS HIỆN TẠI: XX`** nhỏ góc dưới để người chơi tự test trực tiếp!
 - **Bổ sung `STRINGS.en`:** Tất cả nhãn trên (ít nhất ~25 keys — chạy `node tests/i18n.js` xác nhận 0 missing!).
-- **Checklist:** `[ ]` Mở từ Settings (và Pause) · `[ ]` Mọi hàng chạm đổi ngay & lưu `localStorage` · `[ ]` `i18n.js` PASS
+- **Checklist:** `[x]` Mở từ Settings (và Pause) · `[x]` Mọi hàng chạm đổi ngay & lưu `localStorage` · `[x]` `i18n.js` PASS
 
 #### Task P4.4 — Auto-FPS Guard (`checkAutoFps`) (`P2`)
 - **Code mới:**
@@ -1167,7 +1167,7 @@ flappy/assets/
     }
   }
   ```
-- **Checklist:** `[ ]` Không tự giật hạ đồ hoạ giữa trận · `[ ]` Chỉ gợi ý tối đa 1 lần/phiên · `[ ]` Có key `STRINGS.en`
+- **Checklist:** `[x]` Không tự giật hạ đồ hoạ giữa trận · `[x]` Chỉ gợi ý tối đa 1 lần/phiên · `[x]` Có key `STRINGS.en`
 - **Commit cuối Phase 4:** `git add -A && git commit -m "feat(phase4): detailed graphics settings (presets, 9 toggles, live FPS, auto-FPS guard)"`
 
 ---

@@ -366,6 +366,221 @@ var skins = {
     { key: 'death', label: 'CHẾT/BỊ BẮT', wave: 'triangle', vol: 1.5 }
   ];
 
+  // --- Graphics settings (Phase 4) ---
+  var GFX_KEY = 'flappy.gfx.v1';
+  var GFX_PRESET_ORDER = ['ultra_low', 'low', 'medium', 'high'];
+  var GFX_PRESETS = {
+    ultra_low: { preset: 'ultra_low', resScale: 0.65, dprCap: 1.0,  fpsCap: 30, particles: 0, trail: 0, bgDetail: 0, glow: 0, shake: 0.0, visualTheme: 'cosmos', autoFps: true },
+    low:       { preset: 'low',       resScale: 0.75, dprCap: 1.25, fpsCap: 60, particles: 1, trail: 1, bgDetail: 1, glow: 0, shake: 0.5, visualTheme: 'cosmos', autoFps: true },
+    medium:    { preset: 'medium',    resScale: 1.0,  dprCap: 1.5,  fpsCap: 60, particles: 2, trail: 2, bgDetail: 1, glow: 1, shake: 1.0, visualTheme: 'cosmos', autoFps: true },
+    high:      { preset: 'high',      resScale: 1.0,  dprCap: 2.0,  fpsCap: 0,  particles: 2, trail: 2, bgDetail: 2, glow: 2, shake: 1.0, visualTheme: 'cosmos', autoFps: true }
+  };
+  var GFX_PRESET_LABELS = {
+    ultra_low: 'SIÊU THẤP',
+    low: 'THẤP',
+    medium: 'VỪA',
+    high: 'CAO'
+  };
+  var GFX_RES_OPTS = [0.65, 0.75, 1.0];
+  var GFX_FPS_OPTS = [30, 60, 90, 120, 0];
+  var GFX_SHAKE_OPTS = [0.0, 0.5, 1.0];
+  var gfxReturn = 'settings';
+  var gfxScroll = 0;
+  var gfxDrag = null;
+
+  function cloneGfx(obj) {
+    return {
+      preset: obj.preset,
+      resScale: obj.resScale,
+      dprCap: obj.dprCap,
+      fpsCap: obj.fpsCap,
+      particles: obj.particles,
+      trail: obj.trail,
+      bgDetail: obj.bgDetail,
+      glow: obj.glow,
+      shake: obj.shake,
+      visualTheme: obj.visualTheme,
+      autoFps: obj.autoFps
+    };
+  }
+
+  function detectDefaultGfxPreset() {
+    try {
+      var mem = (typeof navigator === 'object' && navigator && navigator.deviceMemory) || 0;
+      if (mem > 0 && mem <= 2) return 'low';
+      var cores = (typeof navigator === 'object' && navigator && navigator.hardwareConcurrency) || 0;
+      if (cores > 0 && cores <= 2) return 'low';
+    } catch (e) {}
+    return 'high';
+  }
+
+  var gfx = cloneGfx(GFX_PRESETS[detectDefaultGfxPreset()]);
+
+  function validateGfx(raw) {
+    var base = cloneGfx(GFX_PRESETS[detectDefaultGfxPreset()]);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+    if (raw.preset && (GFX_PRESETS[raw.preset] || raw.preset === 'custom')) base.preset = raw.preset;
+    if (GFX_RES_OPTS.indexOf(raw.resScale) >= 0) base.resScale = raw.resScale;
+    if (raw.dprCap === 1.0 || raw.dprCap === 1.25 || raw.dprCap === 1.5 || raw.dprCap === 2.0) base.dprCap = raw.dprCap;
+    if (GFX_FPS_OPTS.indexOf(raw.fpsCap) >= 0) base.fpsCap = raw.fpsCap;
+    if (raw.particles === 0 || raw.particles === 1 || raw.particles === 2) base.particles = raw.particles;
+    if (raw.trail === 0 || raw.trail === 1 || raw.trail === 2) base.trail = raw.trail;
+    if (raw.bgDetail === 0 || raw.bgDetail === 1 || raw.bgDetail === 2) base.bgDetail = raw.bgDetail;
+    if (raw.glow === 0 || raw.glow === 1 || raw.glow === 2) base.glow = raw.glow;
+    if (GFX_SHAKE_OPTS.indexOf(raw.shake) >= 0) base.shake = raw.shake;
+    if (raw.visualTheme === 'cosmos' || raw.visualTheme === 'classic') base.visualTheme = raw.visualTheme;
+    if (typeof raw.autoFps === 'boolean') base.autoFps = raw.autoFps;
+    return base;
+  }
+
+  function saveGfx() {
+    try { localStorage.setItem(GFX_KEY, JSON.stringify(gfx)); } catch (e) {}
+  }
+
+  function trailCap() {
+    if (typeof gfx === 'undefined') return 10;
+    return gfx.trail === 0 ? 0 : (gfx.trail === 1 ? 5 : 10);
+  }
+
+  function applyGfx(needResize) {
+    gfxFpsCap = gfx.fpsCap;
+    var cap = trailCap();
+    if (cap === 0) {
+      while (trailPts.length) trailPool.push(trailPts.pop());
+      trailTimer = 0;
+    } else {
+      while (trailPts.length > cap) trailPool.push(trailPts.shift());
+    }
+    if (gfx.particles === 0) {
+      crumbs.length = 0;
+      bursts.length = 0;
+    }
+    if (needResize) resize(true);
+    else makeClouds();
+  }
+
+  function setGfxPreset(name) {
+    if (!GFX_PRESETS[name]) return;
+    var oldTheme = gfx.visualTheme;
+    var oldRes = gfx.resScale;
+    var oldDpr = gfx.dprCap;
+    gfx = cloneGfx(GFX_PRESETS[name]);
+    // Keep player's chosen UI style across perf presets.
+    gfx.visualTheme = oldTheme;
+    saveGfx();
+    applyGfx(oldRes !== gfx.resScale || oldDpr !== gfx.dprCap);
+  }
+
+  function cycleGfxOption(key) {
+    var needResize = false;
+    if (key === 'resScale') {
+      var ri = (GFX_RES_OPTS.indexOf(gfx.resScale) + 1) % GFX_RES_OPTS.length;
+      gfx.resScale = GFX_RES_OPTS[ri];
+      gfx.dprCap = gfx.resScale <= 0.65 ? 1.0 : (gfx.resScale <= 0.75 ? 1.25 : 2.0);
+      needResize = true;
+    } else if (key === 'fpsCap') {
+      gfx.fpsCap = GFX_FPS_OPTS[(GFX_FPS_OPTS.indexOf(gfx.fpsCap) + 1) % GFX_FPS_OPTS.length];
+    } else if (key === 'particles' || key === 'trail' || key === 'bgDetail' || key === 'glow') {
+      gfx[key] = (gfx[key] + 1) % 3;
+    } else if (key === 'shake') {
+      gfx.shake = GFX_SHAKE_OPTS[(GFX_SHAKE_OPTS.indexOf(gfx.shake) + 1) % GFX_SHAKE_OPTS.length];
+    } else if (key === 'visualTheme') {
+      gfx.visualTheme = gfx.visualTheme === 'cosmos' ? 'classic' : 'cosmos';
+      fontFitCache = {};
+    } else if (key === 'autoFps') {
+      gfx.autoFps = !gfx.autoFps;
+    }
+    if (key !== 'visualTheme' && key !== 'autoFps') gfx.preset = 'custom';
+    saveGfx();
+    applyGfx(needResize);
+  }
+
+  function gfxOptionValueLabel(key) {
+    if (key === 'resScale') return Math.round(gfx.resScale * 100) + '%';
+    if (key === 'fpsCap') return gfx.fpsCap === 0 ? tr('TỰ ĐỘNG') : (gfx.fpsCap + ' FPS');
+    if (key === 'particles') return gfx.particles === 0 ? tr('TẮT') : (gfx.particles === 1 ? tr('ÍT') : tr('ĐẦY ĐỦ'));
+    if (key === 'trail') return gfx.trail === 0 ? tr('TẮT') : (gfx.trail === 1 ? tr('GỌN') : tr('ĐẦY ĐỦ'));
+    if (key === 'bgDetail') return gfx.bgDetail === 0 ? tr('TĨNH') : (gfx.bgDetail === 1 ? tr('CƠ BẢN') : tr('ĐẦY ĐỦ'));
+    if (key === 'glow') return gfx.glow === 0 ? tr('TẮT') : (gfx.glow === 1 ? tr('NHẸ') : tr('ĐẦY ĐỦ'));
+    if (key === 'shake') return gfx.shake === 0 ? tr('TẮT') : (gfx.shake < 1 ? tr('VỪA') : tr('MẠNH'));
+    if (key === 'visualTheme') return gfx.visualTheme === 'cosmos' ? 'COSMOS' : tr('CỔ ĐIỂN');
+    if (key === 'autoFps') return gfx.autoFps ? tr('BẬT') : tr('TẮT');
+    return '';
+  }
+
+  var GFX_ROWS = [
+    { key: 'resScale', label: 'ĐỘ PHÂN GIẢI' },
+    { key: 'fpsCap', label: 'GIỚI HẠN FPS' },
+    { key: 'particles', label: 'HẠT HIỆU ỨNG' },
+    { key: 'trail', label: 'VỆT ĐUÔI' },
+    { key: 'bgDetail', label: 'CHI TIẾT NỀN' },
+    { key: 'glow', label: 'ÁNH SÁNG & GLOW' },
+    { key: 'shake', label: 'RUNG MÀN HÌNH' },
+    { key: 'visualTheme', label: 'PHONG CÁCH UI' },
+    { key: 'autoFps', label: 'CẢNH BÁO FPS THẤP' }
+  ];
+
+  function graphicsPanelLayout() {
+    var pw = Math.min(W - 24, 326);
+    var ph = Math.min(H - 36, 560);
+    var px = (W - pw) / 2;
+    var py = (H - ph) / 2;
+    var presetGap = 6;
+    var presetW = (pw - 24 - presetGap * 3) / 4;
+    var presets = [];
+    for (var i = 0; i < GFX_PRESET_ORDER.length; i++) {
+      presets.push({
+        key: GFX_PRESET_ORDER[i],
+        x: px + 12 + i * (presetW + presetGap),
+        y: py + 52,
+        w: presetW,
+        h: 30
+      });
+    }
+    var view = { x: px + 12, y: py + 94, w: pw - 24, h: ph - 166 };
+    var rowH = 40;
+    var contentH = GFX_ROWS.length * rowH;
+    var maxScroll = Math.max(0, contentH - view.h);
+    var scroll = clamp(gfxScroll, 0, maxScroll);
+    var rows = [];
+    for (var r = 0; r < GFX_ROWS.length; r++) {
+      var ry = view.y + r * rowH - scroll;
+      rows.push({
+        key: GFX_ROWS[r].key,
+        label: GFX_ROWS[r].label,
+        y: ry,
+        h: rowH,
+        btn: { x: view.x + view.w - 102, y: ry + 5, w: 100, h: 30 }
+      });
+    }
+    return {
+      px: px, py: py, pw: pw, ph: ph,
+      presets: presets, view: view, rows: rows, maxScroll: maxScroll,
+      close: { x: px + pw - 40, y: py + 8, w: 32, h: 32 },
+      reset: { x: px + 24, y: py + ph - 62, w: pw - 48, h: 38 }
+    };
+  }
+
+  function setGfxScroll(v) {
+    var L = graphicsPanelLayout();
+    gfxScroll = clamp(v, 0, L.maxScroll);
+  }
+
+  function checkAutoFps(sec) {
+    if (!gfx.autoFps || fpsWarned || gfx.preset === 'ultra_low') return;
+    if (introT < 2.0) { fpsLowTime = 0; return; }
+    if (fpsAvg < 38) {
+      fpsLowTime += sec;
+      if (fpsLowTime >= 3.0) {
+        fpsWarned = true;
+        showToast(tr('FPS THẤP — GIẢM ĐỒ HOẠ TRONG CÀI ĐẶT'), '#ffcf6b');
+      }
+    } else {
+      fpsLowTime = Math.max(0, fpsLowTime - sec * 0.5);
+    }
+  }
+
+
   var state = 'ready';
   var time = 0;
   var uiTime = 0;
@@ -578,6 +793,9 @@ var skins = {
     var lg = safeGet(LANG_KEY);
     if (lg === 'vi' || lg === 'en') LANG = lg;
     try { document.documentElement.lang = LANG; } catch (e) {}
+
+    gfx = validateGfx(safeJson(GFX_KEY, null));
+    applyGfx(false);
 
     var dv = safeJson(DAILY_KEY, null);
     if (dv && typeof dv === 'object' && !Array.isArray(dv)) {
@@ -984,7 +1202,8 @@ var skins = {
 
   function makeClouds() {
     clouds = [];
-    for (var i = 0; i < 6; i++) {
+    var count = (typeof gfx !== 'undefined') ? (gfx.bgDetail === 0 ? 0 : (gfx.bgDetail === 1 ? 3 : 6)) : 6;
+    for (var i = 0; i < count; i++) {
       clouds.push({
         x: rand(-40, W + 80),
         y: rand(60, FLOOR * 0.55),
@@ -1853,7 +2072,8 @@ var skins = {
     bossFx = [];
     bossPullUntil = 0;
     bossShards = [];
-    for (var i = 0; i < 30; i++) {
+    var shardCount = (typeof gfx !== 'undefined') ? (gfx.particles === 0 ? 8 : (gfx.particles === 1 ? 16 : 30)) : 30;
+    for (var i = 0; i < shardCount; i++) {
       bossShards.push({
         a: Math.random() * Math.PI * 2,
         sp: rand(70, 300),
@@ -6404,11 +6624,13 @@ var skins = {
   };
 
   function updateTrailPts(dt, worldSpeed) {
-    if (state !== 'play' || !TRAIL_SKINS[skin]) {
+    var cap = trailCap();
+    if (cap === 0 || state !== 'play' || !TRAIL_SKINS[skin]) {
       while (trailPts.length) trailPool.push(trailPts.pop());
       trailTimer = 0;
       return;
     }
+    while (trailPts.length > cap) trailPool.push(trailPts.shift());
     for (var i = 0; i < trailPts.length; i++) {
       trailPts[i].x -= worldSpeed * dt;
       trailPts[i].t += dt;
@@ -6416,7 +6638,7 @@ var skins = {
     trailTimer += dt;
     if (trailPts.length > 0 && trailTimer < 0.016) return;
     trailTimer = 0;
-    var p = trailPts.length >= TRAIL_LEN ? trailPts.shift() : (trailPool.length ? trailPool.pop() : {});
+    var p = trailPts.length >= cap ? trailPts.shift() : (trailPool.length ? trailPool.pop() : {});
     p.x = bird.x - 10;
     p.y = bird.y + 2;
     p.t = 0;
@@ -6425,7 +6647,7 @@ var skins = {
 
   function drawTrail() {
     var n = trailPts.length;
-    if (n < 2) return;
+    if (n < 2 || trailCap() === 0) return;
     ctx.save();
     ctx.lineCap = 'round';
     var i, p, a, seg;
@@ -6457,7 +6679,8 @@ var skins = {
     } else {
       // Solid ribbon, one short stroke per segment so width and alpha taper.
       var cols = TRAIL_COLORS[skin] || TRAIL_COLORS.ring;
-      for (var c = 0; c < cols.length; c++) {
+      var colCount = gfx.trail === 1 ? 1 : cols.length;
+      for (var c = 0; c < colCount; c++) {
         ctx.strokeStyle = cols[c][0];
         for (i = 0; i < n - 1; i++) {
           p = trailPts[i];
@@ -6479,6 +6702,7 @@ var skins = {
   // no gradients, no shadowBlur.
   function skinGlow() {
     if (!SKIN_FX[skin]) return;
+    if (typeof gfx !== 'undefined' && gfx.glow === 0) return;
     var r = 15;
     var baseA = ctx.globalAlpha;
     ctx.save();
@@ -6664,37 +6888,40 @@ var skins = {
       var p = e.t / 0.3;
       var rad = 16 + p * 22;
       ctx.save();
-      if (p < 0.4) {
-        ctx.globalAlpha = (1 - p / 0.4) * 0.55;
-        ctx.fillStyle = '#fff3c4';
+      if (typeof gfx === 'undefined' || gfx.particles !== 0) {
+        if (p < 0.4) {
+          ctx.globalAlpha = (1 - p / 0.4) * 0.55;
+          ctx.fillStyle = '#fff3c4';
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 5 + p * 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1 - p;
+        ctx.strokeStyle = e.color;
+        ctx.lineWidth = 3 - p * 2;
         ctx.beginPath();
-        ctx.arc(e.x, e.y, 5 + p * 9, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(e.x, e.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#fff6cc';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (var s = 0; s < 6; s++) {
+          var ang = e.a + s * Math.PI / 3;
+          ctx.moveTo(e.x + Math.cos(ang) * (rad + 3), e.y + Math.sin(ang) * (rad + 3));
+          ctx.lineTo(e.x + Math.cos(ang) * (rad + 11), e.y + Math.sin(ang) * (rad + 11));
+        }
+        ctx.stroke();
+        // Spark dots bursting outward along the origin angle.
+        ctx.fillStyle = e.color;
+        for (var sp = 0; sp < 6; sp++) {
+          var sa = e.a + sp * Math.PI / 3;
+          var sr = rad + 4 + sp * 2.2 + p * 8;
+          ctx.beginPath();
+          ctx.arc(e.x + Math.cos(sa) * sr, e.y + Math.sin(sa) * sr, 1.3 * (1 - p * 0.5), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.globalAlpha = 1 - p;
-      ctx.strokeStyle = e.color;
-      ctx.lineWidth = 3 - p * 2;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, rad, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = '#fff6cc';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (var s = 0; s < 6; s++) {
-        var ang = e.a + s * Math.PI / 3;
-        ctx.moveTo(e.x + Math.cos(ang) * (rad + 3), e.y + Math.sin(ang) * (rad + 3));
-        ctx.lineTo(e.x + Math.cos(ang) * (rad + 11), e.y + Math.sin(ang) * (rad + 11));
-      }
-      ctx.stroke();
-      // Spark dots bursting outward along the origin angle.
-      ctx.fillStyle = e.color;
-      for (var sp = 0; sp < 6; sp++) {
-        var sa = e.a + sp * Math.PI / 3;
-        var sr = rad + 4 + sp * 2.2 + p * 8;
-        ctx.beginPath();
-        ctx.arc(e.x + Math.cos(sa) * sr, e.y + Math.sin(sa) * sr, 1.3 * (1 - p * 0.5), 0, Math.PI * 2);
-        ctx.fill();
-      }
       if (e.label) {
         drawText(e.label, e.x, e.y - 20 - p * 16, 13, '#ffe9a8', 'rgba(90,40,18,0.7)');
       }
@@ -6820,6 +7047,7 @@ var skins = {
   function drawDanger() {
     if (state === 'play' && skin === 'ufo') drawUfoWarnings();
     if (!keysActive() || state !== 'play' || chaseGap > CATCH_GAP + 34) return;
+    if (typeof gfx !== 'undefined' && gfx.glow === 0) return;
     var a = (1 - (chaseGap - CATCH_GAP) / 34) * 0.30 * (0.85 + 0.15 * Math.sin(time * 10));
     // Dark vignette tightening at the edges as the keys close in.
     var dkey = W + 'x' + H;
@@ -9136,7 +9364,43 @@ var skins = {
       "KỶ LỤC": "BEST",
       "CHẠM ĐỂ CHƠI LẠI": "TAP TO RETRY",
       "ĐÃ TẮT TIẾNG": "MUTED",
-      "ĐÃ BẬT TIẾNG": "SOUND ON"
+      "ĐÃ BẬT TIẾNG": "SOUND ON",
+      "ĐỒ HOẠ": "GRAPHICS",
+      "SIÊU THẤP": "ULTRA LOW",
+      "THẤP": "LOW",
+      "CAO": "HIGH",
+      "TUỲ CHỈNH": "CUSTOM",
+      "ĐỘ PHÂN GIẢI": "RESOLUTION",
+      "GIỚI HẠN FPS": "FPS LIMIT",
+      "HẠT HIỆU ỨNG": "PARTICLES",
+      "VỆT ĐUÔI": "TRAIL",
+      "CHI TIẾT NỀN": "BG DETAIL",
+      "ÁNH SÁNG & GLOW": "LIGHT & GLOW",
+      "RUNG MÀN HÌNH": "SCREEN SHAKE",
+      "PHONG CÁCH UI": "UI STYLE",
+      "CẢNH BÁO FPS THẤP": "LOW FPS ALERT",
+      "TỰ ĐỘNG": "AUTO",
+      "TẮT": "OFF",
+      "ÍT": "LOW",
+      "GỌN": "SIMPLE",
+      "ĐẦY ĐỦ": "FULL",
+      "TĨNH": "STATIC",
+      "CƠ BẢN": "BASIC",
+      "NHẸ": "LITE",
+      "MẠNH": "HIGH",
+      "CỔ ĐIỂN": "CLASSIC",
+      "BẬT": "ON",
+      "FPS THẤP — GIẢM ĐỒ HOẠ TRONG CÀI ĐẶT": "LOW FPS — LOWER GRAPHICS IN SETTINGS",
+      "FPS HIỆN TẠI": "LIVE FPS",
+      "CHỌN MÀN": "LEVELS",
+      "NÓNG": "HOT",
+      "VÒNG THÉP": "STEEL RINGS",
+      "HÀM RĂNG": "IRON JAWS",
+      "CHÌA KHÓA ĐỎ NỔI GIẬN!": "THE RED KEY ENRAGES!",
+      "ĐÃ MỞ KHÓA:": "UNLOCKED:",
+      "NHẠC NỀN": "AMBIENT",
+      "SKIN": "SKINS",
+      "HẾT": "OUT"
     }
 };
 
@@ -9233,7 +9497,7 @@ var skins = {
 
   function pausePanelLayout() {
     var pw = Math.min(W - 36, 296);
-    var ph = 398;
+    var ph = 440;
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     return {
@@ -9241,23 +9505,25 @@ var skins = {
       slider: { x: px + 44, y: py + 112, w: pw - 88, h: 24 },
       lang: { x: px + 30, y: py + 160, w: pw - 60, h: 40 },
       mixer: { x: px + 30, y: py + 212, w: pw - 60, h: 40 },
-      resume: { x: px + 30, y: py + 268, w: pw - 60, h: 44 },
-      menu: { x: px + 30, y: py + 330, w: pw - 60, h: 40 }
+      graphics: { x: px + 30, y: py + 264, w: pw - 60, h: 40 },
+      resume: { x: px + 30, y: py + 314, w: pw - 60, h: 44 },
+      menu: { x: px + 30, y: py + 370, w: pw - 60, h: 40 }
     };
   }
 
   function settingsPanelLayout() {
     var pw = Math.min(W - 36, 300);
-    var ph = 446;
+    var ph = 470;
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     return {
       px: px, py: py, pw: pw, ph: ph,
       slider: { x: px + 44, y: py + 108, w: pw - 88, h: 24 },
-      lang: { x: px + 30, y: py + 170, w: pw - 60, h: 40 },
-      sounds: { x: px + 30, y: py + 224, w: pw - 60, h: 40 },
-      exit: { x: px + 30, y: py + 280, w: pw - 60, h: 44 },
-      reset: { x: px + 30, y: py + 340, w: pw - 60, h: 40 },
+      lang: { x: px + 30, y: py + 164, w: pw - 60, h: 40 },
+      sounds: { x: px + 30, y: py + 216, w: pw - 60, h: 40 },
+      graphics: { x: px + 30, y: py + 268, w: pw - 60, h: 40 },
+      exit: { x: px + 30, y: py + 322, w: pw - 60, h: 44 },
+      reset: { x: px + 30, y: py + 380, w: pw - 60, h: 40 },
       close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 }
     };
   }
@@ -9422,6 +9688,7 @@ var skins = {
     drawSlider(L.slider);
     drawLangButton(L.lang, '#5a86b8', '#2f4f72');
     drawPanelButton(L.mixer, 'MIXER ÂM THANH', '#f6a13a', '#7a4a12', 12);
+    drawPanelButton(L.graphics, 'ĐỒ HOẠ', '#8a6ac8', '#4a2f72', 13);
     drawPanelButton(L.resume, 'TIẾP TỤC', '#6bbf4a', '#3f7a2a');
     drawPanelButton(L.menu, 'VỀ MENU CHÍNH', '#f6a13a', '#7a4a12');
   }
@@ -9435,11 +9702,68 @@ var skins = {
 
     drawLangButton(L.lang, '#5a86b8', '#2f4f72');
     drawPanelButton(L.sounds, 'MIXER ÂM THANH', '#f6a13a', '#7a4a12', 12);
+    drawPanelButton(L.graphics, 'ĐỒ HOẠ', '#8a6ac8', '#4a2f72', 13);
     var exitLabel = exitArmedAt > 0 && uiTime - exitArmedAt < 2.5 ? 'BẤM LẠI ĐỂ THOÁT' : 'THOÁT GAME';
     drawPanelButton(L.exit, exitLabel, '#d64545', '#7a1f1f');
     var resetLabel = resetArmedAt > 0 && uiTime - resetArmedAt < 2.5 ? 'BẤM LẠI ĐỂ XOÁ' : 'XOÁ TIẾN TRÌNH';
     drawPanelButton(L.reset, resetLabel, '#8a6a3a', '#5a3f1a', 12);
     drawText('v' + CURRENT_VERSION, W / 2, L.py + L.ph - 16, 9, '#a08a5a');
+  }
+
+
+  function drawGraphicsPanel() {
+    var L = graphicsPanelLayout();
+    drawPanelCard(L);
+    drawText('ĐỒ HOẠ', W / 2, L.py + 30, 20, '#f6a13a', '#7a4a12');
+    drawPanelClose(L.close);
+    if (gfx.preset === 'custom') {
+      drawText('TUỲ CHỈNH', L.px + 18, L.py + 30, 9, '#c07a12', null, 'left');
+    }
+    for (var p = 0; p < L.presets.length; p++) {
+      var pr = L.presets[p];
+      var on = gfx.preset === pr.key;
+      ctx.fillStyle = on ? '#ffd76b' : 'rgba(255,255,255,0.72)';
+      ctx.strokeStyle = on ? '#c07a12' : 'rgba(160,135,75,0.5)';
+      ctx.lineWidth = on ? 2.5 : 1.5;
+      rr(pr.x, pr.y, pr.w, pr.h, 15);
+      ctx.fill();
+      ctx.stroke();
+      drawText(GFX_PRESET_LABELS[pr.key], pr.x + pr.w / 2, pr.y + pr.h / 2, 9.5, on ? '#5a3a1a' : '#6b4a1a');
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.view.x, L.view.y, L.view.w, L.view.h);
+    ctx.clip();
+    for (var i = 0; i < L.rows.length; i++) {
+      var r = L.rows[i];
+      var cy = r.y + r.h / 2;
+      drawText(r.label, L.view.x + 4, cy, 11, '#5a3a1a', null, 'left');
+      ctx.fillStyle = '#fff7dd';
+      ctx.strokeStyle = '#a8905a';
+      ctx.lineWidth = 2;
+      rr(r.btn.x, r.btn.y, r.btn.w, r.btn.h, 15);
+      ctx.fill();
+      ctx.stroke();
+      drawText(gfxOptionValueLabel(r.key), r.btn.x + r.btn.w / 2, r.btn.y + r.btn.h / 2, 10, '#5a3a1a');
+    }
+    ctx.restore();
+
+    if (L.maxScroll > 0) {
+      var trackH = L.view.h - 12;
+      var ratio = L.view.h / (GFX_ROWS.length * 40);
+      var thumbH = Math.max(18, trackH * ratio);
+      var thumbY = L.view.y + 6 + (trackH - thumbH) * (clamp(gfxScroll, 0, L.maxScroll) / L.maxScroll);
+      ctx.fillStyle = 'rgba(120,100,60,0.16)';
+      rr(L.view.x + L.view.w - 3, L.view.y + 6, 3, trackH, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120,100,60,0.5)';
+      rr(L.view.x + L.view.w - 3, thumbY, 3, thumbH, 2);
+      ctx.fill();
+    }
+
+    drawPanelButton(L.reset, 'MẶC ĐỊNH', '#8a6a3a', '#5a3f1a', 12);
+    drawText(tr('FPS HIỆN TẠI') + ': ' + Math.round(fpsAvg || 0), L.px + L.pw - 18, L.py + L.ph - 15, 9, '#a08a5a', null, 'right');
   }
 
   function drawLanguagePanel() {
@@ -10690,8 +11014,9 @@ var skins = {
     var sx = 0;
     var sy = 0;
     if (shake > 0) {
-      sx = rand(-1, 1) * shake * 6;
-      sy = rand(-1, 1) * shake * 6;
+      var shk = (typeof gfx !== 'undefined' && gfx.shake != null) ? gfx.shake : 1;
+      sx = rand(-1, 1) * shake * 6 * shk;
+      sy = rand(-1, 1) * shake * 6 * shk;
     }
 
     ctx.fillStyle = '#0e0720';
@@ -10706,10 +11031,10 @@ var skins = {
     ctx.fillRect(0, 0, W, H);
     var sceneTheme = currentTheme();
     if (sceneTheme !== 'default') {
-      drawStoryBackground(sceneTheme);
+      if (gfx.bgDetail > 0) drawStoryBackground(sceneTheme);
     } else {
       ctx.drawImage(skyLayer, 0, 0, W, H);
-      drawSkyLive();
+      if (gfx.bgDetail >= 2) drawSkyLive();
     }
     ctx.save();
     ctx.translate(sx, sy);
@@ -10807,6 +11132,7 @@ var skins = {
     else if (panel === 'pause') drawPausePanel();
     else if (panel === 'settings') drawSettingsPanel();
     else if (panel === 'language') drawLanguagePanel();
+    else if (panel === 'graphics') drawGraphicsPanel();
     else if (panel === 'daily') drawDailyPanel();
     else if (panel === 'mixer') drawMixerPanel();
     else if (panel === 'levels') drawLevelSelect();
@@ -11089,6 +11415,7 @@ var skins = {
       if (sliderHit(lx, ly)) return;
       if (inRect(lx, ly, PL.lang)) { langReturn = 'pause'; langScroll = 0; panel = 'language'; return; }
       if (inRect(lx, ly, PL.mixer)) { prePausePanel = true; panel = 'mixer'; return; }
+      if (inRect(lx, ly, PL.graphics)) { gfxReturn = 'pause'; gfxScroll = 0; panel = 'graphics'; return; }
       if (inRect(lx, ly, PL.resume)) { prePausePanel = null; panel = null; return; }
       if (inRect(lx, ly, PL.menu)) { prePausePanel = null; mode = 'endless'; resetToReady(); return; }
       return;
@@ -11190,6 +11517,7 @@ var skins = {
       if (inRect(lx, ly, SL.close)) { prePausePanel = null; panel = null; return; }
       if (inRect(lx, ly, SL.lang)) { langReturn = 'settings'; langScroll = 0; panel = 'language'; return; }
       if (inRect(lx, ly, SL.sounds)) { prePausePanel = false; panel = 'mixer'; return; }
+      if (inRect(lx, ly, SL.graphics)) { gfxReturn = 'settings'; gfxScroll = 0; panel = 'graphics'; return; }
       if (inRect(lx, ly, SL.exit)) {
         if (exitArmedAt > 0 && uiTime - exitArmedAt < 2.5) { exitGame(); return; }
         exitArmedAt = uiTime;
@@ -11199,6 +11527,22 @@ var skins = {
         if (resetArmedAt > 0 && uiTime - resetArmedAt < 2.5) { resetProgress(); return; }
         resetArmedAt = uiTime;
         return;
+      }
+      return;
+    }
+
+    if (panel === 'graphics') {
+      if (lx === null) return;
+      var GL = graphicsPanelLayout();
+      if (inRect(lx, ly, GL.close)) { panel = gfxReturn || 'settings'; return; }
+      for (var pi = 0; pi < GL.presets.length; pi++) {
+        if (inRect(lx, ly, GL.presets[pi])) { setGfxPreset(GL.presets[pi].key); return; }
+      }
+      if (inRect(lx, ly, GL.reset)) { setGfxPreset(detectDefaultGfxPreset()); return; }
+      if (inRect(lx, ly, GL.view)) {
+        for (var gi = 0; gi < GL.rows.length; gi++) {
+          if (inRect(lx, ly, GL.rows[gi].btn)) { cycleGfxOption(GL.rows[gi].key); return; }
+        }
       }
       return;
     }
@@ -11377,6 +11721,7 @@ var skins = {
     mixerSliderRow = -1;
     langDrag = null;
     levelDrag = null;
+    gfxDrag = null;
   }
 
   function retryStoryClear() {
@@ -11402,6 +11747,10 @@ var skins = {
     }
     if (panel === 'levels') {
       levelDrag = { x: t.clientX, y: t.clientY, start: levelScroll, moved: false };
+      return;
+    }
+    if (panel === 'graphics') {
+      gfxDrag = { x: t.clientX, y: t.clientY, start: gfxScroll, moved: false };
       return;
     }
     if (state === 'play' && !panel && level && level.boss === 'jaw' &&
@@ -11432,6 +11781,12 @@ var skins = {
       var ldy = t.clientY - levelDrag.y;
       if (Math.abs(ldy) > 6) levelDrag.moved = true;
       setLevelScroll(levelDrag.start - ldy / S);
+      return;
+    }
+    if (panel === 'graphics' && gfxDrag) {
+      var gdy = t.clientY - gfxDrag.y;
+      if (Math.abs(gdy) > 6) gfxDrag.moved = true;
+      setGfxScroll(gfxDrag.start - gdy / S);
       return;
     }
     if (!sliderActive) return;
@@ -11471,6 +11826,12 @@ var skins = {
       if (!ld.moved) handleTap(ld.x, ld.y);
       return;
     }
+    if (panel === 'graphics' && gfxDrag) {
+      var gd = gfxDrag;
+      gfxDrag = null;
+      if (!gd.moved) handleTap(gd.x, gd.y);
+      return;
+    }
     if (sliderActive) {
       sliderActive = false;
       saveVolume();
@@ -11479,6 +11840,11 @@ var skins = {
   });
 
   canvas.addEventListener('wheel', function (e) {
+    if (panel === 'graphics') {
+      e.preventDefault();
+      setGfxScroll(gfxScroll + e.deltaY / S);
+      return;
+    }
     if (panel === 'levels') {
       e.preventDefault();
       setLevelScroll(levelScroll + e.deltaY / S);
@@ -11500,6 +11866,10 @@ var skins = {
       levelDrag = { x: e.clientX, y: e.clientY, start: levelScroll, moved: false };
       return;
     }
+    if (panel === 'graphics') {
+      gfxDrag = { x: e.clientX, y: e.clientY, start: gfxScroll, moved: false };
+      return;
+    }
     handleTap(e.clientX, e.clientY);
   });
 
@@ -11514,6 +11884,12 @@ var skins = {
       var ldy = e.clientY - levelDrag.y;
       if (Math.abs(ldy) > 6) levelDrag.moved = true;
       setLevelScroll(levelDrag.start - ldy / S);
+      return;
+    }
+    if (panel === 'graphics' && gfxDrag) {
+      var gdy = e.clientY - gfxDrag.y;
+      if (Math.abs(gdy) > 6) gfxDrag.moved = true;
+      setGfxScroll(gfxDrag.start - gdy / S);
       return;
     }
     if (!sliderActive) return;
@@ -11537,6 +11913,12 @@ var skins = {
       var ld = levelDrag;
       levelDrag = null;
       if (!ld.moved) handleTap(ld.x, ld.y);
+      return;
+    }
+    if (panel === 'graphics' && gfxDrag) {
+      var gd = gfxDrag;
+      gfxDrag = null;
+      if (!gd.moved) handleTap(gd.x, gd.y);
       return;
     }
     brakeHeld = false;
@@ -11592,6 +11974,7 @@ var skins = {
       }
       if (panel === 'mixer') { panel = prePausePanel ? 'pause' : 'settings'; prePausePanel = null; return; }
       if (panel === 'language') { panel = langReturn || 'settings'; return; }
+      if (panel === 'graphics') { panel = gfxReturn || 'settings'; return; }
       if (panel) { panel = null; return; }
       if (state === 'play') {
         panel = 'pause';
