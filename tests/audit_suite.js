@@ -1,0 +1,498 @@
+/*
+ * Audit suite for features smoke.js/i18n.js do not cover:
+ * data integrity, corrupt-JSON storage, 2-tap reset safety, graphics
+ * settings, boss phase 2, hitboxes, responsive layout and the Android
+ * back handler.
+ *
+ * Run from the flappy/ directory: node tests/audit_suite.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..');
+const { loadGameScript } = require('./load_game.js');
+
+let passed = 0;
+function assert(ok, message) {
+  if (!ok) {
+    console.error('FAIL: ' + message);
+    process.exit(1);
+  }
+  passed++;
+}
+
+// ---- Static data integrity (no VM needed) ---------------------------------
+(function checkDuplicateFunctions() {
+  const names = {};
+  for (const p of fs.readdirSync(path.join(root, 'assets', 'js')).sort()) {
+    const src = fs.readFileSync(path.join(root, 'assets', 'js', p), 'utf8');
+    for (const m of src.matchAll(/^  function\s+([A-Za-z_$][\w$]*)/gm)) {
+      assert(!names[m[1]], 'duplicate top-level function ' + m[1] + ' (' + names[m[1]] + ' vs ' + p + ')');
+      names[m[1]] = p;
+    }
+  }
+  assert(Object.keys(names).length >= 300, 'found the top-level functions');
+})();
+
+const listeners = {};
+const gradient = { addColorStop() {} };
+const ctx = new Proxy({}, {
+  get(target, prop) {
+    if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => gradient;
+    if (prop === 'measureText') return () => ({ width: 10 });
+    if (!(prop in target)) target[prop] = () => {};
+    return target[prop];
+  },
+  set(target, prop, value) { target[prop] = value; return true; }
+});
+const canvas = {
+  width: 0, height: 0, style: {},
+  getContext: () => ctx,
+  addEventListener: (name, fn) => { listeners[name] = fn; }
+};
+function FakeAudio(src) {
+  this.src = src;
+  this.volume = 1;
+  this.currentTime = 0;
+  this.paused = true;
+  this.playbackRate = 1;
+  this.preservesPitch = true;
+  this.play = () => { this.paused = false; return Promise.resolve(); };
+  this.pause = () => { this.paused = true; };
+}
+
+// One boot of the game in a fresh sandbox. store seeds localStorage.
+function boot(store) {
+  const raf = [];
+  const win = {
+    innerWidth: 360,
+    innerHeight: 780,
+    devicePixelRatio: 2.5,
+    addEventListener: (name, fn) => { listeners[name] = fn; },
+    requestAnimationFrame: (cb) => { raf.push(cb); },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    Audio: FakeAudio,
+    AudioContext: undefined,
+    webkitAudioContext: undefined
+  };
+  const sandbox = {
+    window: win,
+    Audio: FakeAudio,
+    setInterval, clearInterval, clearTimeout,
+    document: {
+      hidden: false,
+      getElementById: () => canvas,
+      createElement: () => ({ width: 0, height: 0, getContext: () => ctx }),
+      addEventListener: (name, fn) => { listeners[name] = fn; }
+    },
+    localStorage: {
+      getItem: (key) => (key in store ? store[key] : null),
+      setItem: (key, value) => { store[key] = String(value); }
+    },
+    skins: {},
+    canvas,
+    requestAnimationFrame: win.requestAnimationFrame,
+    setTimeout,
+    console,
+    Math
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(loadGameScript(root) + `
+window.__dbg = {
+  get state(){return state;},
+  get mode(){return mode;},
+  get panel(){return panel;},
+  setPanel: function(v){panel = v;},
+  get confirmSkin(){return confirmSkin;},
+  setConfirmSkin: function(v){confirmSkin = v;},
+  get storyCard(){return storyCard;},
+  setStoryCard: function(v){storyCard = v;},
+  setStoryLevel: function(v){storyLevelIdx = v; storyPlayIdx = v;},
+  setStoryDiff: function(v){storyDiff = v;},
+  get storyDiff(){return storyDiff;},
+  get storyCardLayout(){return storyCardLayout();},
+  get levelSelectLayout(){return levelSelectLayout();},
+  get settingsLayout(){return settingsPanelLayout();},
+  get modeRects(){return modeRects();},
+  get skinRect(){return skinRect();},
+  get W(){return W;},
+  get H(){return H;},
+  get S(){return S;},
+  get FLOOR(){return FLOOR;},
+  get bird(){return bird;},
+  get toast(){return toast;},
+  get uiTime(){return uiTime;},
+  get best(){return best;},
+  get coins(){return coins;},
+  get owned(){return owned;},
+  get daily(){return daily;},
+  get skin(){return skin;},
+  setSkin: function(v){skin = v;},
+  setBest: function(v){best = v; saveBest();},
+  setCoins: function(v){coins = v; saveCoins();},
+  get level(){return level;},
+  get gfx(){return gfx;},
+  setGfxPreset: setGfxPreset,
+  cycleGfx: cycleGfxOption,
+  get crumbs(){return crumbs;},
+  get bursts(){return bursts;},
+  get trailPts(){return trailPts;},
+  spawnCrumbs: spawnCrumbs,
+  spawnBurst: spawnBurst,
+  get fpsAvg(){return fpsAvg;},
+  setFpsAvg: function(v){fpsAvg = v;},
+  get introT(){return introT;},
+  get introDone(){return introDone();},
+  setInvincible: function(v){invincibleUntil = v;},
+  resize: resize,
+  get gfxReturn(){return gfxReturn;},
+  setGfxReturn: function(v){gfxReturn = v;},
+  setPrePausePanel: function(v){prePausePanel = v;},
+  hitPipe: hitPipe,
+  setStamina: function(v){stamina = v;},
+  get stamina(){return stamina;},
+  get staminaMax(){return staminaMax;},
+  get phoenixRevived(){return phoenixRevived;},
+  lethalHit: function(h){hazards.push(h); var r = hitsLethalHazard(); hazards.pop(); return r;},
+  get bossHP(){return bossHP;},
+  get bossMaxHP(){return bossMaxHP;},
+  setBossHP: function(v){bossHP = v; bossPhase = bossMaxHP - v;},
+  get bossPhase2Announced(){return bossPhase2Announced;},
+  get bossSkill(){return bossSkill;},
+  emberSpec: bossEmberSpec,
+  startEndless: function(){ mode = 'endless'; startGame(); },
+  resetToReady: resetToReady,
+  SKIN_ORDER: SKIN_ORDER,
+  SKIN_NAMES: SKIN_NAMES,
+  SKIN_PRICES: SKIN_PRICES,
+  SKIN_ACCENT: SKIN_ACCENT,
+  skinsData: skins,
+  storyLevelCount: STORY_LEVELS.length,
+  levelTheme: function(i){return STORY_LEVELS[i].theme;},
+  compareVer: compareVer,
+  isSafeHttpsUrl: isSafeHttpsUrl
+};`, sandbox);
+  return {
+    dbg: sandbox.window.__dbg,
+    win,
+    store,
+    raf,
+    clock: 0,
+    frame() {
+      this.clock += 16.7;
+      if (!raf.length) throw new Error('requestAnimationFrame queue is empty');
+      raf.shift()(this.clock);
+    },
+    step(ts) {
+      if (!raf.length) throw new Error('requestAnimationFrame queue is empty');
+      raf.shift()(ts);
+    },
+    tap(x, y) {
+      listeners.touchstart({ preventDefault() {}, changedTouches: [{ clientX: x, clientY: y }] });
+      if (listeners.touchend) listeners.touchend({ preventDefault() {} });
+    },
+    tapRect(r) { this.tap((r.x + r.w / 2) * this.dbg.S, (r.y + r.h / 2) * this.dbg.S); },
+    tapMode(name) {
+      const r = this.dbg.modeRects[name];
+      this.tapRect(r);
+    },
+    tapLevel(idx) { this.tapRect(this.dbg.levelSelectLayout.cells[idx]); },
+    storyFresh(idx) {
+      this.dbg.setStoryLevel(idx);
+      this.tapMode('story');
+      this.frame();
+      this.tapLevel(idx);
+      this.frame();
+      this.tapRect(this.dbg.storyCardLayout.start);
+      this.frame();
+    }
+  };
+}
+
+// ---- 1. Data integrity ----------------------------------------------------
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  assert(d.SKIN_ORDER.length === 16, '16 skins in SKIN_ORDER');
+  for (const key of d.SKIN_ORDER) {
+    assert(d.skinsData[key], 'skins palette for ' + key);
+    assert(d.SKIN_NAMES[key], 'SKIN_NAMES entry for ' + key);
+    assert(typeof d.SKIN_PRICES[key] === 'number', 'SKIN_PRICES entry for ' + key);
+    assert(d.SKIN_ACCENT[key], 'SKIN_ACCENT entry for ' + key);
+  }
+  assert(d.storyLevelCount === 30, '30 story levels');
+  for (let i = 0; i < 30; i++) {
+    const t = d.levelTheme(i);
+    assert(t, 'level ' + (i + 1) + ' has a theme');
+  }
+}
+
+// theme names must exist in PIPE_THEMES/GROUND_THEMES — verified by starting
+// every 10th level and letting one frame render without throwing.
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  for (const idx of [0, 6, 11, 16, 21, 26, 29]) {
+    d.setStoryLevel(idx);
+    d.setStoryDiff('normal');
+    env.storyFresh(idx);
+    env.frame();
+    assert(d.state === 'play' || d.state === 'dead', 'level ' + (idx + 1) + ' boots with its theme');
+    d.resetToReady();
+    env.frame();
+  }
+}
+
+// ---- 2. Corrupt-JSON storage safety ---------------------------------------
+{
+  const cases = {
+    owned: 'flappy.owned.v1',
+    mixer: 'flappy.mixer.v1',
+    stars: 'flappy.storystars.v1',
+    daily: 'flappy.daily.v1',
+    gfx: 'flappy.gfx.v1'
+  };
+  for (const [label, key] of Object.entries(cases)) {
+    const store = {
+      [key]: '{oops',
+      'flappy.best.v1': '7',
+      'flappy.coins.v1': '55'
+    };
+    const env = boot(store);
+    for (let i = 0; i < 5; i++) env.frame();
+    const d = env.dbg;
+    assert(d.state === 'ready', 'corrupt ' + label + ' still boots to ready');
+    assert(d.best === 7, 'corrupt ' + label + ' keeps best');
+    assert(d.coins === 55, 'corrupt ' + label + ' keeps coins');
+    d.setBest(9);
+    assert(store['flappy.best.v1'] === '9', 'corrupt ' + label + ' does not block best saves');
+  }
+  // corrupt owned loads a sane default
+  const env2 = boot({ 'flappy.owned.v1': '{oops' });
+  for (let i = 0; i < 5; i++) env2.frame();
+  assert(env2.dbg.owned && env2.dbg.owned.default === true, 'corrupt owned falls back to default skin');
+  const env3 = boot({ 'flappy.gfx.v1': '{oops' });
+  for (let i = 0; i < 5; i++) env3.frame();
+  assert(env3.dbg.gfx && typeof env3.dbg.gfx.resScale === 'number', 'corrupt gfx falls back to a sane preset');
+}
+
+// ---- 3. 2-tap reset & toast timing ----------------------------------------
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  d.setBest(12);
+  d.setCoins(77);
+  d.setPanel('settings');
+  env.frame();
+  const reset = d.settingsLayout.reset;
+  env.tapRect(reset); // arm
+  env.frame();
+  for (let i = 0; i < 200; i++) env.frame(); // 3.3s > 2.5s arm window
+  env.tapRect(reset); // re-arms, must NOT wipe
+  env.frame();
+  assert(d.best === 12 && d.coins === 77, 'a stale second tap never wipes the save');
+  env.tapRect(reset); // armed again
+  env.frame();
+  env.tapRect(reset); // inside 2.5s → wipe
+  env.frame();
+  assert(d.best === 0 && d.coins === 0, 'a quick second tap wipes the save');
+  assert(d.toast && d.toast.text === 'ĐÃ XOÁ TIẾN TRÌNH', 'wipe shows its toast');
+  for (let i = 0; i < 90; i++) env.frame(); // 1.5s > 1.15s toast life
+  assert(d.toast && d.toast.until <= d.uiTime, 'the panel toast auto-hides after >1.2s');
+}
+
+// ---- 4. Graphics settings --------------------------------------------------
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  const GFX_KEY = 'flappy.gfx.v1';
+  for (const preset of ['ultra_low', 'low', 'medium', 'high']) {
+    d.setGfxPreset(preset);
+    assert(d.gfx.preset === preset, 'preset ' + preset + ' applies');
+    const saved = JSON.parse(env.store[GFX_KEY]);
+    assert(saved.preset === preset, 'preset ' + preset + ' persists');
+  }
+  for (const key of ['resScale', 'fpsCap', 'particles', 'trail', 'bgDetail', 'glow', 'shake', 'visualTheme', 'autoFps']) {
+    d.setGfxPreset('high');
+    const before = d.gfx[key];
+    d.cycleGfx(key);
+    assert(d.gfx[key] !== before, 'cycling ' + key + ' changes its value');
+    const saved = JSON.parse(env.store[GFX_KEY]);
+    assert(saved[key] === d.gfx[key], 'cycling ' + key + ' persists');
+    if (key !== 'visualTheme' && key !== 'autoFps') {
+      assert(d.gfx.preset === 'custom', 'cycling ' + key + ' marks the preset custom');
+    }
+  }
+  d.setGfxPreset('high');
+  for (let i = 0; i < 30; i++) env.frame();
+  d.setGfxPreset('ultra_low'); // particles 0 + trail 0 + fpsCap 30
+  assert(d.crumbs.length === 0 && d.bursts.length === 0, 'particles=0 clears effects');
+  d.spawnCrumbs(20);
+  assert(d.crumbs.length === 0, 'particles=0 never spawns crumbs');
+  assert(d.trailPts.length === 0, 'trail=0 keeps the trail empty');
+  // fpsCap=30 skips frames closer than ~30ms apart
+  d.setGfxPreset('ultra_low');
+  env.step(1000); // first frame after preset switch always draws
+  const t1 = d.uiTime;
+  env.step(1016); // 16ms gap < 31ms → skipped
+  assert(d.uiTime === t1, 'fpsCap=30 skips a 16ms frame');
+  env.step(1034); // 34ms gap → drawn
+  assert(d.uiTime > t1, 'fpsCap=30 draws a 34ms frame');
+  // Auto-FPS guard: exactly one toast after 3s below 38 fps.
+  // Drive the loop with 40ms frames so the rolling fpsAvg really reads ~25.
+  const env2 = boot({});
+  for (let i = 0; i < 10; i++) env2.frame();
+  const d2 = env2.dbg;
+  env2.dbg.startEndless();
+  env2.frame();
+  d2.setInvincible(1e9);
+  let lowClock = env2.clock;
+  let guard = 0;
+  while (d2.introT < 2.0 && guard++ < 400) {
+    if (d2.bird.y > 300) env2.tap(d2.W * 0.42 * d2.S, d2.bird.y * d2.S);
+    lowClock += 40;
+    env2.step(lowClock);
+  }
+  assert(d2.introT >= 2.0, 'intro finishes before the FPS guard test');
+  let sightings = 0;
+  let toastOn = false;
+  for (let i = 0; i < 260; i++) { // ~10.4s of low-fps play
+    if (d2.bird.y > 300) env2.tap(d2.W * 0.42 * d2.S, d2.bird.y * d2.S);
+    lowClock += 40;
+    env2.step(lowClock);
+    const on = !!(d2.toast && String(d2.toast.text).indexOf('FPS') !== -1);
+    if (on && !toastOn) sightings++;
+    toastOn = on;
+  }
+  assert(d2.fpsAvg > 0 && d2.fpsAvg < 38, 'the loop really runs below 38 fps (got ' + d2.fpsAvg + ')');
+  assert(sightings === 1, 'Auto-FPS guard fires exactly one toast (got ' + sightings + ')');
+}
+
+// ---- 5. Hitboxes: jaw 38px safe, ring centre safe --------------------------
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  const bx = d.bird.x, by = d.bird.y;
+  assert(d.lethalHit({ type: 'jaw', x: bx + 58 * 0.55, y: by - 38, r: 58, spin: 0, t: 0.96 }) === false,
+    'a closed iron jaw is safe 38px from its centre');
+  assert(d.lethalHit({ type: 'jaw', x: bx, y: by, r: 58, spin: 0, t: 1.0 }) === true,
+    'an iron jaw kills on contact');
+  assert(d.lethalHit({ type: 'ring', x: bx, y: by - 20, r: 42, rx: 18 }) === false,
+    'a steel ring is safe 20px from its open centre');
+  assert(d.lethalHit({ type: 'ring', x: bx, y: by - 45, r: 42, rx: 18 }) === true,
+    'a steel ring kills on its rim');
+}
+
+// ---- 6. Boss phase 2 + phoenix faint revive --------------------------------
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  env.storyFresh(29);
+  assert(d.level && d.level.boss === 'key', 'level 30 loads the key boss');
+  assert(d.bossMaxHP === 8 && d.bossHP === 8, 'the boss starts at 8/8 on normal');
+  const n1 = d.emberSpec().n;
+  d.setInvincible(1e9);
+  let guard = 0;
+  while (!d.introDone && guard++ < 500) {
+    if (d.bird.y > 320) env.tap(d.W * 0.42 * d.S, d.bird.y * d.S);
+    env.frame();
+  }
+  assert(d.introDone, 'the boss intro finishes');
+  d.setBossHP(4); // 50% → phase 2
+  env.frame();
+  assert(d.bossPhase2Announced, 'dropping to 50% HP announces phase 2');
+  assert(d.toast && String(d.toast.text).indexOf('CHÌA KHÓA ĐỎ') !== -1, 'phase 2 shows its angry toast');
+  assert(d.emberSpec().n === n1 + 1, 'phase 2 ember volleys add one stream');
+  guard = 0;
+  while (!d.bossSkill && guard++ < 900) {
+    if (d.bird.y > 320) env.tap(d.W * 0.42 * d.S, d.bird.y * d.S);
+    env.frame();
+  }
+  assert(d.bossSkill, 'phase 2 keeps firing boss skills');
+}
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  d.setSkin('phoenix');
+  env.storyFresh(0);
+  assert(d.state === 'play', 'the phoenix level starts');
+  d.setInvincible(0);
+  d.setStamina(1);
+  d.hitPipe(); // empty stamina → faint
+  assert(d.state === 'play' && d.phoenixRevived, 'the phoenix revives from faint');
+  assert(d.stamina >= 2, 'the faint revive refills some stamina');
+}
+
+// ---- 7. Responsive layout ---------------------------------------------------
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  for (const [w, h] of [[320, 568], [360, 780], [1024, 768]]) {
+    env.win.innerWidth = w;
+    env.win.innerHeight = h;
+    d.resize(true);
+    env.frame();
+    assert(d.W <= 480, 'W stays <= 480 at ' + w + 'px (got ' + d.W + ')');
+    const sr = d.skinRect;
+    for (const name of Object.keys(d.modeRects)) {
+      const m = d.modeRects[name];
+      const overlap = !(m.x + m.w < sr.x || sr.x + sr.w < m.x || m.y + m.h < sr.y || sr.y + sr.h < m.y);
+      assert(!overlap, 'mode ' + name + ' overlaps the skin button at ' + w + 'x' + h);
+    }
+  }
+}
+
+// ---- 8. Android back handler chain -----------------------------------------
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  const back = () => env.win.jbHandleBack();
+  d.setPanel('skins');
+  d.setConfirmSkin({});
+  assert(back() === true && d.confirmSkin === null && d.panel === 'skins',
+    'back closes confirmSkin first');
+  assert(back() === true && d.panel === null, 'back then closes the skins panel');
+  d.setPanel('graphics');
+  assert(back() === true && d.panel === d.gfxReturn, 'back returns graphics to settings');
+  d.setPanel('story');
+  d.setStoryCard({ kind: 'intro' });
+  assert(back() === true && d.panel === 'levels' && d.storyCard === null,
+    'back turns the story intro back to level select');
+  env.dbg.startEndless();
+  env.frame();
+  assert(d.state === 'play', 'endless play starts');
+  assert(back() === true && d.panel === 'pause', 'back pauses during play');
+  d.setPanel(null);
+  assert(back() === true && d.panel === 'pause', 'back pauses again after closing the panel');
+  d.setPanel(null);
+  d.resetToReady();
+  env.frame();
+  assert(back() === false, 'back returns false on the ready screen');
+}
+
+// ---- 9. Update URL safety ---------------------------------------------------
+{
+  const env = boot({ 'flappy.skin.v1': 'default' });
+  for (let i = 0; i < 10; i++) env.frame();
+  const d = env.dbg;
+  assert(d.compareVer('1.3-beta', '1.2') > 0, 'compareVer ranks 1.3-beta above 1.2');
+  assert(d.compareVer('1.2', '1.2') === 0, 'compareVer is 0 for equal versions');
+  assert(d.compareVer('1.2', '1.10') < 0, 'compareVer compares numerically');
+  assert(d.isSafeHttpsUrl('javascript:alert(1)') === false, 'isSafeHttpsUrl rejects javascript: URLs');
+  assert(d.isSafeHttpsUrl('http://x/y') === false, 'isSafeHttpsUrl rejects plain http');
+  assert(d.isSafeHttpsUrl('https://example.com/version.json') === true, 'isSafeHttpsUrl accepts https URLs');
+}
+
+console.log('PASS: audit suite (' + passed + ' checks: data, storage, reset, gfx, hitboxes, boss P2, phoenix, responsive, back, update)');

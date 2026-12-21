@@ -392,7 +392,7 @@
     render();
   }
 
-  var CURRENT_VERSION = '1.2';
+  var CURRENT_VERSION = '2.0';
   var REPO = 'Dat-12/JupiterBird';
   var UPDATE_URL = 'https://raw.githubusercontent.com/' + REPO + '/main/version.json';
   var updateBannerTimer = null;
