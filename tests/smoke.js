@@ -13,12 +13,15 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'assets', 'index.html'), 'utf8');
-let js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const { loadGameScript } = require('./load_game.js');
+let js = loadGameScript(root);
 
-const cut = js.lastIndexOf('})();');
-js = js.slice(0, cut) +
-  'window.__dbg = {' +
+// Transitional: while the game is one inline IIFE, __dbg is injected before
+// its close; after the P10.3 split there is no IIFE and it is appended.
+const iife = /\}\)\(\);\s*$/.exec(js);
+const jsPost = iife ? iife[0] : '';
+if (iife) js = js.slice(0, iife.index);
+js = js + '\nwindow.__dbg = {' +
   ' bird: bird,' +
   ' get state(){return state;},' +
   ' get score(){return score;},' +
@@ -180,7 +183,7 @@ js = js.slice(0, cut) +
   ' stopKeysAlert: stopKeysAlert,' +
   ' startGame: startGame,' +
   ' bossShatter: bossShatter' +
-  '};\n' + js.slice(cut);
+  '};\n' + jsPost;
 const listeners = {};
 const gradient = { addColorStop() {} };
 const drawn = [];
@@ -1284,7 +1287,7 @@ assert(Math.abs(dbg.level.speed - 0.855) < 0.001 && dbg.level.gap === 172,
 assert(dbg.level.keys === false, 'level one has no keys chase');
 assert(drawn.some(s => s.indexOf('MÀN 1/30') !== -1), 'story HUD shows level progress');
 assert(dbg.storyLevelCount === 30, 'story has thirty levels');
-assert(html.indexOf('drawStoryCameo') === -1, 'crew are entities, not painted into the story background');
+assert(js.indexOf('drawStoryCameo') === -1, 'crew are entities, not painted into the story background');
 
 const liftX = dbg.bird.x;
 dbg.pipes.push({ x: dbg.W - 25, gapY: 200, gap: 120, scored: true });
