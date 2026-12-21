@@ -2345,6 +2345,20 @@
     ctx.stroke();
     ctx.restore();
 
+    // Vòng nhiệt phanh: vàng khi mới hãm → đỏ cam rực khi gần dừng hẳn.
+    if (brakeFactor < 0.98) {
+      var heat = 1 - brakeFactor;
+      ctx.save();
+      ctx.strokeStyle = heat < 0.5
+        ? 'rgba(255,212,110,' + (0.35 + 0.4 * heat).toFixed(2) + ')'
+        : 'rgba(255,110,60,' + (0.45 + 0.4 * heat).toFixed(2) + ')';
+      ctx.lineWidth = 3 + 3 * heat;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     drawText(tr('PHANH'), cx, r.y + r.h + 10, 9, '#ffd9c9', 'rgba(40,10,14,0.6)');
   }
 

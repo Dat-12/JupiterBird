@@ -3648,7 +3648,10 @@
         if (state === 'play' && outroT === 0 && time < invincibleUntil && Math.floor(time * 14) % 2 === 0) {
           ctx.globalAlpha = 0.38;
         }
-        drawBird(bird.x, bird.y, bird.rot, wing, stunned > 0);
+        // Phanh Màn 28: mũi chim chúi nhẹ theo mức ăn phanh (chỉ hiển thị).
+        var brakeDip = (level && level.boss === 'jaw' && brakeFactor < 0.98)
+          ? (1 - brakeFactor) * ((brakeHeld || brakeKeyHeld) ? 0.14 : 0.04) : 0;
+        drawBird(bird.x, bird.y, bird.rot + brakeDip, wing, stunned > 0);
         ctx.restore();
       }
       for (var rf = 0; rf < hazards.length; rf++) drawRingFront(hazards[rf]);
@@ -3662,6 +3665,7 @@
       drawBursts();
       drawCrumbs();
 
+      drawMechanicFx();
       drawDanger();
     } else {
       drawGround();

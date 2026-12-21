@@ -1071,6 +1071,8 @@
   }
 
   function drawDeadPanel() {
+    var P = uiPalette();
+    var classic = gfx.visualTheme === 'classic';
     var t = time - deadAt - deadPanelDelay();
     if (t < 0) return;
     var k = clamp(t / 0.3, 0, 1);
@@ -1091,97 +1093,95 @@
     rr(px + 4, py + 6, pw, ph, 16);
     ctx.fill();
 
-    ctx.fillStyle = '#fdf5d8';
-    ctx.strokeStyle = '#c9b46a';
+    ctx.fillStyle = P.panelBg;
+    ctx.strokeStyle = P.panelBorder;
     ctx.lineWidth = 3;
     rr(px, py, pw, ph, 16);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.strokeStyle = P.panelInner;
     ctx.lineWidth = 2;
     rr(px + 5, py + 5, pw - 10, ph - 10, 12);
     ctx.stroke();
 
     drawText(mode === 'story' ? tr('MÀN') + ' ' + (storyPlayIdx + 1) + ' ' + tr('THẤT BẠI')
       : (mode === 'daily' ? tr('THỬ THÁCH NGÀY') : 'GAME OVER'),
-      W / 2, py + 38, mode === 'story' ? 22 : (mode === 'daily' ? 22 : 28), '#f6a13a', '#7a4a12');
+      W / 2, py + 38, mode === 'story' ? 22 : (mode === 'daily' ? 22 : 28), P.accent, P.accentEdge);
     drawText(deathReason === 'faint' ? 'Chim ngất xỉu vì kiệt sức!'
       : (deathReason === 'ground' ? 'Chim rơi vào mây bão!'
         : (deathReason === 'lethal' ? 'Chim trúng bẫy thép!' : 'Bầy khoá đã bắt được chim!')),
-      W / 2, py + 63, 11, '#8a6a2f');
+      W / 2, py + 63, 11, P.textSecondary);
 
-    ctx.strokeStyle = 'rgba(160,135,75,0.35)';
+    ctx.strokeStyle = P.panelInner;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(px + 22, py + 80);
     ctx.lineTo(px + pw - 22, py + 80);
     ctx.stroke();
 
+    var numStroke = classic ? '#5a4a2a' : 'rgba(6,3,16,0.85)';
     var mr = Math.min(36, pw * 0.12);
     var mcx = px + 66;
     var mcy = py + 132;
     if (mode === 'story' && level) {
-      drawText('MÀN', px + 60, py + 116, 12, '#9a7a3f');
-      drawText(String(storyPlayIdx + 1), px + 60, py + 144, 30, '#ffffff', '#5a4a2a');
+      drawText('MÀN', px + 60, py + 116, 12, P.textSecondary);
+      drawText(String(storyPlayIdx + 1), px + 60, py + 144, 30, P.textPrimary, numStroke);
       var rx2 = px + pw - 76;
       if (level.time) {
-        drawText('THỜI GIAN', rx2, py + 100, 12, '#9a7a3f');
-        drawText(Math.max(0, Math.ceil(levelTimer)) + 's', rx2, py + 128, 24, '#ffffff', '#5a4a2a');
+        drawText('THỜI GIAN', rx2, py + 100, 12, P.textSecondary);
+        drawText(Math.max(0, Math.ceil(levelTimer)) + 's', rx2, py + 128, 24, P.textPrimary, numStroke);
       } else {
-        drawText('TIẾN ĐỘ', rx2, py + 100, 12, '#9a7a3f');
-        drawText(Math.min(score, level.goal || 0) + '/' + (level.goal || 0), rx2, py + 128, 24, '#ffffff', '#5a4a2a');
+        drawText('TIẾN ĐỘ', rx2, py + 100, 12, P.textSecondary);
+        drawText(Math.min(score, level.goal || 0) + '/' + (level.goal || 0), rx2, py + 128, 24, P.textPrimary, numStroke);
       }
-      drawText(level.name, W / 2, py + 176, 10, '#8a6a2f');
+      drawText(level.name, W / 2, py + 176, 10, P.textSecondary);
       var diffLabel = (DIFFICULTIES[level.diff] || DIFFICULTIES.normal).label;
-      drawText(tr('ĐỘ KHÓ') + ': ' + tr(diffLabel), W / 2, py + 196, 10, '#8a6a2f');
+      drawText(tr('ĐỘ KHÓ') + ': ' + tr(diffLabel), W / 2, py + 196, 10, P.textSecondary);
       drawCoinIcon(W / 2 - 14, py + 212, 5);
-      drawText('+' + runCoins, W / 2 + 4, py + 212, 10, '#8a6a2f', null, 'left');
+      drawText('+' + runCoins, W / 2 + 4, py + 212, 10, P.gold, null, 'left');
     } else if (mode === 'daily') {
       drawMedal(mcx, mcy, mr, score);
 
       var dx2 = px + pw - 76;
-      drawText(tr('ĐIỂM'), dx2, py + 100, 12, '#9a7a3f');
-      drawText(String(score), dx2, py + 128, 30, '#ffffff', '#5a4a2a');
-      drawText(tr('KỶ LỤC NGÀY'), dx2, py + 170, 10, '#9a7a3f');
-      drawText(String(daily.best), dx2, py + 198, 24, '#ffffff', '#5a4a2a');
+      drawText(tr('ĐIỂM'), dx2, py + 100, 12, P.textSecondary);
+      drawText(String(score), dx2, py + 128, 30, P.textPrimary, numStroke);
+      drawText(tr('KỶ LỤC NGÀY'), dx2, py + 170, 10, P.textSecondary);
+      drawText(String(daily.best), dx2, py + 198, 24, P.textPrimary, numStroke);
     } else {
       // Endless / boss runs show the score medal too (B13).
       drawMedal(mcx, mcy, mr, score);
 
       var rx = px + pw - 76;
-      drawText(tr('ĐIỂM'), rx, py + 100, 12, '#9a7a3f');
-      drawText(String(score), rx, py + 128, 30, '#ffffff', '#5a4a2a');
-      drawText(tr('KỶ LỤC'), rx, py + 170, 12, '#9a7a3f');
-      drawText(String(best), rx, py + 198, 24, '#ffffff', '#5a4a2a');
+      drawText(tr('ĐIỂM'), rx, py + 100, 12, P.textSecondary);
+      drawText(String(score), rx, py + 128, 30, P.textPrimary, numStroke);
+      drawText(tr('KỶ LỤC'), rx, py + 170, 12, P.textSecondary);
+      drawText(String(best), rx, py + 198, 24, P.textPrimary, numStroke);
     }
 
     var dailyOut = mode === 'daily' && daily.plays >= DAILY_PLAYS;
-    var a = 0.55 + 0.45 * Math.sin(time * 5);
+    var a = 0.82 + 0.18 * Math.sin(time * 4.5);
     if (dailyOut) {
       // Out of daily plays: dim retry, point the player back to the menu (B20).
       ctx.globalAlpha = k * 0.75;
-      drawText('HẾT LƯỢT — VỀ MENU CHỜ NGÀY MAI', W / 2, py + ph - 25, 10, '#d8ccb0', '#3a2e1a');
+      drawText('HẾT LƯỢT — VỀ MENU CHỜ NGÀY MAI', W / 2, py + ph - 25, 10, P.textPrimary, numStroke);
     } else {
       ctx.globalAlpha = k * a;
       var retryText = mode === 'story' ? 'THỬ LẠI MÀN NÀY'
         : (mode === 'daily' ? 'CHƠI LẠI' : tr('CHẠM ĐỂ CHƠI LẠI'));
-      ctx.fillStyle = 'rgba(40,24,16,0.55)';
+      ctx.fillStyle = classic ? 'rgba(90,58,26,0.82)' : 'rgba(255,159,67,0.22)';
       rr(W / 2 - 92, py + ph - 39, 184, 26, 13);
       ctx.fill();
-      drawText(retryText, W / 2, py + ph - 25, 13, '#ffffff', '#5a4a2a');
+      ctx.strokeStyle = P.accent;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      drawText(retryText, W / 2, py + ph - 25, 13, '#ffffff', P.accentEdge);
     }
 
     ctx.globalAlpha = k;
     var AR = deadActionRects();
     function drawDeadBtn(r, label, primary) {
-      ctx.fillStyle = primary ? '#f6a13a' : '#c9b46a';
-      ctx.strokeStyle = primary ? '#7a4a12' : '#6a5a2a';
-      ctx.lineWidth = 3;
-      rr(r.x, r.y, r.w, r.h, 22);
-      ctx.fill();
-      ctx.stroke();
-      drawText(label, r.x + r.w / 2, r.y + r.h / 2, fitFontSize(label, r.w - 16, 13, 9), '#ffffff', '#7a4a12');
+      drawPanelButton(r, label, primary ? P.accent : P.muted, primary ? P.accentEdge : P.mutedEdge, 13);
     }
     if (AR.levels) drawDeadBtn(AR.levels, 'CHỌN MÀN', false);
     drawDeadBtn(AR.menu, 'QUAY VỀ MENU', true);
@@ -1294,21 +1294,23 @@
 
   function drawLevelSelect() {
     var L = levelSelectLayout();
-    ctx.fillStyle = 'rgba(0,0,0,0.66)';
+    var P = uiPalette();
+    var classic = gfx.visualTheme === 'classic';
+    ctx.fillStyle = P.backdrop;
     ctx.fillRect(-20, -20, W + 40, H + 40);
 
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     rr(L.px + 4, L.py + 6, L.pw, L.ph, 16);
     ctx.fill();
-    ctx.fillStyle = '#0d0a14';
-    ctx.strokeStyle = '#c99a4a';
+    ctx.fillStyle = P.panelBg;
+    ctx.strokeStyle = P.panelBorder;
     ctx.lineWidth = 2.5;
     rr(L.px, L.py, L.pw, L.ph, 16);
     ctx.fill();
     ctx.stroke();
 
-    drawText('CỐT TRUYỆN', W / 2, L.py + 28, 21, '#ffe9b0');
-    drawText('Chọn màn • sao = độ khó đã phá', W / 2, L.py + 48, 9, '#c99a4a');
+    drawText('CỐT TRUYỆN', W / 2, L.py + 28, 21, P.gold);
+    drawText('Chọn màn • sao = độ khó đã phá', W / 2, L.py + 48, 9, P.textSecondary);
 
     var earned = 0;
     for (var s = 0; s < STORY_LEVELS.length; s++) earned += storyStars[s] || 0;
@@ -1392,15 +1394,16 @@
     ctx.restore();
 
     // Fade top/bottom so rows scroll out softly instead of a hard clip.
+    var fadeBase = classic ? 'rgba(253,245,216,' : 'rgba(13,10,20,';
     var fadeH = 8;
     var fg = ctx.createLinearGradient(0, L.view.y, 0, L.view.y + fadeH);
-    fg.addColorStop(0, 'rgba(13,10,20,0.9)');
-    fg.addColorStop(1, 'rgba(13,10,20,0)');
+    fg.addColorStop(0, fadeBase + '0.9)');
+    fg.addColorStop(1, fadeBase + '0)');
     ctx.fillStyle = fg;
     ctx.fillRect(L.view.x, L.view.y, L.view.w, fadeH);
     fg = ctx.createLinearGradient(0, L.view.y + L.view.h - fadeH, 0, L.view.y + L.view.h);
-    fg.addColorStop(0, 'rgba(13,10,20,0)');
-    fg.addColorStop(1, 'rgba(13,10,20,0.9)');
+    fg.addColorStop(0, fadeBase + '0)');
+    fg.addColorStop(1, fadeBase + '0.9)');
     ctx.fillStyle = fg;
     ctx.fillRect(L.view.x, L.view.y + L.view.h - fadeH, L.view.w, fadeH);
 
@@ -1467,10 +1470,21 @@
       ? cfg.clear.concat([''], [cfg.note])
       : cfg.intro;
     var lines = wrapLines(baseLines, bw - 36, ls);
+    var mechH = 0;
+    if (c.kind === 'intro') {
+      // P11.2: badge luật chơi cơ chế đặc biệt, tự giãn thẻ không chồng chữ.
+      var mechKey = levelMechanicKey(cfg);
+      L.mechKey = mechKey;
+      L.mechLines = mechKey && MECHANIC_HINTS[mechKey]
+        ? wrapText(tr('CƠ CHẾ:') + ' ' + MECHANIC_HINTS[mechKey].icon + ' ' +
+            tr(MECHANIC_HINTS[mechKey].title) + ' — ' + tr(MECHANIC_HINTS[mechKey].desc), bw - 56, 9)
+        : [];
+      mechH = L.mechLines.length ? L.mechLines.length * 13 + 18 : 0;
+    }
     var natural;
     if (c.kind === 'intro') {
-      natural = 256 + lines.length * lh;
-      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 256 + lines.length * lh; }
+      natural = 256 + lines.length * lh + mechH;
+      if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 256 + lines.length * lh + mechH; }
     } else {
       natural = 302 + lines.length * lh;
       if (natural > maxH) { lh = 15; ls = 9.5; lines = wrapLines(baseLines, bw - 36, ls); natural = 302 + lines.length * lh; }
@@ -1484,7 +1498,7 @@
 
     if (c.kind === 'intro') {
       L.close = { x: bx + bw - 42, y: L.by + 2, w: 40, h: 40 };
-      var diffY = L.by + 78 + lines.length * lh + 22;
+      var diffY = L.by + 78 + lines.length * lh + 22 + mechH;
       var dw = (bw - 36 - 16) / 3;
       L.diffRects = [];
       for (var d = 0; d < DIFF_ORDER.length; d++) {
@@ -1525,36 +1539,38 @@
     var c = storyCard;
     var clear = c.kind === 'clear';
     var end = c.kind === 'end';
-    var paper = clear;
+    var P = uiPalette();
+    var classic = gfx.visualTheme === 'classic';
+    var paper = clear && classic;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.66)';
+    ctx.fillStyle = P.backdrop;
     ctx.fillRect(-20, -20, W + 40, H + 40);
 
     ctx.fillStyle = 'rgba(0,0,0,0.30)';
     rr(L.bx + 4, L.by + 6, L.bw, L.bh, 16);
     ctx.fill();
-    ctx.fillStyle = paper ? '#fdf5d8' : '#0d0a14';
-    ctx.strokeStyle = paper ? '#c9b46a' : '#c99a4a';
+    ctx.fillStyle = paper ? '#fdf5d8' : P.panelBg;
+    ctx.strokeStyle = clear ? (classic ? '#c9b46a' : P.gold) : P.panelBorder;
     ctx.lineWidth = 2.5;
     rr(L.bx, L.by, L.bw, L.bh, 16);
     ctx.fill();
     ctx.stroke();
 
-    var titleColor = paper ? '#8a4a12' : '#ffe9b0';
-    var ink = paper ? '#5a3a1a' : '#efe2c4';
-    var subColor = paper ? '#a07a3a' : '#c99a4a';
+    var titleColor = paper ? '#8a4a12' : (clear ? P.gold : P.accent);
+    var ink = P.textPrimary;
+    var subColor = P.textSecondary;
     if (L.close) drawPanelClose({ x: L.close.x + 5, y: L.close.y + 5, w: 30, h: 30 });
 
     if (clear) {
       drawText(tr('MÀN') + ' ' + (L.idx + 1) + ' ' + tr('HOÀN THÀNH'), W / 2, L.by + 26, 18, titleColor);
-      drawText(L.cfg.name, W / 2, L.by + 46, 11, '#8a6a2f');
+      drawText(L.cfg.name, W / 2, L.by + 46, 11, subColor);
 
       var stars = storyStars[L.idx] || 1;
       for (var s = 0; s < 3; s++) {
         drawStarIcon(W / 2 - 26 + s * 26, L.by + 76, 11, s < stars,
           '#ffcf4a', s < stars ? '#9a6a12' : 'rgba(170,145,90,0.5)');
       }
-      ctx.strokeStyle = 'rgba(160,135,75,0.35)';
+      ctx.strokeStyle = P.panelInner;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(L.bx + 24, L.by + 96);
@@ -1563,7 +1579,7 @@
     } else if (end) {
       drawText('KẾT THÚC?', W / 2, L.by + 28, 19, titleColor);
       drawText('PHẦN 2 — HẾT', W / 2, L.by + 50, 10, subColor);
-      ctx.strokeStyle = 'rgba(201,154,74,0.4)';
+      ctx.strokeStyle = P.panelInner;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(L.bx + 24, L.by + 64);
@@ -1572,7 +1588,7 @@
     } else {
       drawText(L.cfg.chapter, W / 2, L.by + 20, 9, subColor);
       drawText((L.idx + 1) + '. ' + tr(L.cfg.name), W / 2, L.by + 42, fitFontSize((L.idx + 1) + '. ' + tr(L.cfg.name), L.bw - 56, 16, 9), titleColor);
-      ctx.strokeStyle = 'rgba(201,154,74,0.4)';
+      ctx.strokeStyle = P.panelInner;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(L.bx + 24, L.by + 58);
@@ -1583,11 +1599,25 @@
     var lineTop = end ? 84 : (clear ? 112 : 78);
     for (var i = 0; i < L.lines.length; i++) {
       drawText(L.lines[i], W / 2, L.by + lineTop + i * (L.lineH || 17),
-        L.lineSize || (clear ? 10 : 10.5), clear ? ink : '#efe2c4');
+        L.lineSize || (clear ? 10 : 10.5), ink);
     }
 
     if (c.kind === 'intro') {
       var dsel = DIFFICULTIES[storyDiff] || DIFFICULTIES.normal;
+      // Badge luật chơi cơ chế đặc biệt (P11.2).
+      if (L.mechLines && L.mechLines.length) {
+        ctx.strokeStyle = P.panelInner;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(L.bx + 24, L.by + 78 + L.lines.length * L.lineH + 14);
+        ctx.lineTo(L.bx + L.bw - 24, L.by + 78 + L.lines.length * L.lineH + 14);
+        ctx.stroke();
+        for (var ml = 0; ml < L.mechLines.length; ml++) {
+          drawText(L.mechLines[ml], W / 2,
+            L.by + 78 + L.lines.length * L.lineH + 28 + ml * 13,
+            9, ml === 0 ? P.accent : subColor);
+        }
+      }
       drawText('ĐỘ KHÓ', W / 2, L.diffRects[0].y - 13, 9, subColor);
       for (var dr = 0; dr < L.diffRects.length; dr++) {
         var r = L.diffRects[dr];
@@ -1599,30 +1629,30 @@
         rr(r.x, r.y, r.w, r.h, 10);
         ctx.fill();
         ctx.stroke();
-        drawText(d.label, r.x + r.w / 2, r.y + 13, 10, on ? '#ffffff' : '#c9b46a');
+        drawText(d.label, r.x + r.w / 2, r.y + 13, 10, on ? '#ffffff' : P.textSecondary);
         var st = '';
         for (var q = 0; q < d.stars; q++) st += '★';
-        drawText(st, r.x + r.w / 2, r.y + 27, 8.5, on ? '#fff3d2' : '#9a8a5a');
+        drawText(st, r.x + r.w / 2, r.y + 27, 8.5, on ? '#fff3d2' : P.textSecondary);
         var hpShown = storyStaminaFor(L.cfg, r.key);
-        drawText('x' + d.speed.toFixed(1) + ' • ' + hpShown + ' HP', r.x + r.w / 2, r.y + 41, 8, on ? '#ffe9b0' : '#9a8a5a');
+        drawText('x' + d.speed.toFixed(1) + ' • ' + hpShown + ' HP', r.x + r.w / 2, r.y + 41, 8, on ? '#ffe9b0' : P.textSecondary);
       }
-      drawStoryButton(L.start, 'BẮT ĐẦU', '#f6a13a', '#7a4a12', 15);
+      drawStoryButton(L.start, 'BẮT ĐẦU', P.accent, P.accentEdge, 15);
 
       var pulse = 0.55 + 0.45 * Math.sin(time * 4);
       ctx.globalAlpha = pulse;
-      drawText('Dễ = 1★  •  Vừa = 2★  •  Khó = 3★', W / 2, L.by + L.bh - 16, 8, '#c99a4a');
+      drawText('Dễ = 1★  •  Vừa = 2★  •  Khó = 3★', W / 2, L.by + L.bh - 16, 8, P.textSecondary);
       ctx.globalAlpha = 1;
     } else if (clear) {
       drawStoryButton(L.next,
         L.idx >= STORY_LEVELS.length - 1 ? 'XEM KẾT' : 'MÀN TIẾP THEO',
-        '#6bbf4a', '#3f7a2a', 13);
-      drawStoryButton(L.replay, 'CHƠI LẠI', '#e8a53a', '#8a5a12', 12);
-      drawStoryButton(L.menu, 'MENU CHÍNH', '#8a6a3a', '#5a3f1a', 12);
+        P.primary, P.primaryEdge, 13);
+      drawStoryButton(L.replay, 'CHƠI LẠI', P.accent, P.accentEdge, 12);
+      drawStoryButton(L.menu, 'MENU CHÍNH', P.muted, P.mutedEdge, 12);
     } else {
-      drawStoryButton(L.menu, 'VỀ MENU CHÍNH', '#f6a13a', '#7a4a12', 13);
+      drawStoryButton(L.menu, 'VỀ MENU CHÍNH', P.accent, P.accentEdge, 13);
       var fk = 0.55 + 0.45 * Math.sin(time * 4);
       ctx.globalAlpha = fk;
-      drawText('Cảm ơn đã bay cùng Bụi.', W / 2, L.by + L.bh - 16, 9, '#c99a4a');
+      drawText('Cảm ơn đã bay cùng Bụi.', W / 2, L.by + L.bh - 16, 9, P.textSecondary);
       ctx.globalAlpha = 1;
     }
   }
@@ -1817,10 +1847,11 @@
     var leftIdx = spread * 2;
     var rightIdx = leftIdx + 1;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    var JP = uiPalette();
+    ctx.fillStyle = JP.backdrop;
     ctx.fillRect(-20, -20, W + 40, H + 40);
 
-    drawText('NHẬT KÝ ODYSSEY', W / 2, L.by - 24, 14, '#e8c477', 'rgba(40,20,10,0.7)');
+    drawText('NHẬT KÝ ODYSSEY', W / 2, L.by - 24, 14, JP.gold, 'rgba(40,20,10,0.7)');
     drawPanelClose(L.close);
 
     // Leather cover behind the pages.
@@ -1857,19 +1888,19 @@
 
     // Page turn arrows.
     if (spread > 0) {
-      drawStoryButton(L.prev, '‹', '#8a6a3a', '#5a3f1a', 18);
+      drawStoryButton(L.prev, '‹', JP.muted, JP.mutedEdge, 18);
     } else {
       ctx.globalAlpha = 0.25;
-      drawStoryButton(L.prev, '‹', '#8a6a3a', '#5a3f1a', 18);
+      drawStoryButton(L.prev, '‹', JP.muted, JP.mutedEdge, 18);
       ctx.globalAlpha = 1;
     }
     if (spread < L.spreads - 1) {
-      drawStoryButton(L.next, '›', '#f6a13a', '#7a4a12', 18);
+      drawStoryButton(L.next, '›', JP.accent, JP.accentEdge, 18);
     } else {
       ctx.globalAlpha = 0.25;
-      drawStoryButton(L.next, '›', '#f6a13a', '#7a4a12', 18);
+      drawStoryButton(L.next, '›', JP.accent, JP.accentEdge, 18);
       ctx.globalAlpha = 1;
     }
-    drawText((spread + 1) + '/' + L.spreads, W / 2, L.by + L.bh + 27, 9, '#c9a46a');
+    drawText((spread + 1) + '/' + L.spreads, W / 2, L.by + L.bh + 27, 9, JP.textSecondary);
   }
 

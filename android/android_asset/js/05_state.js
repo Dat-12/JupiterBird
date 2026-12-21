@@ -135,9 +135,26 @@
   var ringCombo = 0;       // chuỗi luồn đúng tâm vòng thép liên tiếp (Màn 27)
   var brakeTouchId = null; // identifier ngón tay đang giữ nút PHANH (Màn 28)
   var brakeEnergy = 1;     // năng lượng PHANH 0..1 (tự hồi nhanh khi thả)
+  var brakeFactor = 1;     // 1 = chạy bình thường, 0 = dừng hẳn (phanh đĩa có quán tính)
+  var BRAKE_DECEL_TIME = 0.42; // giữ PHANH ~0.42s để dừng hẳn
+  var BRAKE_ACCEL_TIME = 0.50; // thả PHANH ~0.50s để tăng tốc lại
   var brakeOverheat = 0;   // > 0 thì tạm khoá PHANH ngắn sau khi cạn năng lượng
   var brakeNeedsCharge = false;
-  var lastKnockKey = -1;
+  // Cơ chế story rải rác (P11.4) — reset hết trong startGame().
+  var knockCycleT = 0;         // Màn 24: chu kỳ 1.8s
+  var knockStage = -1;         // -1/0/1/2 trong chu kỳ hiện tại
+  var knockShieldUntil = 0;    // > time khi vỗ trúng nhịp tiếng thứ 3
+  var knockLastBonusCycle = -1;
+  var knockCycleCount = 0;
+  var sonarWaveT = 0;          // Màn 9/11: sóng sonar lan ra mỗi 1.7s
+  var invGravPhase = 'off';    // Màn 18/26: 'off' | 'warn' | 'on'
+  var invGravTimer = 0;
+  var windDir = 1;             // Màn 5/16: hướng gió ngang
+  var thermalCols = [];        // Màn 15/25: cột khí nhiệt
+  var thermalT = 0;
+  var mirageKeys = [];         // Màn 22/23: bóng Keys ảo ảnh vô hại
+  var mirageT = 0;
+  var strobeBeeped = -1;       // Màn 4: beep báo động đã phát trong giây nào
   var BRAKE_DRAIN = 0.36;
   var BRAKE_COOL = 0.72;
   var BRAKE_OVERHEAT_CD = 0.75;

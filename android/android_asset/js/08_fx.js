@@ -593,6 +593,157 @@
     ctx.restore();
   }
 
+  // P11.4: overlay trực quan cho các cơ chế story đặc biệt — mỗi cơ chế chỉ vẽ khi active.
+  function drawMechanicFx() {
+    if (mode !== 'story' || !level || state !== 'play' || !introDone()) return;
+    var mech = level.mechanic;
+    // Màn 4 "Báo động đỏ": 10s cuối chớp viền đỏ, nhịp nhanh dần.
+    if (mech === 'alarmStrobe' && levelTimer <= 10) {
+      var sa = 0.14 + 0.15 * Math.max(0, Math.sin(uiTime * (4 + (10 - levelTimer) * 1.1)));
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,40,30,' + sa.toFixed(2) + ')';
+      ctx.fillRect(0, 0, W, 8);
+      ctx.fillRect(0, H - 8, W, 8);
+      ctx.fillRect(0, 0, 8, H);
+      ctx.fillRect(W - 8, 0, 8, H);
+      ctx.restore();
+    }
+    // Màn 5/16 "Gió bão ngang": vệt gió mảnh trôi theo chiều gió.
+    if (mech === 'crosswind') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(210,230,255,0.22)';
+      ctx.lineWidth = 1.5;
+      for (var wi = 0; wi < 5; wi++) {
+        var wy = (((uiTime * 150 + wi * 171) % (H + 60)) + (H + 60)) % (H + 60) - 30;
+        var wx = ((wi * 173 + uiTime * 120) % (W + 80)) - 40;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.lineTo(wx + windDir * 48, wy + 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Màn 6/21 "Đèn pha khoang tối": scrim tối, chỉ sáng quanh chim.
+    if (mech === 'blackout') {
+      var bGrad = ctx.createRadialGradient(bird.x, bird.y, 75, bird.x, bird.y, 210);
+      bGrad.addColorStop(0, 'rgba(6,4,16,0)');
+      bGrad.addColorStop(1, 'rgba(6,4,16,0.68)');
+      ctx.save();
+      ctx.fillStyle = bGrad;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    // Màn 9/11 "Sóng Sonar": sương xanh bên phải + vòng quét + vật cản bừng sáng.
+    if (mech === 'sonar') {
+      var fog = ctx.createLinearGradient(bird.x + 40, 0, bird.x + 250, 0);
+      fog.addColorStop(0, 'rgba(10,40,60,0)');
+      fog.addColorStop(1, 'rgba(10,40,60,0.48)');
+      ctx.save();
+      ctx.fillStyle = fog;
+      ctx.fillRect(bird.x + 40, 0, W - bird.x - 40, H);
+      var wr = 18 + sonarWaveT * 380;
+      ctx.strokeStyle = 'rgba(126,232,255,' + Math.max(0, 0.5 * (1 - sonarWaveT / 1.7)).toFixed(2) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(bird.x, bird.y, wr, 0, Math.PI * 2);
+      ctx.stroke();
+      for (var sg = 0; sg < hazards.length; sg++) {
+        var shz = hazards[sg];
+        if (shz.sonarGlowUntil > time) {
+          ctx.strokeStyle = 'rgba(126,232,255,' + Math.min(0.85, (shz.sonarGlowUntil - time) * 1.4).toFixed(2) + ')';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(shz.x, shz.y, (shz.r || 24) + 8, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    // Màn 15/25 "Dòng khí nhiệt": cột hơi ấm bay lên.
+    if (mech === 'thermal') {
+      ctx.save();
+      for (var ti = 0; ti < thermalCols.length; ti++) {
+        var col = thermalCols[ti];
+        var tGrad = ctx.createLinearGradient(col.x - 31, 0, col.x + 31, 0);
+        tGrad.addColorStop(0, 'rgba(255,150,60,0)');
+        tGrad.addColorStop(0.5, 'rgba(255,170,70,0.16)');
+        tGrad.addColorStop(1, 'rgba(255,150,60,0)');
+        ctx.fillStyle = tGrad;
+        ctx.fillRect(col.x - 31, 0, 62, FLOOR);
+        for (var hp = 0; hp < 4; hp++) {
+          var hy = FLOOR - ((uiTime * 150 + hp * 90 + col.seed * 31) % FLOOR);
+          ctx.fillStyle = 'rgba(255,190,90,0.3)';
+          ctx.beginPath();
+          ctx.arc(col.x + Math.sin(uiTime * 3 + hp) * 14, hy, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    // Màn 18/26 "Đảo trọng lực": mũi tên ⇅ trên đầu chim, nền sáng nhẹ khi đang đảo.
+    if (mech === 'invGravPulse' && invGravPhase !== 'off') {
+      var warn = invGravPhase === 'warn';
+      ctx.save();
+      if (!warn) {
+        ctx.fillStyle = 'rgba(126,232,255,0.08)';
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.globalAlpha = warn ? 0.4 + 0.3 * Math.sin(uiTime * 9) : 0.85;
+      ctx.fillStyle = warn ? '#ffd75e' : '#7ee8ff';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('\u21C5', bird.x, bird.y - 44);
+      ctx.restore();
+    }
+    // Màn 22/23 "Ảo ảnh nhiễu": bóng Keys mờ, rung nhẹ, vô hại.
+    if (mech === 'mirage') {
+      ctx.save();
+      for (var mi = 0; mi < mirageKeys.length; mi++) {
+        var mk = mirageKeys[mi];
+        var mx = mk.x + Math.sin(uiTime * 11 + mk.wob) * 3;
+        ctx.globalAlpha = 0.28 + 0.14 * Math.sin(uiTime * 6 + mk.wob);
+        ctx.fillStyle = '#b98aff';
+        ctx.beginPath();
+        ctx.arc(mx, mk.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(mx - 3, mk.y + 8, 6, 12);
+        ctx.fillRect(mx - 3, mk.y + 16, 9, 4);
+      }
+      ctx.restore();
+    }
+    // Màn 24 "Ba tiếng gõ": vòng nhịp thu nhỏ về chim (cyan đúng cửa sổ), 3 chấm nhịp + khiên sóng âm.
+    if (level.rhythm) {
+      var kt = knockCycleT;
+      ctx.save();
+      if (kt < 0.95) {
+        var ringR = Math.max(7, 150 - kt * 155);
+        var inWin = kt >= 0.56 && kt <= 0.88;
+        ctx.strokeStyle = inWin
+          ? 'rgba(126,232,255,0.9)'
+          : 'rgba(255,150,70,' + (0.3 + kt * 0.3).toFixed(2) + ')';
+        ctx.lineWidth = inWin ? 4 : 2.5;
+        ctx.beginPath();
+        ctx.arc(bird.x, bird.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      var topOff = SAFE_TOP * 0.65;
+      for (var di = 0; di < 3; di++) {
+        ctx.fillStyle = knockStage >= di ? '#7ee8ff' : 'rgba(255,233,176,0.35)';
+        ctx.beginPath();
+        ctx.arc(W / 2 - 22 + di * 22, 126 + topOff, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (knockShieldUntil > time) {
+        ctx.strokeStyle = 'rgba(126,232,255,' + (0.45 + 0.25 * Math.sin(uiTime * 7)).toFixed(2) + ')';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(bird.x, bird.y, birdR() + 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   // Đĩa Bay scan: pulse outline shaped like the hazard's real hit box.
   function ufoInScan(h) {
     if (h.x < -20 || h.x > W + 40) return false;

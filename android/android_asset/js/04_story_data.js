@@ -161,14 +161,14 @@
       note: 'Bụi trở thành phi hành viên thứ bảy.'
     },
     {
-      name: 'Callisto', chapter: 'CHƯƠNG I — SỰ CỐ', theme: 'cabin',
+      name: 'Callisto', mechanic: 'lowGrav', chapter: 'CHƯƠNG I — SỰ CỐ', theme: 'cabin',
       goal: 16, speed: 0.94, gap: 176, spawn: 336, hazards: ['meteor', 'satellite'], chance: 0.08, keys: false,
       intro: ['Nhiều tháng sau, Odyssey 9 quay quanh Callisto.', 'Bụi đã quen với trọng lực yếu.', 'Nó bay khắp khoang tàu.', 'Phi hành đoàn coi nó là điềm may.'],
       clear: ['Máy cảm biến bắt đầu báo lạ.', 'Có thứ gì đó đang bò trong vỏ tàu.'],
       note: 'Lần cuối con tàu còn bình yên.'
     },
     {
-      name: '39 Giây Cuối', chapter: 'CHƯƠNG I — SỰ CỐ', theme: 'alarm', cameo: 'oalgo',
+      name: '39 Giây Cuối', mechanic: 'alarmStrobe', chapter: 'CHƯƠNG I — SỰ CỐ', theme: 'alarm', cameo: 'oalgo',
       goal: 0, time: 39, speed: 1.02, gap: 160, spawn: 312, hazards: [], chance: 0.05,
       keys: true, keysStart: 90, keyRate: 1.4,
       intro: ['29/08/2011. 07:30:00.', 'Hộp đen bắt đầu ghi.', 'Keys tràn qua lớp vỏ ngoài.', 'Bụi phải sống sót 39 giây.'],
@@ -176,7 +176,7 @@
       note: 'Keys xé toạc khoang lạnh trong 39 giây.'
     },
     {
-      name: 'Sơ Tán', chapter: 'CHƯƠNG I — SỰ CỐ', theme: 'storm', cameo: 'caseoh',
+      name: 'Sơ Tán', mechanic: 'crosswind', chapter: 'CHƯƠNG I — SỰ CỐ', theme: 'storm', cameo: 'caseoh',
       goal: 18, speed: 0.98, gap: 174, spawn: 332, hazards: ['storm'], chance: 0.25,
       keys: true, keysStart: 95, keyRate: 1.0,
       intro: ['CaseOh chạy về khoang cứu hộ.', 'Bão từ trường phủ kín cửa thoát.', 'Bụi dẫn đường qua đám mây sét.', 'Đừng để Keys bắt kịp.'],
@@ -184,7 +184,7 @@
       note: 'CaseOh về Trái Đất một mình.'
     },
     {
-      name: 'Xác Tàu Bỏ Hoang', chapter: 'CHƯƠNG I — SỰ CỐ', theme: 'wreck',
+      name: 'Xác Tàu Bỏ Hoang', mechanic: 'blackout', chapter: 'CHƯƠNG I — SỰ CỐ', theme: 'wreck',
       goal: 20, speed: 1.00, gap: 172, spawn: 330, hazards: ['shards', 'vortex'], chance: 0.28, keys: false,
       intro: ['Đội tìm kiếm vào xác tàu.', 'Họ lấy hộp đen rồi rời đi.', 'Không ai tìm O Algo.', 'Bụi bay qua những khoang tối.'],
       clear: ['Trong khoang lạnh, có tiếng gõ.', 'Ba lần. Rồi im.'],
@@ -201,7 +201,7 @@
         journal: ['Chiếc khăn O Algo quàng ngày tàu rời bệ phóng.', 'Ông nói nó giữ ấm cổ trong khoang lạnh.', 'Trên mép vải có một nút thắt nhỏ.', 'Bụi vẫn ngửi thấy mùi Sao Mộc.'] }
     },
     {
-      name: 'Khoang Máy', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'cabin', cameo: 'speed',
+      name: 'Khoang Máy', mechanic: 'driftPipes', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'cabin', cameo: 'speed',
       goal: 22, speed: 1.04, gap: 168, spawn: 326, hazards: ['satellite'], chance: 0.32, keys: false,
       intro: ['Bộ ghi của IShowSpeed vẫn chạy.', 'Giọng anh lẫn trong tiếng động cơ.', 'Anh đã ghi lại giây phút Keys xuất hiện.', 'Bụi lấy băng ghi ra khỏi khoang máy.'],
       clear: ['"Ít nhất con chim mình cứu được."', '— IShowSpeed'],
@@ -210,7 +210,7 @@
         journal: ['Băng ghi của IShowSpeed, mười hai phút cuối.', 'Anh kể lần đầu thấy Keys bò qua cửa sổ.', 'Cuối băng, anh gọi tên Bụi.', 'Giọng anh không run.'] }
     },
     {
-      name: 'Tín Hiệu Từ Europa', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'ice',
+      name: 'Tín Hiệu Từ Europa', mechanic: 'sonar', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'ice',
       goal: 22, speed: 1.06, gap: 166, spawn: 324, hazards: ['storm', 'satellite'], chance: 0.34, keys: false,
       intro: ['Một tín hiệu yếu phát từ Europa.', 'Không phải mã của Odyssey 9.', 'Bụi bay theo tín hiệu qua vành đai bụi.', 'Phía trước là buồng khoa học.'],
       clear: ['Tín hiệu dẫn tới một khoang bị niêm phong.', 'Cửa vẫn còn điện.'],
@@ -226,7 +226,7 @@
         journal: ['Nhật ký của Joe Bartolozzi.', 'Trang cuối viết: "Keys không phải sinh vật."', 'Bên dưới là hình một cái miệng khổng lồ.', 'Trang sau bị xé mất.'] }
     },
     {
-      name: 'Xác Đội Tìm Kiếm', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'wreck',
+      name: 'Xác Đội Tìm Kiếm', mechanic: 'sonar', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'wreck',
       goal: 24, speed: 1.10, gap: 162, spawn: 320, hazards: ['meteor', 'shards'], chance: 0.38,
       keys: true, keysStart: 100, keyRate: 1.1,
       intro: ['Tàu cứu hộ cũ nằm chết trong mây.', 'Không có ai bên trong.', 'Hộp đen thứ hai đã bị lấy đi.', 'Keys canh lối ra.'],
@@ -234,14 +234,14 @@
       note: 'Ai đó đã lấy hộp đen trước Bụi.'
     },
     {
-      name: 'Cánh Cổng Băng', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'ice',
+      name: 'Cánh Cổng Băng', mechanic: 'lowGrav', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'ice',
       goal: 26, speed: 1.12, gap: 160, spawn: 318, hazards: ['shards', 'vortex'], chance: 0.40, keys: false,
       intro: ['Vành đai băng Europa quay như dao.', 'Khe hẹp chỉ vừa một con chim.', 'Bụi phải bay đúng nhịp.', 'Sau lớp băng là buồng lái.'],
       clear: ['Bụi qua được cổng băng.', 'Trong buồng lái, một ngọn đèn vẫn sáng.'],
       note: 'Bụi tới được buồng lái.'
     },
     {
-      name: 'Hầm Nhiên Liệu', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'cabin',
+      name: 'Hầm Nhiên Liệu', mechanic: 'driftPipes', chapter: 'CHƯƠNG II — BA KỶ VẬT', theme: 'cabin',
       goal: 26, speed: 1.14, gap: 158, spawn: 316, hazards: ['meteor'], chance: 0.42,
       keys: true, keysStart: 100, keyRate: 1.1,
       intro: ['Bụi trở lại khoang nhiên liệu.', 'Đây là chỗ nó từng trốn.', 'Tổ cũ vẫn còn, nhưng đã lạnh.', 'Keys đã chiếm khoang.'],
@@ -257,14 +257,14 @@
       note: 'KreekCraft trao hộp đen cho Bụi.'
     },
     {
-      name: 'Dấu Vết Đỏ', chapter: 'CHƯƠNG III — SỰ THẬT', theme: 'deep',
+      name: 'Dấu Vết Đỏ', mechanic: 'thermal', chapter: 'CHƯƠNG III — SỰ THẬT', theme: 'deep',
       goal: 28, speed: 1.18, gap: 154, spawn: 312, hazards: ['vortex', 'storm'], chance: 0.46, keys: false,
       intro: ['Hộp đen chỉ về vùng mây đỏ.', 'Bên dưới Callisto có một hố sâu.', 'Không tàu nào từng xuống đó.', 'Bụi bay vào.'],
       clear: ['Mây đỏ mở ra một khoảng tối.', 'Có thứ gì đó rất lớn đang thở.'],
       note: 'Dưới hố đỏ có thứ gì đó còn sống.'
     },
     {
-      name: 'Vành Mây Sét', chapter: 'CHƯƠNG III — SỰ THẬT', theme: 'storm',
+      name: 'Vành Mây Sét', mechanic: 'crosswind', chapter: 'CHƯƠNG III — SỰ THẬT', theme: 'storm',
       goal: 30, speed: 1.20, gap: 152, spawn: 310, hazards: ['storm', 'meteor'], chance: 0.48,
       keys: true, keysStart: 105, keyRate: 1.2,
       intro: ['Bão sét chặn lối xuống.', 'Keys hoảng loạn bay ngược lên.', 'Chúng không đuổi theo Bụi.', 'Chúng đang chạy trốn.'],
@@ -279,7 +279,7 @@
       note: 'CaseOh vẫn chờ tin từ Bụi.'
     },
     {
-      name: 'Khoang Ký Ức', chapter: 'CHƯƠNG III — SỰ THẬT', theme: 'wreck',
+      name: 'Khoang Ký Ức', mechanic: 'invGravPulse', chapter: 'CHƯƠNG III — SỰ THẬT', theme: 'wreck',
       goal: 32, speed: 1.24, gap: 148, spawn: 306, hazards: ['shards'], chance: 0.50, keys: false,
       intro: ['Bụi vào khoang ký ức.', 'Máy tính phát lại 12 giây cuối.', 'Speed gọi tên Joe.', 'Joe gọi tên KreekCraft.', 'Cả ba đều nhìn xuống dưới.'],
       clear: ['Đoạn ghi kết thúc bằng một tiếng gõ.', 'Ba lần. Từ bên dưới.'],
@@ -303,7 +303,7 @@
       note: 'Sự thật dưới lớp mây đỏ. — HẾT PHẦN 1.'
     },
     {
-      name: 'Trang Xé Rời', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'bridge',
+      name: 'Trang Xé Rời', mechanic: 'blackout', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'bridge',
       goal: 22, goalEasy: 16, goalHard: 30, speed: 1.06, gap: 164, spawn: 336, hazards: ['shards'], chance: 0.22, keys: false,
       intro: ['Bụi lần theo mùi giấy cháy trong khoang khoa học.', 'Dưới tấm bảng điều khiển là một trang giấy bị xé.', 'Nét chữ của Joe, run rẩy.', '"Nó hứa tha cho chúng ta. Chỉ xin một thứ."'],
       clear: ['Bụi giữ mảnh giấy trong túi.', 'Trang còn thiếu nằm dưới hố đỏ.'],
@@ -312,7 +312,7 @@
         journal: ['Trang giấy bị xé khỏi nhật ký của Joe.', 'Chỉ còn một dòng: "Nó chỉ xin một thứ."', 'Mép giấy cháy sém như bị lửa liếm.', 'Bụi cất nó vào túi.'] }
     },
     {
-      name: 'Giọng Còn Sót', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'cabin',
+      name: 'Giọng Còn Sót', mechanic: 'mirage', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'cabin',
       goal: 20, goalEasy: 15, goalHard: 30, speed: 1.00, gap: 174, spawn: 332, hazards: ['satellite'], chance: 0.26, keys: false,
       intro: ['Một cuộn băng dự phòng nằm trong khoang máy.', 'Giọng Joe vang lên, vỡ vụn vì nhiễu.', '"Không phải như các cậu nghĩ."', '"Tôi chỉ muốn cả đoàn sống sót."'],
       clear: ['Cuối băng, Joe thì thầm một cái tên.', 'O Algo.'],
@@ -321,7 +321,7 @@
         journal: ['Cuộn băng dự phòng của Joe.', 'Anh nói về một giao kèo.', 'Cuối băng, anh gọi tên O Algo.', 'Rồi một tiếng gõ. Ba lần.'] }
     },
     {
-      name: 'Lối Xuống', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
+      name: 'Lối Xuống', mechanic: 'mirage', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
       goal: 24, goalEasy: 18, goalHard: 36, speed: 1.03, gap: 172, spawn: 328, hazards: ['vortex', 'satellite'], chance: 0.36, keys: true, keysStart: 90, keyRate: 1.2,
       trap: true,
       intro: ['Đàn Keys tách ra, mở một lối xuống.', 'Chúng không tấn công. Chúng cúi đầu.', 'Bụi tin chúng.', 'Đó là sai lầm đầu tiên.'],
@@ -329,7 +329,7 @@
       note: 'Cái bẫy đã sập.'
     },
     {
-      name: 'Đáy Hố', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
+      name: 'Đáy Hố', mechanic: 'rhythm', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
       goal: 22, goalEasy: 16, goalHard: 34, speed: 1.06, gap: 168, spawn: 300, hazards: ['meteor', 'shards'], chance: 0.46, keys: false, noPipes: true,
       redThing: 0.28, rhythm: true,
       intro: ['Đáy hố tối hơn Bụi tưởng.', 'Ba tiếng gõ vang lên từ vách đá.', 'Bụi bay theo nhịp, né từng đợt đá vụn.', 'Phía dưới, một khối đỏ khổng lồ đang thở.'],
@@ -337,7 +337,7 @@
       note: 'Joe không bị giam. Anh đứng đó, tự nguyện.'
     },
     {
-      name: 'Giao Kèo', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep', cameo: 'joe',
+      name: 'Giao Kèo', mechanic: 'thermal', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep', cameo: 'joe',
       goal: 26, goalEasy: 19, goalHard: 40, speed: 1.10, gap: 164, spawn: 280, hazards: ['vortex', 'meteor', 'satellite', 'shards'], chance: 0.60, keys: false, noPipes: true,
       redThing: 0.5, bolts: true,
       intro: ['Joe quay lại, mỉm cười.', '"Cậu đến muộn quá, Bụi."', '"Nó chỉ cần tiếng nói. Tôi cho nó tiếng của chúng ta."', '"Đổi lại, nó để tôi sống."'],
@@ -345,7 +345,7 @@
       note: 'Joe không phản bội vì sợ. Anh phản bội vì muốn sống.'
     },
     {
-      name: 'Khe Nứt Đỏ', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
+      name: 'Khe Nứt Đỏ', mechanic: 'invGravPulse', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
       goal: 28, goalEasy: 20, goalHard: 44, speed: 1.14, gap: 162, spawn: 268,
       hazards: ['vortex', 'meteor', 'storm', 'satellite', 'shards'], chance: 0.74,
       keys: false, noPipes: true, bolts: true, redThing: 0.72,
@@ -364,7 +364,7 @@
     },
     {
       name: 'Hàm Răng Khoá', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
-      goal: 32, goalEasy: 24, goalHard: 52, speed: 1.02, gap: 158, spawn: 480,
+      goal: 32, goalEasy: 24, goalHard: 52, speed: 0.82, gap: 158, spawn: 480,
       hazards: ['shards', 'jaw', 'satellite', 'meteor', 'jaw', 'vortex', 'shards', 'jaw', 'satellite'], chance: 0.62,
       keys: false, noPipes: true, bolts: false, boss: 'jaw', redThing: 0.9,
       intro: ['Một hàm răng sắt há ra trong bóng tối.', 'Nó đớp theo nhịp thở của chiếc khóa.', 'Bụi nghe tiếng nghiến kim loại.', 'Giữ PHANH để đứng lại khi nó sáng lên.'],
@@ -390,6 +390,33 @@
       note: 'Cánh cửa đóng lại. Nhưng tiếng thở vẫn còn. — CHỜ PHẦN 3.'
     }
   ];
+
+  // Luật chơi cơ chế đặc biệt, hiện trên thẻ chọn độ khó (P11.1).
+  // Icon dùng ký hiệu hình học, không emoji (an toàn font WebView cũ).
+  var MECHANIC_HINTS = {
+    lowGrav:      { icon: '◇', title: 'Trọng lực yếu',       desc: 'Rơi chậm và lượn xa hơn 28%.' },
+    alarmStrobe:  { icon: '!',  title: 'Báo động đỏ',         desc: '10s cuối nháy cảnh báo tăng nhịp.' },
+    crosswind:    { icon: '≈',  title: 'Gió bão ngang',       desc: 'Gió đổi chiều đẩy nhẹ chim theo đợt.' },
+    blackout:     { icon: '◉',  title: 'Đèn pha khoang tối',  desc: 'Tầm nhìn giới hạn trong nón đèn.' },
+    driftPipes:   { icon: '↕',  title: 'Cột trượt nhịp',      desc: 'Khe cột trôi lên xuống theo sóng sin.' },
+    sonar:        { icon: '○',  title: 'Sóng Sonar',          desc: 'Xung quét làm lộ vật cản phía trước.' },
+    thermal:      { icon: '♨',  title: 'Dòng khí nhiệt',      desc: 'Cột khí ấm nâng nhẹ chim khi đi qua.' },
+    invGravPulse: { icon: '⇅',  title: 'Đảo trọng lực',       desc: 'Có báo trước rồi đảo lực hút 2.2s.' },
+    mirage:       { icon: '◌',  title: 'Ảo ảnh nhiễu',        desc: 'Bóng Keys mờ là giả, Keys sáng là thật.' },
+    rhythm:       { icon: '♪',  title: 'Ba tiếng gõ',         desc: 'Tiếng 3 sập đá! Vỗ đúng nhịp nhận khiên!' },
+    ring:         { icon: '◎',  title: 'Cổng thép 3D',        desc: 'Luồn qua tâm vòng, chạm vành là thua.' },
+    jaw:          { icon: '■',  title: 'Phanh đĩa',           desc: 'Giữ PHANH hãm tốc mượt rồi dừng hẳn.' },
+    key:          { icon: '✦',  title: 'Boss Chìa Khoá Đỏ',   desc: 'Dẫn chìa vàng vào ổ khoá, né khe lửa.' }
+  };
+
+  function levelMechanicKey(cfg) {
+    if (!cfg) return null;
+    if (cfg.boss === 'key') return 'key';
+    if (cfg.boss === 'jaw') return 'jaw';
+    if (cfg.boss === 'rings') return 'ring';
+    if (cfg.rhythm) return 'rhythm';
+    return cfg.mechanic || null;
+  }
 
   // English UI copy, keyed by the Vietnamese source text.
   // drawText() looks every string up here, so data tables stay single-language.
