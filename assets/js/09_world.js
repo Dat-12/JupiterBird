@@ -424,9 +424,12 @@
       h.threaded = false;
     }
     if (type === 'jaw') {
-      h.x = W + 70;
-      h.y = gRand(190, FLOOR - 150);
-      h.r = 58;
+      // L28: scale hàm theo độ khó (Dễ 1.0x, Vừa 1.25x, Khó 1.5x).
+      var jawScale = (level && level.diff === 'hard') ? 1.5 : ((level && level.diff === 'easy') ? 1.0 : 1.25);
+      h.r = Math.round(58 * jawScale);
+      h.x = W + h.r + 18;
+      var padY = Math.round(h.r * 0.45);
+      h.y = gRand(175 + padY, FLOOR - 125 - padY);
       h.jawPassed = false;
     }
     hazards.push(h);

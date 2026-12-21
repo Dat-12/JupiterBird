@@ -1689,14 +1689,16 @@
       ctx.beginPath();
       ctx.ellipse(-h.r * 0.55, 0, h.r * 0.75, 3 + jawOpen * h.r * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Furnace belly glow scaled with the jaw (P3.2).
+      drawGlow('amber', -h.r * 0.6, 0, h.r * (0.65 + jawOpen * 0.4), 0.38);
 
       for (var jh = 0; jh < 2; jh++) {
         ctx.save();
         ctx.translate(hingeX, 0);
         if (jh) ctx.scale(1, -1);
         ctx.rotate(openAng);
-        // Faceted industrial steel plate with a strengthening rib.
-        var jg = ctx.createLinearGradient(0, -19, 0, 5);
+        // Faceted industrial steel plate, full-depth (-h.r*0.42..+h.r*0.10).
+        var jg = ctx.createLinearGradient(0, -h.r * 0.42, 0, h.r * 0.10);
         jg.addColorStop(0, jh ? '#5d6a84' : '#7b8aa8');
         jg.addColorStop(0.55, jh ? '#46506a' : '#5d6a88');
         jg.addColorStop(1, '#2b3348');
@@ -1705,10 +1707,10 @@
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(2, -9);
-        ctx.lineTo(-h.r * 0.35, -19);
-        ctx.lineTo(-h.r * 0.85, -13);
-        ctx.lineTo(tipX - hingeX, -7);
-        ctx.lineTo(tipX - hingeX, 3);
+        ctx.lineTo(-h.r * 0.35, -h.r * 0.42);
+        ctx.lineTo(-h.r * 0.85, -h.r * 0.30);
+        ctx.lineTo(tipX - hingeX, -h.r * 0.20);
+        ctx.lineTo(tipX - hingeX, h.r * 0.10);
         ctx.lineTo(-h.r * 0.7, -2);
         ctx.lineTo(2, 5);
         ctx.closePath();
@@ -1717,9 +1719,9 @@
         // Yellow/black hazard stripes along the outer edge.
         ctx.beginPath();
         ctx.moveTo(0, -8);
-        ctx.lineTo(-h.r * 0.4, -17.5);
-        ctx.lineTo(-h.r * 0.8, -12);
-        ctx.lineTo(tipX - hingeX, -6);
+        ctx.lineTo(-h.r * 0.4, -h.r * 0.40);
+        ctx.lineTo(-h.r * 0.8, -h.r * 0.29);
+        ctx.lineTo(tipX - hingeX, -h.r * 0.19);
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(20,16,10,0.85)';
         ctx.stroke();
@@ -1730,39 +1732,51 @@
         ctx.setLineDash([]);
         // Hydraulic piston stretching with jawOpen.
         var pl = 9 + jawOpen * 5;
+        var pTh = Math.max(4, h.r * 0.07);
         ctx.strokeStyle = '#71809c';
-        ctx.lineWidth = 3.4;
+        ctx.lineWidth = pTh;
         ctx.beginPath();
         ctx.moveTo(-3, -10);
         ctx.lineTo(-3 - pl * 0.55, -13);
         ctx.stroke();
         ctx.strokeStyle = '#a9b6d0';
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = Math.max(1.8, pTh * 0.5);
         ctx.beginPath();
         ctx.moveTo(-3 - pl * 0.5, -13);
         ctx.lineTo(-3 - pl, -15);
         ctx.stroke();
-        // Titan saw fangs with lit + shaded faces.
-        for (var jt = 0; jt < 5; jt++) {
-          var jtx = 4 - jt * h.r * 0.28;
-          var jty = 10.5 - Math.abs(jt - 2) * 1.6;
-          ctx.fillStyle = '#e8eefc';
+        // Six staggered industrial fangs (P3.2): ~2× taller, lit + shaded faces.
+        var toothStep = h.r * 0.255;
+        for (var jt = 0; jt < 6; jt++) {
+          var jtx = h.r * 0.08 - jt * toothStep + (jh ? toothStep * 0.35 : 0);
+          var halfBase = Math.max(5.5, h.r * 0.115);
+          var jty = Math.max(18, h.r * (0.34 - Math.abs(jt - 2.5) * 0.032));
+          // Shaded right face.
+          ctx.fillStyle = '#b9c4dc';
           ctx.strokeStyle = '#9aa8c4';
           ctx.lineWidth = 0.8;
           ctx.beginPath();
-          ctx.moveTo(jtx - 5, -1.5);
-          ctx.lineTo(jtx + 5, -1.5);
+          ctx.moveTo(jtx - halfBase, -1.5);
+          ctx.lineTo(jtx + halfBase, -1.5);
           ctx.lineTo(jtx, jty);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = 'rgba(255,255,255,0.8)';
+          // Lit left face.
+          ctx.fillStyle = '#e8eefc';
           ctx.beginPath();
-          ctx.moveTo(jtx - 5, -1.5);
+          ctx.moveTo(jtx - halfBase, -1.5);
           ctx.lineTo(jtx, jty);
           ctx.lineTo(jtx, -1.5);
           ctx.closePath();
           ctx.fill();
+          // Rust/blood streak down the tooth.
+          ctx.strokeStyle = 'rgba(150,50,40,0.35)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(jtx - 1, jty * 0.25);
+          ctx.lineTo(jtx - 2, jty * 0.7);
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -1771,7 +1785,7 @@
       ctx.strokeStyle = '#151b28';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(hingeX, 0, h.r * 0.26, 0, Math.PI * 2);
+      ctx.arc(hingeX, 0, h.r * 0.30, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#97a5bf';

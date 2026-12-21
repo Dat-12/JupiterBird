@@ -405,7 +405,7 @@
     mirage:       { icon: '◌',  title: 'Ảo ảnh nhiễu',        desc: 'Bóng Keys mờ là giả, Keys sáng là thật.' },
     rhythm:       { icon: '♪',  title: 'Ba tiếng gõ',         desc: 'Tiếng 3 sập đá! Vỗ đúng nhịp nhận khiên!' },
     ring:         { icon: '◎',  title: 'Cổng thép 3D',        desc: 'Luồn qua tâm vòng, chạm vành là thua.' },
-    jaw:          { icon: '■',  title: 'Phanh đĩa',           desc: 'Giữ PHANH hãm tốc mượt rồi dừng hẳn.' },
+    jaw:          { icon: '■',  title: 'Phanh đĩa',           desc: 'Giữ PHANH hãm tốc. Độ khó cao hàm càng to.' },
     key:          { icon: '✦',  title: 'Boss Chìa Khoá Đỏ',   desc: 'Dẫn chìa vàng vào ổ khoá, né khe lửa.' }
   };
 

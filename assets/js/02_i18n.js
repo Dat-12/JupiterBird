@@ -559,7 +559,7 @@
       "Cổng thép 3D": "3D Steel Rings",
       "Luồn qua tâm vòng, chạm vành là thua.": "Thread the center; touch the rim and you die.",
       "Phanh đĩa": "Disc Brake",
-      "Giữ PHANH hãm tốc mượt rồi dừng hẳn.": "Hold BRAKE to ease down to a smooth full stop.",
+      "Giữ PHANH hãm tốc. Độ khó cao hàm càng to.": "Hold BRAKE to slow down. Harder = bigger jaws.",
       "Boss Chìa Khoá Đỏ": "Red Key Boss",
       "Dẫn chìa vàng vào ổ khoá, né khe lửa.": "Guide the gold key to the lock; dodge fire slots.",
       "HÀM RĂNG": "IRON JAWS",
