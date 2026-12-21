@@ -364,7 +364,7 @@
     },
     {
       name: 'Hàm Răng Khoá', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
-      goal: 32, goalEasy: 24, goalHard: 52, speed: 1.02, gap: 158, spawn: 480,
+      goal: 32, goalEasy: 24, goalHard: 52, speed: 0.82, gap: 158, spawn: 480,
       hazards: ['shards', 'jaw', 'satellite', 'meteor', 'jaw', 'vortex', 'shards', 'jaw', 'satellite'], chance: 0.62,
       keys: false, noPipes: true, bolts: false, boss: 'jaw', redThing: 0.9,
       intro: ['Một hàm răng sắt há ra trong bóng tối.', 'Nó đớp theo nhịp thở của chiếc khóa.', 'Bụi nghe tiếng nghiến kim loại.', 'Giữ PHANH để đứng lại khi nó sáng lên.'],

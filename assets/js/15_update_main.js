@@ -91,7 +91,28 @@
       }
     }
     var braking = wantBrake;
-    if (braking) worldSpeed = 0;
+    if (level && level.boss === 'jaw') {
+      if (braking) {
+        // Phanh đĩa xe: giảm mạnh ban đầu (cảm giác ăn phanh), rồi ghìm êm về 0.
+        var decel = (2.6 + (1 - brakeFactor) * 1.4) / BRAKE_DECEL_TIME;
+        brakeFactor = Math.max(0, brakeFactor - dt * Math.min(decel, 3.2) * (0.45 + 0.55 * brakeFactor));
+        if (brakeFactor < 0.03) brakeFactor = 0;
+        // Khói/tia lửa ma sát phanh khi đang hãm tốc
+        if (brakeFactor > 0.05 && Math.random() < dt * 28) {
+          spawnCrumbs(1, ['#ffd39a', '#cfd8e3', '#ff8a4d'], {
+            x: bird.x - 8, y: bird.y + 8,
+            vx0: -120 * brakeFactor - 35, vx1: -40 * brakeFactor - 15,
+            vy0: -18, vy1: 28, life: 0.35, s: 0.75, shape: 'circle'
+          });
+        }
+      } else {
+        // Thả phanh: hồi tốc êm có quán tính
+        brakeFactor = Math.min(1, brakeFactor + dt / BRAKE_ACCEL_TIME);
+      }
+      worldSpeed *= brakeFactor;
+    } else {
+      brakeFactor = 1;
+    }
 
     // Intro: the bird hovers, then the world eases up to full speed.
     if (introT < RAMP_HOLD + RAMP_TIME) introT = Math.min(RAMP_HOLD + RAMP_TIME, introT + dt);

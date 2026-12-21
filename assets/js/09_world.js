@@ -157,6 +157,7 @@
     ringCombo = 0;
     brakeTouchId = null;
     brakeEnergy = 1;
+    brakeFactor = 1;
     brakeOverheat = 0;
     brakeNeedsCharge = false;
     brakeKeyHeld = false;

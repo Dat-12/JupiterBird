@@ -179,6 +179,7 @@ js = js + '\nwindow.__dbg = {' +
   ' get keysEntered(){return keysEntered;},' +
   ' get ringCombo(){return ringCombo;},' +
   ' get brakeEnergy(){return brakeEnergy;},' +
+  ' get brakeFactor(){return brakeFactor;},' +
   ' get brakeTouchId(){return brakeTouchId;},' +
   ' stopKeysAlert: stopKeysAlert,' +
   ' startGame: startGame,' +
@@ -1631,14 +1632,24 @@ assert(dbg.brakeHeld, 'holding the PHANH button engages the brake');
 const brakeY = dbg.bird.y;
 dbg.hazards.push({ type: 'vortex', x: 300, y: 200, phase: 0, t: 0, spin: 0, r: 46, passed: false });
 const hx0 = dbg.hazards[0].x;
-for (let i = 0; i < 20; i++) frame();
-assert(Math.abs(dbg.bird.y - brakeY) < 1 && Math.abs(dbg.bird.vy) < 1,
-  'the bird stands perfectly still while braking');
-assert(Math.abs(dbg.hazards[0].x - hx0) < 0.01,
-  'braking freezes the scrolling world');
+for (let i = 0; i < 12; i++) frame();
+// Phanh đĩa có quán tính: sau 0.2s đang giảm mạnh nhưng CHƯA dừng hẳn.
+assert(dbg.brakeFactor > 0 && dbg.brakeFactor < 0.6,
+  'braking decelerates with inertia (not an instant stop)');
+const hx12 = dbg.hazards[0].x;
+assert(hx12 < hx0 && hx0 - hx12 < 12 * 480 * 0.82 / 60,
+  'braking slows the scrolling world hard');
+for (let i = 0; i < 30; i++) frame();
+assert(dbg.brakeFactor === 0, 'holding PHANH ~0.5s brings the world to a full stop');
+const hxFull = dbg.hazards[0].x;
+for (let i = 0; i < 10; i++) frame();
+assert(Math.abs(dbg.hazards[0].x - hxFull) < 0.01,
+  'the world stays frozen once fully braked');
 dbg.hazards.length = 0;
 listeners.touchend({ preventDefault() {} });
 assert(!dbg.brakeHeld, 'releasing PHANH lets the bird fly on');
+for (let i = 0; i < 34; i++) { if (dbg.bird.vy > 140) tap(); frame(); }
+assert(dbg.brakeFactor > 0.99, 'releasing PHANH eases the world back up to speed');
 
 // Multi-touch: only the finger that pressed PHANH releases it; Shift also brakes.
 listeners.touchstart({ preventDefault() {}, changedTouches: [{ identifier: 1, clientX: (bRect.x + bRect.w / 2) * dbg.S, clientY: (bRect.y + bRect.h / 2) * dbg.S }] });
