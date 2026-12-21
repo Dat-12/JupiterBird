@@ -125,10 +125,10 @@ Bước 6 — TICK:   Đổi `[ ]` thành `[x]` ở bảng 0.4 bên dưới. H�
 - [x] `P5.5` Cân chỉnh nhỏ `bossKeyholes` + `dropBossKey` để tổng thời gian thực chiến Boss 30 rơi đúng vào khoảng **~3–4 phút**
 
 #### PHASE 6 — Hệ thống 6 Bậc Màu Rarity & Nâng cấp Shop Skin v3.0
-- [ ] `P6.1` Khai báo `SKIN_TIERS` (6 bậc: `common` xám → `uncommon` xanh lá → `rare` xanh dương → `epic` vàng → `legendary` đỏ → `mythic` tím) và `SKIN_TIER` mapping
-- [ ] `P6.2` Thêm thanh **tab lọc bậc màu** (`TẤT CẢ`, `XÁM`, `LÁ`, `LAM`, `VÀNG`, `ĐỎ`, `TÍM` bằng chấm màu/icon gọn không tràn màn hình `W=320`) trong `skinPanelLayout()` + `14_input.js`
-- [ ] `P6.3` Nâng cấp card skin trong `drawSkinPanel()`: viền/aura phát sáng theo bậc màu, badge tên bậc, icon khóa/dáng bí ẩn mờ + scroll mượt không giật
-- [ ] `P6.4` Cập nhật `drawSkinConfirm()` & popup `?` `SKIN_INFO` hiển thị đầy đủ bậc màu, mô tả nội tại và preview bóng mờ bí ẩn
+- [x] `P6.1` Khai báo `SKIN_TIERS` (6 bậc: `common` xám → `uncommon` xanh lá → `rare` xanh dương → `epic` vàng → `legendary` đỏ → `mythic` tím) và `SKIN_TIER` mapping
+- [x] `P6.2` Thêm thanh **tab lọc bậc màu** (`TẤT CẢ`, `XÁM`, `LÁ`, `LAM`, `VÀNG`, `ĐỎ`, `TÍM` bằng chấm màu/icon gọn không tràn màn hình `W=320`) trong `skinPanelLayout()` + `14_input.js`
+- [x] `P6.3` Nâng cấp card skin trong `drawSkinPanel()`: viền/aura phát sáng theo bậc màu, badge tên bậc, icon khóa/dáng bí ẩn mờ + scroll mượt không giật
+- [x] `P6.4` Cập nhật `drawSkinConfirm()` & popup `?` `SKIN_INFO` hiển thị đầy đủ bậc màu, mô tả nội tại và preview bóng mờ bí ẩn
 
 #### PHASE 7 — Thêm 16 Skin Mới (Tổng 32 Skin) & Tái Cân Bằng Giá Chống Lạm Phát
 - [ ] `P7.1` Cập nhật bảng màu `skins` trong `01_config.js` (thêm 16 palette mới, giữ nguyên 16 palette cũ)

@@ -637,7 +637,13 @@
     var P = uiPalette();
     ensureSkinPreviews();
     var key = confirmSkin;
+    var tier = skinTierInfo(key);
     drawPanelCard(L);
+    // Soft tier-tinted border over the standard card (P6.4).
+    ctx.strokeStyle = tier.glow;
+    ctx.lineWidth = 2;
+    rr(L.px + 1.5, L.py + 1.5, L.pw - 3, L.ph - 3, 14);
+    ctx.stroke();
     drawText(tr('XÁC NHẬN MUA'), W / 2, L.py + 26, 17, P.accent, P.accentEdge);
 
     var pvx = W / 2;
@@ -659,6 +665,8 @@
 
     var name = SKIN_NAMES[key] || key;
     drawText(name, W / 2, L.py + 112, fitFontSize(name, L.pw - 36, 15, 9), P.textPrimary);
+    // Rarity badge right under the name (P6.4).
+    drawText(tr(tier.label), W / 2, L.py + 128, 9, tier.color);
 
     var price = SKIN_PRICES[key] || 0;
     var after = coins - price;
@@ -670,7 +678,7 @@
       { label: 'SAU KHI MUA', val: String(after), color: after >= 0 ? P.primary : P.danger, coin: false }
     ];
     for (var i = 0; i < rows.length; i++) {
-      var ry = L.py + 136 + i * 18;
+      var ry = L.py + 146 + i * 18;
       drawText(tr(rows[i].label), rowX, ry, 10, P.textSecondary, null, 'left');
       if (rows[i].coin) {
         ctx.save();
@@ -689,7 +697,7 @@
       : (tr('Skin trang trí,') + ' ' + tr('không có nội tại.'));
     var plines = wrapText(perk, L.pw - 36, 9);
     for (var pl = 0; pl < plines.length && pl < 2; pl++) {
-      drawText(plines[pl], W / 2, L.py + 196 + pl * 13, 9, P.textSecondary);
+      drawText(plines[pl], W / 2, L.py + 206 + pl * 13, 9, P.textSecondary);
     }
 
     drawPanelButton(L.cancel, 'HỦY', P.muted, P.mutedEdge, 13);
@@ -714,6 +722,31 @@
     drawCoinPill(L.px + 14, L.py + 42, coins, 24);
     drawText(openedCount + '/' + SKIN_ORDER.length, L.px + L.pw - 16, L.py + 54, 9, P.textSecondary, null, 'right');
 
+    // Tier filter tabs (P6.2): "All" pill + one colored dot per rarity tier.
+    for (var tb = 0; tb < L.tabs.length; tb++) {
+      var t = L.tabs[tb];
+      var tActive = skinFilter === t.key;
+      ctx.fillStyle = tActive ? (classic ? '#ffe9a8' : 'rgba(255,159,67,0.25)') : 'rgba(255,255,255,0.07)';
+      ctx.strokeStyle = tActive && t.key !== 'all' ? skinTierInfo(t.key).color : (tActive ? P.accent : P.panelInner);
+      ctx.lineWidth = tActive ? 2 : 1.2;
+      rr(t.x, t.y, t.w, t.h, 12);
+      ctx.fill();
+      ctx.stroke();
+      if (t.key === 'all') {
+        drawText(tr('TẤT CẢ'), t.x + t.w / 2, t.y + t.h / 2 + 1, 8, tActive ? P.textPrimary : P.textSecondary);
+      } else {
+        ctx.fillStyle = skinTierInfo(t.key).color;
+        ctx.beginPath();
+        ctx.arc(t.x + t.w / 2, t.y + t.h / 2, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (tActive) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+    }
+
     ctx.save();
     ctx.beginPath();
     ctx.rect(L.view.x, L.view.y, L.view.w, L.view.h);
@@ -725,16 +758,25 @@
       var unlocked = !!owned[key];
       var price = SKIN_PRICES[key] || 0;
 
-      ctx.fillStyle = selected ? (classic ? '#ffe9a8' : 'rgba(255,159,67,0.22)') : (classic ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.08)');
-      ctx.strokeStyle = selected ? P.panelBorder : P.panelInner;
+      var tier = skinTierInfo(key);
+      ctx.fillStyle = selected ? (classic ? '#ffe9a8' : tier.bg) : (classic ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.08)');
+      ctx.strokeStyle = selected ? tier.color : P.panelInner;
       ctx.lineWidth = selected ? 3 : 1.5;
       rr(e.x, e.y, e.w, e.h, 10);
       ctx.fill();
       ctx.stroke();
+      // Tier accent stripe on the left edge (P6.3).
+      ctx.fillStyle = tier.color;
+      rr(e.x + 1, e.y + 6, 3.5, e.h - 12, 2);
+      ctx.fill();
 
       var pvx = e.x + 30;
       var pvy = e.y + e.h / 2;
       if (unlocked) {
+        ctx.fillStyle = tier.glow;
+        ctx.beginPath();
+        ctx.arc(pvx, pvy, 25, 0, Math.PI * 2);
+        ctx.fill();
         var layer = skinPreviewLayers[key];
         if (layer) {
           ctx.drawImage(layer, pvx - 21, pvy - 21, 42, 42);
@@ -754,6 +796,8 @@
       } else {
         drawText('ĐÃ MỞ', tx, e.y + 50, 9, P.primary, null, 'left');
       }
+      // Rarity badge aligned with the price row (P6.3).
+      drawText(tr(tier.label), e.x + e.w - 30, e.y + 50, 8, tier.color, null, 'right');
 
       // Perk badge in the top-right corner, clear of the preview.
       var ir = skinInfoRect(e);
@@ -772,7 +816,7 @@
 
     if (L.maxScroll > 0) {
       var trackH = L.view.h - 12;
-      var ratio = L.view.h / (SKIN_ORDER.length * L.cellH);
+      var ratio = L.view.h / (L.count * L.cellH);
       var thumbH = Math.max(24, trackH * ratio);
       var thumbY = L.view.y + 6 + (trackH - thumbH) * (clamp(skinScroll, 0, L.maxScroll) / L.maxScroll);
       ctx.fillStyle = P.panelInner;
@@ -786,7 +830,7 @@
     if (infoFor) {
       var lines = SKIN_INFO[infoFor] || ['Skin trang trí,', 'không có nội tại.'];
       var bw = Math.min(W - 60, 250);
-      var bh = 66 + lines.length * 16;
+      var bh = 78 + lines.length * 16;
       var bx = (W - bw) / 2;
       var by = (H - bh) / 2;
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -799,10 +843,12 @@
       ctx.stroke();
       var iTitle = SKIN_NAMES[infoFor] || infoFor;
       drawText(iTitle, W / 2, by + 22, fitFontSize(iTitle, bw - 48, 14, 9), P.accent);
+      // Tier badge under the popup title (P6.4).
+      drawText(tr(skinTierInfo(infoFor).label), W / 2, by + 38, 9, skinTierInfo(infoFor).color);
       var icr = { x: bx + bw - 34, y: by + 6, w: 28, h: 28 };
       drawPanelClose(icr);
       for (var li = 0; li < lines.length; li++) {
-        drawText(lines[li], W / 2, by + 46 + li * 16, 10, P.textPrimary);
+        drawText(lines[li], W / 2, by + 56 + li * 16, 10, P.textPrimary);
       }
       drawText('Nhấn để đóng', W / 2, by + bh - 14, 9, P.textSecondary);
     }

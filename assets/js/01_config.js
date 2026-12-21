@@ -313,6 +313,7 @@ var skins = {
   var langDrag = null;
   var levelScroll = 0;
   var skinScroll = 0;
+  var skinFilter = 'all';
   var skinDrag = null;
   var levelDrag = null;
   var DAILY_KEY = 'flappy.daily.v1';

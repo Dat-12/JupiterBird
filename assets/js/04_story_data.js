@@ -1,6 +1,30 @@
 // Jupiter Bird 2011 — 04_story_data (Phase 10 modularize; ex assets/index.html)
 'use strict';
 
+  // 6 rarity tiers for the v3.0 skin shop (P6.1).
+  var SKIN_TIER_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+  var SKIN_TIERS = {
+    common:    { key: 'common',    label: 'THƯỜNG',       short: 'XÁM',  color: '#a3aec2', edge: '#4f5869', glow: 'rgba(163,174,194,0.35)', bg: 'rgba(163,174,194,0.12)' },
+    uncommon:  { key: 'uncommon',  label: 'ÍT GẶP',       short: 'LÁ',   color: '#3dd68c', edge: '#166e43', glow: 'rgba(61,214,140,0.42)',  bg: 'rgba(61,214,140,0.13)' },
+    rare:      { key: 'rare',      label: 'HIẾM',         short: 'LAM',  color: '#4da6ff', edge: '#164f96', glow: 'rgba(77,166,255,0.46)',  bg: 'rgba(77,166,255,0.14)' },
+    epic:      { key: 'epic',      label: 'SỬ THI',       short: 'VÀNG', color: '#ffd04d', edge: '#996a06', glow: 'rgba(255,208,77,0.52)',  bg: 'rgba(255,208,77,0.14)' },
+    legendary: { key: 'legendary', label: 'HUYỀN THOẠI',  short: 'ĐỎ',   color: '#ff5252', edge: '#8a1414', glow: 'rgba(255,82,82,0.56)',   bg: 'rgba(255,82,82,0.15)' },
+    mythic:    { key: 'mythic',    label: 'THẦN THOẠI',   short: 'TÍM',  color: '#c06cff', edge: '#5b1996', glow: 'rgba(192,108,255,0.64)', bg: 'rgba(192,108,255,0.16)' }
+  };
+
+  var SKIN_TIER = {
+    'default': 'common', retro: 'common', pink: 'common', blackbird: 'common', vest: 'common', paperplane: 'common',
+    neon: 'uncommon', nonla: 'uncommon', redeyes: 'uncommon', moss: 'uncommon', jade: 'uncommon', scout: 'uncommon',
+    banhmi: 'rare', ufo: 'rare', ring: 'rare', glacier: 'rare', cobalt: 'rare', diver: 'rare',
+    whale: 'epic', galileo: 'epic', solar: 'epic', clockwork: 'epic', valkyrie: 'epic',
+    robot: 'legendary', jupiter: 'legendary', magma: 'legendary', crimson: 'legendary', supernova: 'legendary',
+    phoenix: 'mythic', voidwalker: 'mythic', nebula: 'mythic', celestial: 'mythic'
+  };
+
+  function skinTierInfo(key) {
+    return SKIN_TIERS[SKIN_TIER[key] || 'common'] || SKIN_TIERS.common;
+  }
+
   var SKIN_ORDER = ['default', 'retro', 'pink', 'blackbird', 'vest', 'neon', 'nonla', 'redeyes', 'banhmi', 'ufo', 'ring', 'whale', 'galileo', 'robot', 'jupiter', 'phoenix'];
   var SKIN_NAMES = {
     'default': 'Mặc định',
