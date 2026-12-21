@@ -74,10 +74,10 @@
 - [x] `P3.1` Scale bán kính hàm răng Màn 28 theo độ khó: `easy 1.0× (58)`, `normal 1.25× (72)`, `hard 1.5× (87)` (`09_world.js`)
 - [x] `P3.2` Phóng to & vẽ lại răng nanh công nghiệp to dày so le + piston/lò nung uy lực hơn (`11_render_world.js`)
 - [x] `P3.3` Đồng bộ `MECHANIC_HINTS.jaw` + `STRINGS.en` (`04_story_data.js`, `02_i18n.js`)
-- [ ] `P4.1` Vẽ lại toàn bộ **16 skin mới** (xoá kiểu sticker; dáng riêng cho `paperplane`, `supernova`, `voidwalker`, `nebula`, `celestial`...) (`11_render_world.js`)
-- [ ] `P4.2` Đánh bóng thêm chi tiết & rim light cho **16 skin cũ** (`11_render_world.js`)
-- [ ] `P4.3` Nâng cấp `drawBird()` lửa đẩy riêng theo skin & `drawBirdWing()` cánh dáng riêng (`11_render_world.js`)
-- [ ] `P4.4` Bổ sung `skinGlow()` live effect cho **cả 16 skin mới** + chỉnh `SKIN_FX` / `TRAIL_COLORS` (`08_fx.js`)
+- [x] `P4.1` Vẽ lại toàn bộ **16 skin mới** (xoá kiểu sticker; dáng riêng cho `paperplane`, `supernova`, `voidwalker`, `nebula`, `celestial`...) (`11_render_world.js`)
+- [x] `P4.2` Đánh bóng thêm chi tiết & rim light cho **16 skin cũ** (`11_render_world.js`)
+- [x] `P4.3` Nâng cấp `drawBird()` lửa đẩy riêng theo skin & `drawBirdWing()` cánh dáng riêng (`11_render_world.js`)
+- [x] `P4.4` Bổ sung `skinGlow()` live effect cho **cả 16 skin mới** + chỉnh `SKIN_FX` / `TRAIL_COLORS` (`08_fx.js`)
 - [ ] `P5.1` Thêm/reset biến trạng thái skill mới trong `05_state.js` & `09_world.js:resetChase()`
 - [ ] `P5.2` Cài đặt bộ skill độc nhất & cân bằng cho cả **32 skin** (`09_world.js`, `15_update_main.js`, `10_boss.js`)
 - [ ] `P5.3` Xoá logic OP cũ của `supernova` (chặn đòn 18s) & thay bằng **Nổ Nhịp tấn công mỗi 8 cột / 20s**
