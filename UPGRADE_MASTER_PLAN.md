@@ -118,11 +118,11 @@ Bước 6 — TICK:   Đổi `[ ]` thành `[x]` ở bảng 0.4 bên dưới. H�
 - [x] `P4.6` Thêm lớp hậu kỳ nhẹ `drawCinematicPass()` (vignette khí quyển tinh tế, tia chớp phản chiếu khi Boss/sét nổ, tôn trọng `gfx.glow` & tự tắt khi Low)
 
 #### PHASE 5 — Cân bằng Boss 30 & Thuật toán Lửa liên thanh có kẽ hở
-- [ ] `P5.1` Áp dụng thông số Boss 30 mới đã chốt: **Easy (5 HP / 20 HP chim / 16s chìa / 9s retry)** · **Normal (8 HP / 16 HP chim / 20s chìa / 12s retry)** · **Hard (10 HP / 15 HP chim / 22s chìa / 13s retry)**
-- [ ] `P5.2` Thiết kế lại `bossEmberSpec()` + `fireBossEmberBurst()` → **Liên thanh theo nhịp có kẽ hở tất định** (tốc độ đồng nhất mỗi wave, góc chia làn đều, tuyệt đối không để wave sau đâm đè wave trước)
-- [ ] `P5.3` Thêm **telegraph thị giác rõ ràng** ngay trước mỗi loạt phun lửa (vòng nạp nhiệt quanh miệng Boss + tia dẫn hướng kẽ hở mờ ngắn 0.4s)
-- [ ] `P5.4` Cân chỉnh lại độ trễ Phase 2 (`isBossPhase2`) để kịch tính hơn nhưng KHÔNG bít kín kẽ hở (tăng nhịp luân phiên chứ không tăng bừa số đạn chồng lấp)
-- [ ] `P5.5` Cân chỉnh nhỏ `bossKeyholes` + `dropBossKey` để tổng thời gian thực chiến Boss 30 rơi đúng vào khoảng **~3–4 phút**
+- [x] `P5.1` Áp dụng thông số Boss 30 mới đã chốt: **Easy (5 HP / 20 HP chim / 16s chìa / 9s retry)** · **Normal (8 HP / 16 HP chim / 20s chìa / 12s retry)** · **Hard (10 HP / 15 HP chim / 22s chìa / 13s retry)**
+- [x] `P5.2` Thiết kế lại `bossEmberSpec()` + `fireBossEmberBurst()` → **Liên thanh theo nhịp có kẽ hở tất định** (tốc độ đồng nhất mỗi wave, góc chia làn đều, tuyệt đối không để wave sau đâm đè wave trước)
+- [x] `P5.3` Thêm **telegraph thị giác rõ ràng** ngay trước mỗi loạt phun lửa (vòng nạp nhiệt quanh miệng Boss + tia dẫn hướng kẽ hở mờ ngắn 0.4s)
+- [x] `P5.4` Cân chỉnh lại độ trễ Phase 2 (`isBossPhase2`) để kịch tính hơn nhưng KHÔNG bít kín kẽ hở (tăng nhịp luân phiên chứ không tăng bừa số đạn chồng lấp)
+- [x] `P5.5` Cân chỉnh nhỏ `bossKeyholes` + `dropBossKey` để tổng thời gian thực chiến Boss 30 rơi đúng vào khoảng **~3–4 phút**
 
 #### PHASE 6 — Hệ thống 6 Bậc Màu Rarity & Nâng cấp Shop Skin v3.0
 - [ ] `P6.1` Khai báo `SKIN_TIERS` (6 bậc: `common` xám → `uncommon` xanh lá → `rare` xanh dương → `epic` vàng → `legendary` đỏ → `mythic` tím) và `SKIN_TIER` mapping

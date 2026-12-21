@@ -50,9 +50,9 @@
     var dKey = diffKey || (cfg && cfg.diff) || storyDiff || 'normal';
     var d = DIFFICULTIES[dKey] || DIFFICULTIES.normal;
     if (cfg && cfg.boss === 'key') {
-      if (dKey === 'easy') return 18;
-      if (dKey === 'hard') return 10;
-      return 14;
+      if (dKey === 'easy') return 20;
+      if (dKey === 'hard') return 15;
+      return 16;
     }
     return d.hits || 10;
   }

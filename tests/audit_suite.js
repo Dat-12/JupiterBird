@@ -400,6 +400,8 @@ window.__dbg = {
   assert(d.level && d.level.boss === 'key', 'level 30 loads the key boss');
   assert(d.bossMaxHP === 8 && d.bossHP === 8, 'the boss starts at 8/8 on normal');
   const n1 = d.emberSpec().n;
+  const gap1 = d.emberSpec().gap;
+  const sp1 = d.emberSpec().speedMin;
   d.setInvincible(1e9);
   let guard = 0;
   while (!d.introDone && guard++ < 500) {
@@ -411,7 +413,11 @@ window.__dbg = {
   env.frame();
   assert(d.bossPhase2Announced, 'dropping to 50% HP announces phase 2');
   assert(d.toast && String(d.toast.text).indexOf('CHÌA KHÓA ĐỎ') !== -1, 'phase 2 shows its angry toast');
-  assert(d.emberSpec().n === n1 + 1, 'phase 2 ember volleys add one stream');
+  assert(d.emberSpec().n === n1 && d.emberSpec().gap >= 0.20 &&
+    d.emberSpec().gap >= gap1 * 0.88 - 1e-9 &&
+    d.emberSpec().speedMin >= sp1 &&
+    Math.abs(d.emberSpec().speedMin - d.emberSpec().speedMax) < 1e-9,
+    'phase 2 ember keeps fair gaps and fixed wave speed');
   guard = 0;
   while (!d.bossSkill && guard++ < 900) {
     if (d.bird.y > 320) env.tap(d.W * 0.42 * d.S, d.bird.y * d.S);

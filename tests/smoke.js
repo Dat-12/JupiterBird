@@ -1690,17 +1690,17 @@ frame();
 assert(dbg.level.name === 'Chìa Khóa Đỏ' && dbg.level.boss === 'key' && dbg.level.redThing === 1,
   'the final level loads the Red Key boss');
 assert(dbg.bossMaxHP === 8 && dbg.bossHP === 8, 'the boss starts with 8 HP on normal');
-assert(dbg.staminaMax === 14, 'the final boss gives 14 stamina on normal');
-assert(Math.abs(dbg.bossKeyWait - 24) < 0.5, 'the golden key drops after 24s on normal');
+assert(dbg.staminaMax === 16, 'the final boss gives 16 stamina on normal');
+assert(Math.abs(dbg.bossKeyWait - 20) < 0.5, 'the golden key drops after 20s on normal');
 const normalSpecs = {
   ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
   beam: dbg.bossBeamSpec(), pull: dbg.bossPullSpec(), wave: dbg.bossWaveSpec()
 };
 dbg.setStoryDiff('easy');
 storyRestart(29);
-assert(dbg.bossMaxHP === 5 && Math.abs(dbg.bossKeyWait - 18) < 0.5,
+assert(dbg.bossMaxHP === 5 && Math.abs(dbg.bossKeyWait - 16) < 0.5,
   'easy drops the key sooner and needs fewer hits');
-assert(dbg.staminaMax === 18, 'the final boss gives 18 stamina on easy');
+assert(dbg.staminaMax === 20, 'the final boss gives 20 stamina on easy');
 const easySpecs = {
   ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
   beam: dbg.bossBeamSpec(), pull: dbg.bossPullSpec(), wave: dbg.bossWaveSpec()
@@ -1714,9 +1714,9 @@ assert(easySpecs.rain.waves < normalSpecs.rain.waves &&
   'every boss skill is lighter on easy');
 dbg.setStoryDiff('hard');
 storyRestart(29);
-assert(dbg.bossMaxHP === 10 && Math.abs(dbg.bossKeyWait - 30) < 0.5,
+assert(dbg.bossMaxHP === 10 && Math.abs(dbg.bossKeyWait - 22) < 0.5,
   'hard has the most HP and the longest key wait');
-assert(dbg.staminaMax === 10, 'the final boss gives 10 stamina on hard');
+assert(dbg.staminaMax === 15, 'the final boss gives 15 stamina on hard');
 const hardSpecs = {
   ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
   beam: dbg.bossBeamSpec(), pull: dbg.bossPullSpec(), wave: dbg.bossWaveSpec()
@@ -1733,7 +1733,7 @@ assert(hardSpecs.rain.waves > normalSpecs.rain.waves &&
   hardSpecs.tentacle.vx < normalSpecs.tentacle.vx &&
   hardSpecs.wave.speed > normalSpecs.wave.speed,
   'every boss skill scales up with difficulty');
-assert(dbg.staminaMax === 10, 'the final boss gives 10 stamina on hard');
+assert(dbg.staminaMax === 15, 'the final boss gives 15 stamina on hard');
 dbg.setStoryDiff('normal');
 storyRestart(29);
 // The boss level never ends by score alone.
@@ -1981,7 +1981,7 @@ for (let i = 0; i < 1400 && dbg.bossKey; i++) {
 }
 assert(!dbg.bossKey && !dbg.bossKeyholes.length,
   'keyholes drifting off screen make the held key vanish');
-assert(Math.abs(dbg.bossKeyWait - 14) < 0.5,
+assert(Math.abs(dbg.bossKeyWait - 12) < 0.5,
   'missing the keyholes retries sooner than a full key cycle');
 dbg.setInvincible(1e9);
 // Fly the loop until the boss is out of HP, then the shatter leads to the outro.

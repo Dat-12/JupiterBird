@@ -2,18 +2,18 @@
 'use strict';
 
   function bossKeyInterval() {
-    if (!level) return 24;
-    if (level.diff === 'easy') return 18;
-    if (level.diff === 'hard') return 30;
-    return 24;
+    if (!level) return 20;
+    if (level.diff === 'easy') return 16;
+    if (level.diff === 'hard') return 22;
+    return 20;
   }
 
   // Missing the three keyholes retries sooner than a full key cycle.
   function bossKeyRetryInterval() {
-    if (!level) return 14;
-    if (level.diff === 'easy') return 10;
-    if (level.diff === 'hard') return 18;
-    return 14;
+    if (!level) return 12;
+    if (level.diff === 'easy') return 9;
+    if (level.diff === 'hard') return 13;
+    return 12;
   }
 
   // Final boss health follows difficulty: hard has the most HP.
@@ -292,13 +292,19 @@
     var d = bossDiff();
     var spec;
     if (d === 'easy') {
-      spec = { dur: 2.2, gap: 0.36, n: 1, alt: 2, cycle: 3, speedMin: 220, speedMax: 260, spread: 0.26, tell: 0.72 };
+      spec = { dur: 2.6, gap: 0.34, n: 2, alt: 3, cycle: 3, speed: 215, speedMin: 215, speedMax: 215, laneStep: 0.50, spread: 0.50, sweepAmp: 0.14, tell: 0.78 };
     } else if (d === 'hard') {
-      spec = { dur: 4.6, gap: 0.17, n: 2, alt: 3, cycle: 3, speedMin: 265, speedMax: 330, spread: 0.46, tell: 0.62 };
+      spec = { dur: 4.0, gap: 0.24, n: 3, alt: 4, cycle: 3, speed: 270, speedMin: 270, speedMax: 270, laneStep: 0.38, spread: 0.38, sweepAmp: 0.18, tell: 0.68 };
     } else {
-      spec = { dur: 3.4, gap: 0.24, n: 1, alt: 2, cycle: 2, speedMin: 245, speedMax: 295, spread: 0.36, tell: 0.68 };
+      spec = { dur: 3.3, gap: 0.29, n: 2, alt: 3, cycle: 2, speed: 245, speedMin: 245, speedMax: 245, laneStep: 0.44, spread: 0.44, sweepAmp: 0.16, tell: 0.72 };
     }
-    if (isBossPhase2()) { spec.n += 1; spec.alt += 1; }
+    if (isBossPhase2()) {
+      // Phase 2 fires a slightly faster cadence but never narrows the gap.
+      spec.gap = Math.max(0.20, spec.gap * 0.88);
+      spec.speed += 12;
+      spec.speedMin = spec.speed;
+      spec.speedMax = spec.speed;
+    }
     return spec;
   }
 
@@ -419,23 +425,24 @@
   function fireBossEmberBurst(idx) {
     var spec = (bossSkill && bossSkill.spec) || bossEmberSpec();
     var m = redThingPos();
-    var n = spec.n;
-    if (idx % spec.cycle === spec.cycle - 1) n = spec.alt;
-    var base = Math.atan2(bird.y - m.y, bird.x - m.x) + Math.sin(time * 2.8 + idx * 0.9) * 0.22;
-    // Each ember in a burst is at least 0.28 rad from its neighbour: there
-    // is always a wedge between them to slip through.
-    var step = 0.28 + gRand(0, spec.spread);
+    // Cadenced volley: odd/even waves alternate count but lanes stay even.
+    var n = (idx % spec.cycle === spec.cycle - 1) ? spec.alt : spec.n;
+    // Smooth sin-swept fan center: a readable, weaving escape corridor.
+    var base = Math.atan2(clamp(bird.y, 120, FLOOR - 120) - m.y, bird.x - m.x)
+      + Math.sin(idx * 0.75) * spec.sweepAmp;
+    // Half-lane stagger between even/odd volleys (bullet-hell fair pattern).
+    var parityShift = (idx % 2 === 0 ? 0 : spec.laneStep * 0.5);
+    var spd = spec.speed || spec.speedMin || 245;
     for (var e = 0; e < n; e++) {
-      var a = base + (e - (n - 1) / 2) * step + gRand(-0.03, 0.03);
-      var spd = gRand(spec.speedMin, spec.speedMax);
+      var a = base + (e - (n - 1) / 2) * spec.laneStep + parityShift;
       bossFx.push({
-        kind: 'ember', x: m.x - 12, y: m.y - 4,
+        kind: 'ember', x: m.x - 14, y: m.y - 2,
         vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-        r: gRand(7, 11), t: 0, seed: gRand(0, 100)
+        r: 8, t: 0, seed: idx * 7.3 + e * 19.1
       });
     }
-    if (idx % 3 === 0) sfxHazard('meteor');
-    shakeScreen(0.07);
+    if (idx % 2 === 0) sfxHazard('meteor');
+    shakeScreen(0.06);
   }
 
   function fireBossBeamVolley() {
@@ -1863,6 +1870,14 @@
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(m.x - 12, m.y - 4, 18 + (1 - k) * 44, 0, Math.PI * 2);
+        ctx.stroke();
+        // Faint aim guide toward the volley's center angle (P5.3).
+        var aimA = Math.atan2(clamp(bird.y, 120, FLOOR - 120) - m.y, bird.x - m.x);
+        ctx.strokeStyle = 'rgba(255,200,120,0.22)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(m.x - 14, m.y - 2);
+        ctx.lineTo(m.x - 14 + Math.cos(aimA) * 150, m.y - 2 + Math.sin(aimA) * 150);
         ctx.stroke();
         for (var wi2 = 0; wi2 < 8; wi2++) {
           var wph = (time * 3.4 + wi2 / 8) % 1;
