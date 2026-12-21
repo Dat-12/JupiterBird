@@ -220,6 +220,43 @@ var skins = {
   }
 };
 
+  // Per-skin accent palette (B12): warm skins highlight white, cool skins
+  // highlight blue-white so no skin inherits a stale gold highlight.
+  var SKIN_ACCENT = {
+    default: { wingFill: '#fad61a', wingLine: 'rgba(120,70,20,0.42)', cool: false },
+    retro: { wingFill: '#6b4a2a', wingLine: 'rgba(255,215,160,0.3)', cool: false },
+    neon: { wingFill: '#ff00ff', wingLine: 'rgba(0,255,255,0.85)', cool: false },
+    vest: { wingFill: '#2a2a3e', wingLine: 'rgba(210,180,90,0.5)', cool: true },
+    nonla: { wingFill: '#e8c96a', wingLine: 'rgba(120,70,20,0.42)', cool: false },
+    pink: { wingFill: '#f8bbd0', wingLine: 'rgba(255,255,255,0.55)', cool: false },
+    blackbird: { wingFill: '#4a4a4a', wingLine: 'rgba(180,200,220,0.35)', cool: true },
+    redeyes: { wingFill: '#5a1010', wingLine: 'rgba(255,120,90,0.4)', cool: true },
+    jupiter: { wingFill: '#c96a2a', wingLine: 'rgba(120,70,20,0.42)', cool: false },
+    galileo: { wingFill: '#8a95a8', wingLine: 'rgba(220,235,255,0.45)', cool: true },
+    ring: { wingFill: '#9a7ae0', wingLine: 'rgba(255,255,255,0.45)', cool: true },
+    whale: { wingFill: '#3a6a9a', wingLine: 'rgba(220,245,255,0.4)', cool: true },
+    robot: { wingFill: '#6a7480', wingLine: 'rgba(190,230,255,0.4)', cool: true },
+    phoenix: { wingFill: '#ff6a1a', wingLine: 'rgba(255,230,150,0.65)', cool: false },
+    banhmi: { wingFill: '#d99a3a', wingLine: 'rgba(120,70,20,0.42)', cool: false },
+    ufo: { wingFill: '#9aa4ae', wingLine: 'rgba(190,230,255,0.45)', cool: true }
+  };
+
+  function skinAccent() {
+    return SKIN_ACCENT[skin] || { wingFill: skins[skin].yellow, wingLine: 'rgba(255,255,255,0.3)', cool: false };
+  }
+
+  function shadeHex(hex, amt) {
+    if (!hex || hex.charAt(0) !== '#' || hex.length !== 7) return hex;
+    var n = parseInt(hex.slice(1), 16);
+    var cr = (n >> 16) & 255, cg = (n >> 8) & 255, cb = n & 255;
+    var k = amt < 0 ? 1 + amt : 1 - amt;
+    var add = amt < 0 ? 0 : 255 * amt;
+    cr = Math.round(cr * k + add);
+    cg = Math.round(cg * k + add);
+    cb = Math.round(cb * k + add);
+    return 'rgb(' + Math.min(255, cr) + ',' + Math.min(255, cg) + ',' + Math.min(255, cb) + ')';
+  }
+
   var GROUND_H = 96;
   var FLOOR = H - GROUND_H;
   var GRAVITY = 2200;
@@ -320,6 +357,7 @@ var skins = {
   var stunPowerUntil = 0;
   var panel = null;
   var infoFor = null; // skin key whose perk card is open
+  var confirmSkin = null; // skin key awaiting purchase confirmation (null = closed)
   var sliderActive = false;
   var prePausePanel = null;
   var mixerSliderRow = -1;
@@ -378,12 +416,22 @@ var skins = {
   var bossFx = []; // boss attacks: embers, rain, tentacles, beams, waves
   var bossSkill = null; // {kind, t0, tell, phase}
   var bossSkillAt = 0; // next boss skill, seconds
-  var bossSkillCycle = 0; // round-robin through the six skills
+  var bossSkillCycle = -1; // -1 = shuffle bag, >= 0 = forced BOSS_SKILLS index
+  var bossSkillBag = []; // shuffled kinds queued for the current bag
+  var bossLastSkill = ''; // last kind picked, so a bag never repeats twice in a row
   var bossPullUntil = 0; // suction window around the mouth
+  var bossPullSpeed = 175; // suction drag speed, picked per difficulty
+  var bossPullAccel = 520; // suction acceleration on bird.vy
+  var bossPullGrav = 0.10; // fraction of gravity left while being pulled
   var bossKeyholesLeft = 0; // holes still to spawn while the key is held
   var bossHoleNext = 0; // seconds until the next drifting keyhole
   var brakeHeld = false; // PHANH button held on the jaw boss level
   var brakePulseUntil = 0;
+  var ringCombo = 0;       // chuỗi luồn đúng tâm vòng thép liên tiếp (Màn 27)
+  var brakeTouchId = null; // identifier ngón tay đang giữ nút PHANH (Màn 28)
+  var brakeEnergy = 1;     // năng lượng PHANH 0..1 (tự hồi nhanh khi thả)
+  var brakeOverheat = 0;   // > 0 thì tạm khoá PHANH ngắn sau khi cạn năng lượng
+  var brakeKeyHeld = false; // Shift / ArrowDown trên desktop
   var staminaMax = 0;
   var trapShown = false;
   var spawnCursor = 0; // px countdown for pipeless story levels
@@ -627,6 +675,7 @@ var skins = {
     stunPowerUntil = 0;
     panel = null;
     infoFor = null;
+    confirmSkin = null;
     invincibleUntil = 0;
     shield = false;
     shieldUntil = 0;
@@ -729,10 +778,13 @@ var skins = {
         return function () { drawPipeCap(0, 0, PIPE_W + 10, PIPE_CAP, theme); };
       })(th));
       W = savedW + 180;
-      groundLayers[th] = makeLayer(W, GROUND_H, (function (theme) {
-        return function () { drawGroundArt(theme); };
-      })(th), 0, -FLOOR);
-      W = savedW;
+      try {
+        groundLayers[th] = makeLayer(W, GROUND_H, (function (theme) {
+          return function () { drawGroundArt(theme); };
+        })(th), 0, -FLOOR);
+      } finally {
+        W = savedW;
+      }
     }
     monsterLayer = makeLayer(96, 112, function () {
       drawKeyMonster(0, 0, 0, 1, false);
@@ -757,8 +809,10 @@ var skins = {
     for (var i = 0; i < SKIN_ORDER.length; i++) {
       var key = SKIN_ORDER[i];
       skin = key;
+      var isNonla = key === 'nonla';
       skinPreviewLayers[key] = makeLayer(72, 72, function () {
         drawBirdBody(false);
+        if (isNonla) drawNonlaFlag();
       }, 36, 36);
     }
     skin = saved;
@@ -786,6 +840,7 @@ var skins = {
   }
 
   function resetToReady() {
+    stopKeysAlert();
     state = 'ready';
     level = null;
     levelTimer = 0;
@@ -827,6 +882,7 @@ var skins = {
   }
 
   function startGame() {
+    stopKeysAlert();
     if (mode === 'story') {
       storyPlayIdx = clamp(storyPlayIdx, 0, Math.max(0, storyLevelIdx));
       level = storyLevelConfig(storyPlayIdx);
@@ -852,6 +908,9 @@ var skins = {
       dailyRng = null;
     }
     initBossFight();
+    if (level && level.boss === 'key') {
+      playKeysAlert('boss_intro', { bossMode: true, maxMs: 3500, fadeMs: 700 });
+    }
     trapShown = false;
     state = 'play';
     score = 0;
@@ -867,6 +926,11 @@ var skins = {
     resetChase();
     brakeHeld = false;
     brakePulseUntil = 0;
+    ringCombo = 0;
+    brakeTouchId = null;
+    brakeEnergy = 1;
+    brakeOverheat = 0;
+    brakeKeyHeld = false;
     bird.x = W * 0.42;
     bird.y = H * 0.45;
     bird.vy = 0;
@@ -1050,13 +1114,19 @@ var skins = {
     }
     if (type === 'ring') {
       h.x = W + 70;
-      h.y = gRand(150, FLOOR - 120);
-      h.r = 40;
+      h.y = gRand(165, FLOOR - 135);
+      h.baseY = h.y;
+      h.r = 42;
+      h.rx = 18;
+      h.driftAmp = gRand(12, 26);
+      h.driftSpd = gRand(1.1, 1.8);
+      h.threaded = false;
     }
     if (type === 'jaw') {
       h.x = W + 70;
       h.y = gRand(190, FLOOR - 150);
       h.r = 58;
+      h.jawPassed = false;
     }
     hazards.push(h);
     sfxHazard(type);
@@ -1098,8 +1168,12 @@ var skins = {
     else if (r < 0.89) kind = 'beam';
     else if (r < 0.94) kind = 'rocket';
     else kind = 'radar';
-    // Key-chase powers do nothing without keys; rockets need pipes.
-    if (level &&
+    // The final boss has no keys or background hazards, so only powers
+    // that work during the fight can drop.
+    if (level && level.boss === 'key') {
+      var bossPool = ['shield', 'magnet', 'x2', 'mini', 'ghost'];
+      kind = bossPool[Math.floor(gRnd() * bossPool.length)];
+    } else if (level &&
         ((level.keys === false && (kind === 'stun' || kind === 'boost' || kind === 'slow')) ||
          (level.noPipes && kind === 'rocket'))) {
       var noKeyPool = level.noPipes
@@ -1139,7 +1213,7 @@ var skins = {
       stunPowerUntil = time + STUN_POWER_TIME * pw;
       for (var i = 0; i < monsters.length; i++) {
         monsters[i].stunned = true;
-        monsters[i].stunUntil = time + STUN_POWER_TIME;
+        monsters[i].stunUntil = time + STUN_POWER_TIME * pw;
       }
       showToast('SÚT ĐỘNG!', '#ffb066');
       sfxStun();
@@ -1283,7 +1357,33 @@ var skins = {
       }
       if (h.type === 'plasma') h.y += PLASMA_VY * dt;
       if (h.type === 'shards') h.spin += 1.3 * dt;
-      if (h.type === 'ring') h.spin += 1.1 * dt;
+      if (h.type === 'ring') {
+        h.spin += 1.1 * dt;
+        if (h.baseY === undefined) h.baseY = h.y;
+        h.y = clamp(h.baseY + Math.sin(h.t * (h.driftSpd || 1.3) + (h.phase || 0)) * (h.driftAmp || 0), 140, FLOOR - 110);
+        // Threading dead-center of the ring: bonus once per ring.
+        if (!h.threaded && state === 'play' && Math.abs(bird.x - h.x) < 10 && Math.abs(bird.y - h.y) < h.r - birdR() - 6) {
+          h.threaded = true;
+          ringCombo++;
+          h.passed = true;
+          score += ringCombo >= 2 ? 2 : 1;
+          bossTick();
+          spawnBurst(h.x, h.y, '#9eeaff', ringCombo >= 2 ? ('x' + ringCombo) : '+1');
+          showToast(ringCombo >= 2 ? (tr('LUỒN TÂM') + ' x' + ringCombo + '!') : tr('LUỒN TÂM!'), '#9eeaff');
+          sfxShield();
+        } else if (!h.threaded && h.x < bird.x - 28) {
+          ringCombo = 0;
+        }
+      }
+      if (h.type === 'jaw' && !h.jawPassed && state === 'play' && h.x + h.r * 0.5 < bird.x - birdR()) {
+        h.jawPassed = true;
+        var jwPass = h.t % 1.8;
+        if (jwPass < 0.95 || jwPass >= 1.25) {
+          spawnBurst(bird.x, bird.y, '#ffd75e', '');
+          showToast(tr('LÁCH HÀM!'), '#ffd75e');
+          sfxCoin();
+        }
+      }
       if (level && level.noPipes && h.type !== 'storm' && !h.passed &&
           h.x + hazardTrail(h) < bird.x - birdR()) {
         h.passed = true;
@@ -1401,12 +1501,25 @@ var skins = {
       var dx = bird.x - h.x;
       var dy = bird.y - h.y;
       if (h.type === 'ring') {
-        var rdist = Math.sqrt(dx * dx + dy * dy);
-        if (Math.abs(rdist - h.r) < 9 + r) return true;
+        // 3D portal ring: only the top/bottom rim kills, the center is safe.
+        var rx = h.rx || 18;
+        var halfX = rx * 0.65 + r;
+        var rimThick = 10;
+        var maxDistY = h.r + rimThick + r;
+        if (Math.abs(dx) < halfX) {
+          var ady = Math.abs(dy);
+          if (ady >= h.r - rimThick - r && ady <= maxDistY) return true;
+        }
       } else if (h.type === 'jaw') {
         var jw = h.t % 1.8;
         if (jw < 0.95 || jw >= 1.25) continue;
-        if (dx * dx + dy * dy < (h.r + r) * (h.r + r)) return true;
+        // Offset ellipse matching the drawn jaws (-1.5r .. +0.5r, center -0.55r).
+        var jcx = h.x - h.r * 0.55;
+        var jrx = h.r * 0.95 + r;
+        var jry = h.r * 0.65 + r;
+        var ex = (bird.x - jcx) / jrx;
+        var ey = (bird.y - h.y) / jry;
+        if (ex * ex + ey * ey < 1) return true;
       }
     }
     return false;
@@ -1475,10 +1588,18 @@ var skins = {
   }
 
   function bossKeyInterval() {
-    if (!level) return 40;
-    if (level.diff === 'easy') return 30;
-    if (level.diff === 'hard') return 55;
-    return 40;
+    if (!level) return 24;
+    if (level.diff === 'easy') return 18;
+    if (level.diff === 'hard') return 30;
+    return 24;
+  }
+
+  // Missing the three keyholes retries sooner than a full key cycle.
+  function bossKeyRetryInterval() {
+    if (!level) return 14;
+    if (level.diff === 'easy') return 10;
+    if (level.diff === 'hard') return 18;
+    return 14;
   }
 
   // Final boss health follows difficulty: hard has the most HP.
@@ -1497,8 +1618,13 @@ var skins = {
     bossFx = [];
     bossSkill = null;
     bossSkillAt = 0;
-    bossSkillCycle = 0;
+    bossSkillCycle = -1;
+    bossSkillBag = [];
+    bossLastSkill = '';
     bossPullUntil = 0;
+    bossPullSpeed = 175;
+    bossPullAccel = 520;
+    bossPullGrav = 0.10;
     bossKeyholesLeft = 0;
     bossHoleNext = 0;
     if (!(level && level.boss === 'key')) return;
@@ -1547,7 +1673,7 @@ var skins = {
     bossKey = null;
     bossKeyholes = [];
     bossKeyholesLeft = 0;
-    bossKeyWait = bossKeyInterval();
+    bossKeyWait = bossKeyRetryInterval();
     showToast(tr('CHÌA KHOÁ TAN BIẾN!'), '#ff9a86');
     sfxHazard('vortex');
   }
@@ -1586,6 +1712,7 @@ var skins = {
     spawnBurst(bm.x, bm.y - 20, '#ffd75e', '');
     spawnBurst(bm.x, bm.y, '#ff6b6b', '');
     sfxHit();
+    playKeysAlert('boss_shatter', { bossMode: true, maxMs: 4500, fadeMs: 900 });
   }
 
   // Returns true while the dive/death animation owns the screen.
@@ -1622,6 +1749,7 @@ var skins = {
           spawnBurst(mouth.x, mouth.y, '#ffd75e', '');
           spawnBurst(mouth.x, mouth.y, '#ff6b6b', '');
           sfxHit();
+          sfxBossSub(0.45, 0.13, 'death');
         }
         bird.x = W * 0.42;
         bird.y = H * 0.45;
@@ -1708,111 +1836,321 @@ var skins = {
     return false;
   }
 
-  // Six boss skills: ember volley, fire rain, tentacle sweep, eye beam,
-  // a suction pull, and a shockwave ring with a safe gap.
+  // Six boss skills: ember volley, fire rain, tentacle barrage, eye beam,
+  // a suction pull, and shockwave rings with safe gaps. A shuffle bag picks
+  // them so every skill shows up before any repeats.
   var BOSS_SKILLS = ['ember', 'rain', 'tentacle', 'beam', 'pull', 'wave'];
+  var BOSS_RAIN_TOP = -34;
 
-  function bossSkillCooldown() {
-    if (!level) return 3.8;
-    return level.diff === 'easy' ? 6.0 : (level.diff === 'hard' ? 2.6 : 3.8);
+  function bossDiff() {
+    return level ? level.diff : 'normal';
   }
 
-  // Volume scales with difficulty: easy volleys are small, hard ones heavy.
-  function bossVolley(easyN, normalN, hardN) {
-    var d = level ? level.diff : 'normal';
-    return d === 'easy' ? easyN : (d === 'hard' ? hardN : normalN);
+  function bossSkillCooldown() {
+    if (!level) return 3.4;
+    return level.diff === 'easy' ? 5.0 : (level.diff === 'hard' ? 2.2 : 3.4);
+  }
+
+  function bossEmberSpec() {
+    var d = bossDiff();
+    if (d === 'easy') {
+      return { dur: 2.2, gap: 0.36, n: 1, alt: 2, cycle: 3, speedMin: 220, speedMax: 260, spread: 0.26, tell: 0.72 };
+    }
+    if (d === 'hard') {
+      return { dur: 4.6, gap: 0.17, n: 2, alt: 3, cycle: 3, speedMin: 265, speedMax: 330, spread: 0.46, tell: 0.62 };
+    }
+    return { dur: 3.4, gap: 0.24, n: 1, alt: 2, cycle: 2, speedMin: 245, speedMax: 295, spread: 0.36, tell: 0.68 };
+  }
+
+  function bossRainSpec() {
+    var d = bossDiff();
+    if (d === 'easy') {
+      return { waves: 3, waveGap: 1.15, cols: 8, vx: -110, vy: 250, gapHalf: 130, shift: 110, tell: 0.85, lead: 0.95, preview: 0.75 };
+    }
+    if (d === 'hard') {
+      return { waves: 7, waveGap: 0.78, cols: 16, vx: -155, vy: 330, gapHalf: 100, shift: 90, tell: 0.72, lead: 0.78, preview: 0.55 };
+    }
+    return { waves: 5, waveGap: 0.95, cols: 12, vx: -130, vy: 290, gapHalf: 112, shift: 100, tell: 0.80, lead: 0.85, preview: 0.65 };
+  }
+
+  function bossTentacleSpec() {
+    var d = bossDiff();
+    if (d === 'easy') return { count: 3, gap: 0.95, jitter: 0.10, vx: -225, tell: 0.78 };
+    if (d === 'hard') return { count: 8, gap: 0.54, jitter: 0.06, vx: -295, tell: 0.58 };
+    return { count: 5, gap: 0.72, jitter: 0.08, vx: -260, tell: 0.68 };
+  }
+
+  function bossBeamSpec() {
+    var d = bossDiff();
+    if (d === 'easy') return { shots: 1, gap: 0.55, tell: 0.90, dur: 0.42, r: 9 };
+    if (d === 'hard') return { shots: 3, gap: 0.42, tell: 0.68, dur: 0.50, r: 12 };
+    return { shots: 2, gap: 0.55, tell: 0.80, dur: 0.46, r: 11 };
+  }
+
+  function bossPullSpec() {
+    var d = bossDiff();
+    if (d === 'easy') return { dur: 1.8, speed: 135, accel: 420, grav: 0.15, tell: 0.60 };
+    if (d === 'hard') return { dur: 3.0, speed: 220, accel: 610, grav: 0.08, tell: 0.60 };
+    return { dur: 2.3, speed: 175, accel: 520, grav: 0.10, tell: 0.60 };
+  }
+
+  function bossWaveSpec() {
+    var d = bossDiff();
+    if (d === 'easy') return { rings: 1, ringGap: 0.95, speed: 190, gapW: 1.65, tell: 0.78 };
+    if (d === 'hard') return { rings: 3, ringGap: 0.82, speed: 260, gapW: 1.15, tell: 0.62 };
+    return { rings: 2, ringGap: 0.95, speed: 225, gapW: 1.38, tell: 0.70 };
+  }
+
+  function pickBossSkill() {
+    if (bossSkillCycle >= 0) {
+      var forced = BOSS_SKILLS[bossSkillCycle % BOSS_SKILLS.length];
+      bossSkillCycle = -1;
+      bossLastSkill = forced;
+      return forced;
+    }
+    if (!bossSkillBag.length) {
+      var bag = BOSS_SKILLS.slice();
+      for (var i = bag.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var tmp = bag[i];
+        bag[i] = bag[j];
+        bag[j] = tmp;
+      }
+      // A fresh bag never opens with the skill that just finished.
+      if (bag.length > 1 && bag[bag.length - 1] === bossLastSkill) {
+        var first = bag[0];
+        bag[0] = bag[bag.length - 1];
+        bag[bag.length - 1] = first;
+      }
+      bossSkillBag = bag;
+    }
+    var kind = bossSkillBag.pop();
+    bossLastSkill = kind;
+    return kind;
+  }
+
+  // One rain wave: parallel diagonal lanes that all cross the bird's column,
+  // with a guaranteed hole around safeY. Lanes closer than gapHalf to the
+  // safe height are dropped so the hole can always be flown through.
+  function buildBossRainWave(safeY, spec) {
+    var out = [];
+    var top = 10, bottom = FLOOR - 10;
+    for (var i = 0; i < spec.cols; i++) {
+      var yc = top + (bottom - top) * ((i + 0.5) / spec.cols) + gRand(-4, 4);
+      if (Math.abs(yc - safeY) < spec.gapHalf) continue;
+      var x0 = bird.x + (-spec.vx) * (yc - BOSS_RAIN_TOP) / spec.vy;
+      out.push({
+        kind: 'rain', x: x0, y: BOSS_RAIN_TOP, vx: spec.vx, vy: spec.vy,
+        r: gRand(7.5, 10.5), yc: yc, seed: gRand(0, 100)
+      });
+    }
+    return out;
+  }
+
+  // Every wave is launched at fire time with its own crossing time, so each
+  // curtain sweeps over the bird alone and the next one follows after it.
+  function pushBossRainWaves() {
+    var spec = bossSkill.spec;
+    for (var wi = 0; wi < bossSkill.waves; wi++) {
+      var crossDelay = spec.lead + wi * bossSkill.waveGap;
+      var drops = bossSkill.waveDrops[wi];
+      for (var di = 0; di < drops.length; di++) {
+        var d = drops[di];
+        var fall = (d.yc - BOSS_RAIN_TOP) / spec.vy;
+        var delay = crossDelay - fall;
+        var dx = d.x, dy = BOSS_RAIN_TOP;
+        if (delay < 0) {
+          var elapsed = -delay;
+          dx += spec.vx * elapsed;
+          dy += spec.vy * elapsed;
+          delay = 0;
+        }
+        bossFx.push({
+          kind: 'rain', x: dx, y: dy, vx: spec.vx, vy: spec.vy,
+          r: d.r, yc: d.yc, seed: d.seed, delay: delay, t: 0
+        });
+      }
+    }
+  }
+
+  function fireBossEmberBurst(idx) {
+    var spec = (bossSkill && bossSkill.spec) || bossEmberSpec();
+    var m = redThingPos();
+    var n = spec.n;
+    if (idx % spec.cycle === spec.cycle - 1) n = spec.alt;
+    var base = Math.atan2(bird.y - m.y, bird.x - m.x) + Math.sin(time * 2.8 + idx * 0.9) * 0.22;
+    // Each ember in a burst is at least 0.28 rad from its neighbour: there
+    // is always a wedge between them to slip through.
+    var step = 0.28 + gRand(0, spec.spread);
+    for (var e = 0; e < n; e++) {
+      var a = base + (e - (n - 1) / 2) * step + gRand(-0.03, 0.03);
+      var spd = gRand(spec.speedMin, spec.speedMax);
+      bossFx.push({
+        kind: 'ember', x: m.x - 12, y: m.y - 4,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        r: gRand(7, 11), t: 0, seed: gRand(0, 100)
+      });
+    }
+    if (idx % 3 === 0) sfxHazard('meteor');
+    shake = Math.max(shake, 0.07);
+  }
+
+  function fireBossBeamVolley() {
+    var aim = (bossSkill && bossSkill.aim) || { x: bird.x, y: bird.y };
+    var eyes = redThingEyes();
+    for (var bi = 0; bi < eyes.length; bi++) {
+      var ey = eyes[bi];
+      var end = bossRayEnd(ey.x, ey.y, aim.x, aim.y);
+      bossFx.push({
+        kind: 'beam', x1: ey.x, y1: ey.y, x2: end.x, y2: end.y, t: 0,
+        dur: (bossSkill && bossSkill.beamDur) || 0.45,
+        r: (bossSkill && bossSkill.beamR) || 10
+      });
+    }
+    sfxHazard('plasma');
+    shake = Math.max(shake, 0.32);
   }
 
   function beginBossSkill() {
-    var kind = BOSS_SKILLS[bossSkillCycle % BOSS_SKILLS.length];
-    bossSkillCycle++;
-    var tell = kind === 'beam' ? 0.85
-      : (kind === 'rain' ? 0.8
-        : (kind === 'wave' ? 0.7 : (kind === 'tentacle' ? 0.65 : 0.55)));
+    var kind = pickBossSkill();
+    var spec = null;
+    var tell = 0.55;
+    if (kind === 'ember') spec = bossEmberSpec();
+    else if (kind === 'rain') spec = bossRainSpec();
+    else if (kind === 'tentacle') spec = bossTentacleSpec();
+    else if (kind === 'beam') spec = bossBeamSpec();
+    else if (kind === 'pull') spec = bossPullSpec();
+    else if (kind === 'wave') spec = bossWaveSpec();
+    if (spec && spec.tell != null) tell = spec.tell;
     bossSkill = {
       kind: kind, t0: time, tell: tell, phase: 'tell',
-      dur: kind === 'pull' ? 2.2 : (kind === 'tentacle' ? 1.9 : 0.45)
+      dur: kind === 'pull' ? spec.dur : (kind === 'tentacle' ? 4.5 : 0.45)
     };
-    if (kind === 'rain') {
-      var n = bossVolley(4, 6, 9);
-      bossSkill.cols = [];
-      // Even slots cover the screen, minus a corridor around the bird:
-      // the bird cannot strafe sideways, so every rain volley must leave
-      // a reachable gap or it cannot be dodged.
-      for (var i = 0; i < n; i++) {
-        var slotX = 30 + (W - 60) * (n === 1 ? 0.5 : i / (n - 1)) + gRand(-7, 7);
-        if (Math.abs(slotX - bird.x) < 62) continue;
-        bossSkill.cols.push(clamp(slotX, 20, W - 20));
+    if (kind === 'ember') {
+      bossSkill.spec = spec;
+      bossSkill.dur = spec.dur;
+      bossSkill.shotIdx = 0;
+      bossSkill.nextShotAt = 0;
+      bossSkill.lastShotAt = -9;
+    } else if (kind === 'rain') {
+      bossSkill.spec = spec;
+      var baseY = clamp(bird.y + gRand(-45, 45), 130, FLOOR - 130);
+      var safeYs = [baseY];
+      for (var wi = 1; wi < spec.waves; wi++) {
+        safeYs.push(clamp(safeYs[wi - 1] + gRand(-spec.shift, spec.shift), 130, FLOOR - 130));
       }
+      bossSkill.safeYs = safeYs;
+      bossSkill.safeY = safeYs[0];
+      bossSkill.waves = spec.waves;
+      bossSkill.waveGap = spec.waveGap;
+      bossSkill.waveDrops = [];
+      for (var wj = 0; wj < spec.waves; wj++) {
+        bossSkill.waveDrops.push(buildBossRainWave(safeYs[wj], spec));
+      }
+      bossSkill.drops = bossSkill.waveDrops[0];
+      bossSkill.dur = spec.lead + (spec.waves - 1) * spec.waveGap + 0.35;
     } else if (kind === 'tentacle') {
-      // Hard sweeps five arms at once; the gaps between them stay passable.
-      var rows = bossVolley(1, 2, 5);
-      var top = 120;
-      var span = FLOOR - 80 - top;
-      bossSkill.rows = [];
-      for (var rw = 0; rw < rows; rw++) {
-        bossSkill.rows.push(top + span * ((rw + 0.5) / rows));
+      bossSkill.spec = spec;
+      // Arms lash out from random heights, never two in a row at the same
+      // spot, so the bird keeps having to move but always has room.
+      var lastY = -999;
+      var acc = 0;
+      bossSkill.arms = [];
+      for (var ti = 0; ti < spec.count; ti++) {
+        var ay = gRand(90, FLOOR - 75);
+        for (var attempt = 0; attempt < 12 && lastY > -900 && Math.abs(ay - lastY) < 62; attempt++) {
+          ay = gRand(90, FLOOR - 75);
+        }
+        if (lastY > -900 && Math.abs(ay - lastY) < 62) {
+          var midY = (90 + FLOOR - 75) / 2;
+          ay = lastY < midY ? Math.min(FLOOR - 75, lastY + 62) : Math.max(90, lastY - 62);
+        }
+        bossSkill.arms.push({
+          y: ay, delay: acc, vx: spec.vx, tell: spec.tell, seed: gRand(0, 100)
+        });
+        lastY = ay;
+        if (ti < spec.count - 1) acc += Math.max(0.25, spec.gap + gRand(-spec.jitter, spec.jitter));
       }
+      bossSkill.dur = acc + (W + 200) / Math.abs(spec.vx) + 0.15;
+    } else if (kind === 'beam') {
+      bossSkill.spec = spec;
+      bossSkill.aim = { x: bird.x, y: bird.y };
+      bossSkill.shots = spec.shots;
+      bossSkill.shotsLeft = spec.shots - 1;
+      bossSkill.shotGap = spec.gap;
+      bossSkill.beamDur = spec.dur;
+      bossSkill.beamR = spec.r;
+      bossSkill.nextShotAt = 0;
+      bossSkill.subLocked = false;
+      bossSkill.lastShotAt = -9;
+      bossSkill.dur = (spec.shots - 1) * spec.gap + spec.dur + 0.1;
+    } else if (kind === 'pull') {
+      bossSkill.spec = spec;
+      bossSkill.dur = spec.dur;
     } else if (kind === 'wave') {
-      // Aim the safe gap at a reachable height on the bird's column.
-      var m0 = redThingMouth();
-      var targetY = gRand(110, FLOOR - 100);
+      bossSkill.spec = spec;
+      var m0 = redThingPos();
+      var targetY = gRand(115, FLOOR - 105);
       bossSkill.gap = Math.atan2(targetY - m0.y, bird.x - m0.x);
       bossSkill.aimY = targetY;
-    } else if (kind === 'beam') {
-      // Lock the aim when the telegraph starts: moving off the line dodges.
-      bossSkill.aim = { x: bird.x, y: bird.y };
+      bossSkill.lastAimY = targetY;
+      bossSkill.rings = spec.rings;
+      bossSkill.ringGap = spec.ringGap;
+      bossSkill.ringIdx = 1;
+      bossSkill.nextRingAt = 0;
+      bossSkill.speed = spec.speed;
+      bossSkill.gapW = spec.gapW;
+      bossSkill.dur = (spec.rings - 1) * spec.ringGap + 0.95;
     }
     sfxHazard(kind === 'rain' ? 'meteor' : 'vortex');
   }
 
   function fireBossSkill() {
-    var m = redThingMouth();
+    var p0 = redThingPos();
+    var m = { x: p0.x, y: p0.y };
     var kind = bossSkill.kind;
     if (kind === 'ember') {
-      var n = bossVolley(2, 3, 5);
-      var base = Math.atan2(bird.y - m.y, bird.x - m.x);
-      for (var e = 0; e < n; e++) {
-        var a = base + (e - (n - 1) / 2) * 0.14;
-        bossFx.push({
-          kind: 'ember', x: m.x - 12, y: m.y - 6,
-          vx: Math.cos(a) * 250, vy: Math.sin(a) * 250,
-          r: 8, t: 0
-        });
-      }
-      sfxHazard('meteor');
+      bossSkill.shotIdx = 0;
+      fireBossEmberBurst(0);
+      bossSkill.shotIdx = 1;
+      bossSkill.nextShotAt = time + bossSkill.spec.gap;
+      bossSkill.lastShotAt = time;
     } else if (kind === 'rain') {
-      for (var r = 0; r < bossSkill.cols.length; r++) {
-        bossFx.push({
-          kind: 'rain', x: bossSkill.cols[r],
-          y: -30 - gRand(0, 70), vy: gRand(175, 215), r: 9, t: 0
-        });
-      }
+      pushBossRainWaves();
       sfxHazard('meteor');
+      shake = Math.max(shake, 0.2);
     } else if (kind === 'tentacle') {
-      for (var tr = 0; tr < bossSkill.rows.length; tr++) {
+      for (var tr = 0; tr < bossSkill.arms.length; tr++) {
+        var arm = bossSkill.arms[tr];
         bossFx.push({
-          kind: 'tentacle', x: W + 70, y: bossSkill.rows[tr],
-          vx: -340, t: 0, delay: tr * 0.42
+          kind: 'tentacle', x: W + 80, y: arm.y, vx: arm.vx,
+          t: 0, delay: arm.delay, tell: arm.tell, seed: arm.seed, launched: false
         });
       }
       sfxHazard('vortex');
     } else if (kind === 'beam') {
-      var aim = bossSkill.aim || { x: bird.x, y: bird.y };
-      bossFx.push({
-        kind: 'beam', x1: m.x - 30, y1: m.y - 58,
-        x2: aim.x, y2: aim.y, t: 0
-      });
-      sfxHazard('plasma');
+      if (!bossSkill.aim) bossSkill.aim = { x: bird.x, y: bird.y };
+      fireBossBeamVolley();
+      bossSkill.nextShotAt = time + bossSkill.shotGap;
+      bossSkill.subLocked = false;
+      bossSkill.lastShotAt = time;
     } else if (kind === 'pull') {
-      bossPullUntil = time + 2.2;
+      var spec = bossSkill.spec;
+      bossPullUntil = time + spec.dur;
+      bossPullSpeed = spec.speed;
+      bossPullAccel = spec.accel;
+      bossPullGrav = spec.grav;
       spawnBurst(m.x - 20, m.y - 30, '#ff9a86', '');
+      sfxHazard('vortex');
+      shake = Math.max(shake, 0.25);
     } else if (kind === 'wave') {
       bossFx.push({
-        kind: 'wave', x: m.x, y: m.y,
-        r: 34, speed: 210, gap: bossSkill.gap, gapW: 1.5, t: 0
+        kind: 'wave', x: m.x, y: m.y, r: 34,
+        speed: bossSkill.speed, gap: bossSkill.gap, gapW: bossSkill.gapW, t: 0
       });
+      bossSkill.nextRingAt = time + bossSkill.ringGap;
       sfxHazard('vortex');
+      shake = Math.max(shake, 0.22);
     }
   }
 
@@ -1827,6 +2165,49 @@ var skins = {
       bossSkill.phase = 'fire';
       bossSkill.tFire = time;
     }
+    if (bossSkill.phase === 'fire') {
+      var kind = bossSkill.kind;
+      if (kind === 'ember') {
+        var guard = 0;
+        while (time >= bossSkill.nextShotAt && bossSkill.nextShotAt - bossSkill.tFire < bossSkill.dur && guard < 8) {
+          fireBossEmberBurst(bossSkill.shotIdx);
+          bossSkill.shotIdx++;
+          bossSkill.lastShotAt = time;
+          bossSkill.nextShotAt += bossSkill.spec.gap;
+          guard++;
+        }
+      } else if (kind === 'beam') {
+        if (bossSkill.shotsLeft > 0) {
+          var remain = bossSkill.nextShotAt - time;
+          if (!bossSkill.subLocked && remain <= 0.38) {
+            bossSkill.aim = { x: bird.x, y: bird.y };
+            bossSkill.subLocked = true;
+          }
+          if (time >= bossSkill.nextShotAt) {
+            fireBossBeamVolley();
+            bossSkill.shotsLeft--;
+            bossSkill.subLocked = false;
+            bossSkill.nextShotAt = time + bossSkill.shotGap;
+            bossSkill.lastShotAt = time;
+          }
+        }
+      } else if (kind === 'wave') {
+        if (bossSkill.ringIdx < bossSkill.rings && time >= bossSkill.nextRingAt) {
+          var wm = redThingPos();
+          var wTarget = clamp(bossSkill.lastAimY + gRand(-100, 100), 115, FLOOR - 105);
+          var wGap = Math.atan2(wTarget - wm.y, bird.x - wm.x);
+          bossFx.push({
+            kind: 'wave', x: wm.x, y: wm.y, r: 34,
+            speed: bossSkill.speed, gap: wGap, gapW: bossSkill.gapW, t: 0
+          });
+          bossSkill.lastAimY = wTarget;
+          bossSkill.ringIdx++;
+          bossSkill.nextRingAt += bossSkill.ringGap;
+          sfxHazard('vortex');
+          shake = Math.max(shake, 0.25);
+        }
+      }
+    }
     if (bossSkill.phase === 'fire' && time - bossSkill.tFire >= bossSkill.dur) {
       bossSkill = null;
       bossSkillAt = time + bossSkillCooldown();
@@ -1836,6 +2217,7 @@ var skins = {
   function bossHitBird() {
     if (state !== 'play') return;
     if (time < invincibleUntil) return;
+    if (ghostUntil > time) return;
     hitPipe();
     // One hit per volley: a brief mercy window stops stacked embers from
     // draining several stamina in a single frame.
@@ -1847,11 +2229,30 @@ var skins = {
     return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
   }
 
+  function spawnBossImpact(x, y, big) {
+    var count = 0;
+    for (var i = 0; i < bossFx.length; i++) {
+      if (bossFx[i].kind === 'impact') count++;
+    }
+    if (count >= 14) return;
+    bossFx.push({
+      kind: 'impact', x: x, y: y, t: 0,
+      maxT: big ? 0.34 : 0.24, seed: gRand(0, 100), big: !!big
+    });
+  }
+
   function updateBossFx(dt) {
     var br = birdR() * 0.8;
     for (var i = bossFx.length - 1; i >= 0; i--) {
       var f = bossFx[i];
       f.t += dt;
+      if (f.kind === 'impact') {
+        if (f.t > (f.maxT || 0.24)) {
+          bossFx.splice(i, 1);
+          continue;
+        }
+        continue;
+      }
       if (f.kind === 'ember') {
         f.x += f.vx * dt;
         f.y += f.vy * dt;
@@ -1865,8 +2266,11 @@ var skins = {
           bossFx.splice(i, 1);
         }
       } else if (f.kind === 'rain') {
+        if (f.delay && f.t < f.delay) continue;
+        f.x += (f.vx || 0) * dt;
         f.y += f.vy * dt;
-        if (f.y > FLOOR + 30) {
+        if (f.y > FLOOR + 6 || f.x < -50) {
+          if (f.y > FLOOR && f.x > -20 && f.x < W + 20) spawnBossImpact(f.x, FLOOR, false);
           bossFx.splice(i, 1);
           continue;
         }
@@ -1876,19 +2280,24 @@ var skins = {
           bossFx.splice(i, 1);
         }
       } else if (f.kind === 'tentacle') {
-        // Arms sweep one after another; each waits its turn off-screen.
+        // Arms arrive one at a time; each waits its turn off-screen.
         if (f.delay && f.t < f.delay) continue;
+        if (!f.launched) {
+          f.launched = true;
+          sfxHazard('vortex');
+          shake = Math.max(shake, 0.14);
+        }
         f.x += f.vx * dt;
-        if (f.x < -180) {
+        if (f.x < -120) {
           bossFx.splice(i, 1);
           continue;
         }
-        if (Math.abs(bird.y - f.y) < 24 &&
-            bird.x > f.x - 150 && bird.x < f.x + 26) {
+        if (Math.abs(bird.y - f.y) < 18 &&
+            bird.x > f.x - 106 && bird.x < f.x + 4) {
           bossHitBird();
         }
       } else if (f.kind === 'beam') {
-        if (f.t > 0.42) {
+        if (f.t > (f.dur || 0.45)) {
           bossFx.splice(i, 1);
           continue;
         }
@@ -1897,7 +2306,8 @@ var skins = {
         var bt = clamp(((bird.x - f.x1) * bdx + (bird.y - f.y1) * bdy) / blen, 0, 1);
         var bnx = f.x1 + bdx * bt, bny = f.y1 + bdy * bt;
         var bdx2 = bird.x - bnx, bdy2 = bird.y - bny;
-        if (bdx2 * bdx2 + bdy2 * bdy2 < (10 + br) * (10 + br)) bossHitBird();
+        var bRad = (f.r || 10) + br;
+        if (bdx2 * bdx2 + bdy2 * bdy2 < bRad * bRad) bossHitBird();
       } else if (f.kind === 'wave') {
         f.r += f.speed * dt;
         if (f.r > W * 1.7) {
@@ -1966,7 +2376,7 @@ var skins = {
   function die(reason) {
     if (state !== 'play') return;
     if (skin === 'phoenix' && !phoenixRevived &&
-        (reason === 'caught' || reason === 'ground')) {
+        (reason === 'caught' || reason === 'ground' || reason === 'lethal')) {
       // Phượng Hoàng: once per run, flames burst and the bird flies on.
       phoenixRevived = true;
       stunned = 0;
@@ -1989,10 +2399,15 @@ var skins = {
       bird.vy = Math.min(bird.vy, -260);
       sfxHit();
       setTimeout(sfxDie, 110);
+    } else if (deathReason === 'lethal') {
+      bird.vy = Math.min(bird.vy, -180);
+      sfxHit();
+      setTimeout(sfxDie, 120);
     } else {
       bird.vy = 0;
       chaseGap = CATCH_GAP;
       sfxCaught();
+      playKeysAlert('caught');
     }
 
     if (mode === 'endless' && score > best) {
@@ -2065,7 +2480,21 @@ var skins = {
     }
 
     var worldSpeed = SPEED * (level ? level.speed : endlessSpeedMult());
-    var braking = brakeHeld && level && level.boss === 'jaw' && introDone();
+    var wantBrake = (brakeHeld || brakeKeyHeld) && level && level.boss === 'jaw' && introDone() && brakeOverheat <= 0;
+    if (brakeOverheat > 0) brakeOverheat = Math.max(0, brakeOverheat - dt);
+    if (level && level.boss === 'jaw') {
+      if (wantBrake) {
+        brakeEnergy = Math.max(0, brakeEnergy - dt * 0.30);
+        if (brakeEnergy <= 0) {
+          brakeOverheat = 0.85;
+          wantBrake = false;
+          showToast(tr('PHANH QUÁ NHIỆT!'), '#ff8a6b');
+        }
+      } else {
+        brakeEnergy = Math.min(1, brakeEnergy + dt * 0.55);
+      }
+    }
+    var braking = wantBrake;
     if (braking) worldSpeed = 0;
 
     // Intro: the bird hovers, then the world eases up to full speed.
@@ -2144,7 +2573,10 @@ var skins = {
     if (introDone() && !keysEntered && outroT === 0) {
       keysEntered = true;
       // Keys arrive from behind once the bird is at full speed.
-      if (keysActive()) chaseShown = W + 80;
+      if (keysActive()) {
+        chaseShown = W + 80;
+        playKeysAlert('rush', { maxMs: 2600, fadeMs: 450 });
+      }
       if (level && level.trap) {
         trapShown = true;
         shake = Math.max(shake, 0.8);
@@ -2170,7 +2602,6 @@ var skins = {
       worldSpeed = SPEED * 0.25 * (level ? level.speed : 1);
       bird.vy = 0;
       bird.rot = Math.sin(time * 18) * 0.18;
-      // Bánh Mì: crumbs around the keys slow them further while stunned.
       if (time >= stunPowerUntil) {
         // Bánh Mì: crumbs around the keys slow them further while stunned.
         if (introDone()) chaseGap -= (skin === 'banhmi' ? 0.8 : 1.6) * dt;
@@ -2182,13 +2613,16 @@ var skins = {
       }
     } else {
       applyHazardEffects(dt);
-      if (time < bossPullUntil) {
-        // The Red Key inhales: drag the bird toward its mouth on both axes.
-        var pm = redThingMouth();
+      var pulling = time < bossPullUntil;
+      if (pulling) {
+        // The Red Key inhales: drag the bird toward its live mouth position.
+        var pm = redThingPos();
         var pdx = pm.x - bird.x, pdy = pm.y - bird.y;
         var pd = Math.sqrt(pdx * pdx + pdy * pdy) || 1;
-        bird.y += (pdy / pd) * 170 * dt;
-        bird.vy += (pdy / pd) * 500 * dt;
+        var pulseP = 1 + 0.15 * Math.sin(time * 6);
+        bird.y += (pdy / pd) * bossPullSpeed * pulseP * dt;
+        bird.vy += (pdy / pd) * bossPullAccel * pulseP * dt;
+        bird.vy = clamp(bird.vy, -460, 460);
       }
       if (braking) {
         // PHANH: the bird and the world freeze; only self-propelled
@@ -2196,7 +2630,7 @@ var skins = {
         bird.vy = 0;
         bird.rot += (0 - bird.rot) * Math.min(1, dt * 10);
       } else {
-        bird.vy = Math.min(bird.vy + GRAVITY * (inStorm() ? 1.3 : 1) * dt, 950);
+        bird.vy = Math.min(bird.vy + GRAVITY * (pulling ? bossPullGrav : 1) * (inStorm() ? 1.3 : 1) * dt, 950);
         bird.y += bird.vy * dt;
       }
       if (bird.y < BIRD_R) {
@@ -2284,7 +2718,7 @@ var skins = {
       if (shield || (skin === 'robot' && !robotShieldUsed)) {
         hitPipe();
       } else {
-        die('caught');
+        die('lethal');
       }
       if (state !== 'play') return;
     }
@@ -2363,16 +2797,6 @@ var skins = {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    for (var i = 0; i < 34; i++) {
-      var sx = ((i * 73 + 19) % 337) / 337 * W;
-      var sy = ((i * 47 + 11) % 190) + 8;
-      var tw = 0.5 + 0.5 * Math.sin(time * 1.7 + i * 2.1);
-      ctx.fillStyle = 'rgba(255,238,205,' + (0.18 + tw * 0.5).toFixed(3) + ')';
-      ctx.beginPath();
-      ctx.arc(sx, sy, 0.7 + (i % 3) * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     drawMoon(W * 0.16, 94, 9, '#efc66c', '#8f5a24');
     drawMoon(W * 0.87, 132, 6, '#ded6c4', '#746d63');
 
@@ -2385,13 +2809,55 @@ var skins = {
     drawBand(400, 42, 'rgba(255,210,150,0.12)', 7, 0.4);
     drawBand(448, 66, 'rgba(150,62,50,0.14)', 11, 1.1);
 
-    drawGreatRedSpot();
-
     var haze = ctx.createLinearGradient(0, FLOOR - 150, 0, FLOOR);
     haze.addColorStop(0, 'rgba(240,160,90,0)');
     haze.addColorStop(1, 'rgba(245,178,104,0.28)');
     ctx.fillStyle = haze;
     ctx.fillRect(0, FLOOR - 150, W, 150);
+  }
+
+  // Live sky layer drawn over the cached backdrop: twinkling stars, a
+  // shooting star every ~10s, the pulsing Great Red Spot and horizon warmth.
+  function drawSkyLive() {
+    for (var i = 0; i < 34; i++) {
+      var sx = ((i * 73 + 19) % 337) / 337 * W;
+      var sy = ((i * 47 + 11) % 190) + 8;
+      var tw = 0.5 + 0.5 * Math.sin(time * (1.2 + (i % 4) * 0.35) + i * 2.1);
+      ctx.fillStyle = 'rgba(255,238,205,' + (0.16 + tw * 0.55).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 0.7 + (i % 3) * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (i % 9 === 0) {
+        // Larger four-point sparkle on 20% of stars.
+        var sp = 2.2 + tw * 2.2;
+        ctx.strokeStyle = 'rgba(255,246,222,' + (0.25 + tw * 0.45).toFixed(2) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx - sp, sy); ctx.lineTo(sx + sp, sy);
+        ctx.moveTo(sx, sy - sp); ctx.lineTo(sx, sy + sp);
+        ctx.stroke();
+      }
+    }
+    // Deterministic shooting star every ~11s.
+    var cycle = time % 11;
+    if (cycle < 0.7) {
+      var sk = cycle / 0.7;
+      var shx = W * (0.18 + sk * 0.5);
+      var shy = 40 + sk * 70;
+      ctx.strokeStyle = 'rgba(255,244,220,' + (1 - sk).toFixed(2) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(shx, shy);
+      ctx.lineTo(shx - 26, shy - 16);
+      ctx.stroke();
+    }
+    drawGreatRedSpot();
+    var warm = 0.5 + 0.5 * Math.sin(time * 0.8);
+    var hz = ctx.createLinearGradient(0, FLOOR - 120, 0, FLOOR);
+    hz.addColorStop(0, 'rgba(240,160,90,0)');
+    hz.addColorStop(1, 'rgba(248,184,110,' + (0.10 + warm * 0.08).toFixed(3) + ')');
+    ctx.fillStyle = hz;
+    ctx.fillRect(0, FLOOR - 120, W, 120);
   }
 
   function drawBand(y, h, color, amp, phase) {
@@ -2447,6 +2913,7 @@ var skins = {
     ctx.ellipse(0, 0, grx, gry, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.rotate(time * 0.18);
     ctx.strokeStyle = 'rgba(255,196,140,0.45)';
     ctx.lineWidth = 2;
     for (var i = 1; i <= 3; i++) {
@@ -2461,12 +2928,23 @@ var skins = {
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.scale(c.s, c.s);
-    ctx.fillStyle = 'rgba(255,229,188,0.22)';
+    // Belly shadow (cool violet) under the warm sunlit rain-cloud.
+    var belly = ctx.createLinearGradient(0, -14, 0, 14);
+    belly.addColorStop(0, 'rgba(255,232,196,0.30)');
+    belly.addColorStop(0.55, 'rgba(210,160,150,0.18)');
+    belly.addColorStop(1, 'rgba(96,54,84,0.20)');
+    ctx.fillStyle = belly;
     ctx.beginPath();
     ctx.ellipse(0, 0, 24, 8, 0, 0, Math.PI * 2);
     ctx.ellipse(26, -4, 30, 10, 0, 0, Math.PI * 2);
     ctx.ellipse(54, 2, 20, 7, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Warm rim light along the top edge.
+    ctx.strokeStyle = 'rgba(255,228,176,0.5)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(26, -4, 29, 9, 0, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
     ctx.fillStyle = 'rgba(255,244,214,0.16)';
     ctx.beginPath();
     ctx.ellipse(20, 6, 38, 7, 0, 0, Math.PI * 2);
@@ -2475,15 +2953,32 @@ var skins = {
   }
 
   function drawHills() {
+    // Three parallax layers with atmospheric perspective gradients.
+    var gFar = ctx.createLinearGradient(0, FLOOR - 100, 0, FLOOR);
+    gFar.addColorStop(0, 'rgba(196,118,92,0.72)');
+    gFar.addColorStop(1, 'rgba(140,70,66,0.85)');
+    var off0 = (groundScroll * 0.12) % 300;
+    ctx.fillStyle = gFar;
+    for (var x0 = -300 - off0; x0 < W + 300; x0 += 300) {
+      ctx.beginPath();
+      ctx.arc(x0 + 150, FLOOR + 46, 146, Math.PI, 0);
+      ctx.fill();
+    }
+    var gMid = ctx.createLinearGradient(0, FLOOR - 80, 0, FLOOR);
+    gMid.addColorStop(0, 'rgba(162,84,66,0.88)');
+    gMid.addColorStop(1, 'rgba(110,52,52,0.92)');
     var off = (groundScroll * 0.25) % 240;
-    ctx.fillStyle = 'rgba(148,74,58,0.85)';
+    ctx.fillStyle = gMid;
     for (var x = -240 - off; x < W + 240; x += 240) {
       ctx.beginPath();
       ctx.arc(x + 120, FLOOR + 32, 120, Math.PI, 0);
       ctx.fill();
     }
-    var off2 = (groundScroll * 0.4) % 200;
-    ctx.fillStyle = 'rgba(104,48,44,0.9)';
+    var gNear = ctx.createLinearGradient(0, FLOOR - 60, 0, FLOOR);
+    gNear.addColorStop(0, 'rgba(118,56,50,0.94)');
+    gNear.addColorStop(1, 'rgba(82,36,40,0.96)');
+    var off2 = (groundScroll * 0.42) % 200;
+    ctx.fillStyle = gNear;
     for (var x2 = -200 - off2; x2 < W + 200; x2 += 200) {
       ctx.beginPath();
       ctx.arc(x2 + 100, FLOOR + 42, 90, Math.PI, 0);
@@ -2500,15 +2995,53 @@ var skins = {
     return { x: W * 0.5, y: 218 };
   }
 
+  // Live boss transform, including the final boss's sway, bob and breathing.
+  function redThingPos(strength) {
+    var final = finalBossOn();
+    var s = strength == null ? 1 : strength;
+    var breathe = 1 + Math.sin(time * (final ? 0.9 : 1.1)) * (final ? 0.028 : 0.018);
+    var mouth = redThingMouth();
+    return {
+      x: mouth.x + (final ? Math.sin(time * 0.31) * 5 : Math.sin(time * 0.23) * 6),
+      y: mouth.y + (final ? Math.sin(time * 0.85) * 9 : 0),
+      sc: final ? 1.22 * breathe : (0.62 + 0.38 * s) * breathe,
+      rot: final ? Math.sin(time * 0.42) * 0.05 : 0,
+      final: final
+    };
+  }
+
+  // World coords of both boss eyes after translate + rotate + scale.
+  function redThingEyes() {
+    var p = redThingPos();
+    var cs = Math.cos(p.rot), sn = Math.sin(p.rot);
+    var out = [];
+    for (var i = 0; i < 2; i++) {
+      var lx = (i ? 26 : -26) * p.sc;
+      var ly = -80 * p.sc;
+      out.push({
+        x: p.x + lx * cs - ly * sn,
+        y: p.y + lx * sn + ly * cs
+      });
+    }
+    return out;
+  }
+
+  // Extend a boss ray past the target to the left edge (or floor/ceiling).
+  function bossRayEnd(ox, oy, tx, ty) {
+    var dx = tx - ox, dy = ty - oy;
+    if (Math.abs(dx) < 1) return { x: ox, y: dy >= 0 ? FLOOR : 0 };
+    var k = (-24 - ox) / dx;
+    return { x: -24, y: oy + dy * k };
+  }
+
   function drawRedThing(strength) {
     var s = strength || 1;
     var final = finalBossOn();
     // The boss stays gone through the outro instead of fading back in.
     if (final && bossDefeated) return;
-    var breathe = 1 + Math.sin(time * (final ? 0.9 : 1.1)) * (final ? 0.028 : 0.018);
-    var mouth = redThingMouth();
-    var cx = mouth.x + (final ? Math.sin(time * 0.31) * 5 : Math.sin(time * 0.23) * 6);
-    var cy = mouth.y + (final ? Math.sin(time * 0.85) * 9 : 0);
+    var pos = redThingPos(s);
+    var cx = pos.x;
+    var cy = pos.y;
     var fade = bossDeathT > 0 ? Math.max(0, 1 - bossDeathT / 1.3) : 1;
     if (fade <= 0) return;
     ctx.save();
@@ -2516,21 +3049,64 @@ var skins = {
     ctx.translate(cx, cy);
     // The final boss floats: a slow sway plus a gentle breathing pulse.
     if (final) {
-      ctx.rotate(Math.sin(time * 0.42) * 0.05);
-      ctx.scale(1.22 * breathe, 1.22 * breathe);
+      ctx.rotate(pos.rot);
+      ctx.scale(pos.sc, pos.sc);
     } else {
-      ctx.scale((0.62 + 0.38 * s) * breathe, (0.62 + 0.38 * s) * breathe);
+      ctx.scale(pos.sc, pos.sc);
     }
     ctx.lineJoin = 'round';
 
+    var hot = (bossSkill && bossSkill.phase === 'fire') || time < bossPullUntil;
     var aura = ctx.createRadialGradient(0, 0, 20, 0, 0, final ? 270 : 215);
-    aura.addColorStop(0, 'rgba(210,32,44,' + (0.34 * s).toFixed(3) + ')');
-    aura.addColorStop(0.6, 'rgba(140,10,24,' + (0.16 * s).toFixed(3) + ')');
+    aura.addColorStop(0, 'rgba(255,48,42,' + ((hot ? 0.5 : 0.34) * s).toFixed(3) + ')');
+    aura.addColorStop(0.6, 'rgba(178,16,28,' + ((hot ? 0.26 : 0.16) * s).toFixed(3) + ')');
     aura.addColorStop(1, 'rgba(80,0,10,0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
     ctx.arc(0, 0, final ? 270 : 215, 0, Math.PI * 2);
     ctx.fill();
+
+    // Enraged aura when the boss drops below half health.
+    if (bossMaxHP && bossHP / bossMaxHP < 0.5) {
+      var rageP = 0.5 + 0.5 * Math.sin(time * 5.2);
+      ctx.strokeStyle = 'rgba(255,120,60,' + (0.16 + rageP * 0.22).toFixed(3) + ')';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 104 + rageP * 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,190,110,' + (0.12 + rageP * 0.16).toFixed(3) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 122 + rageP * 14, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Ambient hot embers rising around the body.
+    for (var em = 0; em < 8; em++) {
+      var ea = time * (0.5 + (em % 3) * 0.22) + em * 0.9;
+      var er = 90 + (em % 4) * 22;
+      var ex = Math.cos(ea) * er;
+      var ey = Math.sin(ea * 1.3) * er * 0.8 - 20 - ((time * 26 + em * 19) % 60);
+      var emA = 0.25 + 0.35 * Math.abs(Math.sin(time * 3 + em));
+      ctx.fillStyle = 'rgba(255,' + (140 + (em % 3) * 25) + ',70,' + emA.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.6 + (em % 3) * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Charging tell ring converging into the mouth while a skill winds up.
+    if (bossSkill && bossSkill.phase === 'tell' && bossSkill.tell > 0) {
+      var tk = clamp((time - bossSkill.t0) / bossSkill.tell, 0, 1);
+      var tr = 110 * (1 - tk) + 14;
+      ctx.strokeStyle = 'rgba(255,224,130,' + (0.35 + 0.5 * tk).toFixed(3) + ')';
+      ctx.lineWidth = 3 + tk * 3;
+      ctx.beginPath();
+      ctx.arc(-14, 8, tr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,90,60,' + (0.25 + 0.35 * tk).toFixed(3) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(-14, 8, tr * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Six living tentacles writhe behind the bow; they only show on the
     // final boss, where the key is awake and hunting.
@@ -2661,14 +3237,19 @@ var skins = {
     // Keyhole mouth: a breathing maw ringed with fangs.
     var jawOpen = 1 + Math.sin(time * 1.35) * 0.12;
     var mawGlow = 0.5 + 0.5 * Math.abs(Math.sin(time * 2.6));
-    ctx.fillStyle = '#0a0204';
+    ctx.fillStyle = '#050002';
     ctx.beginPath();
     ctx.ellipse(0, 6, 30, 38 * jawOpen, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,90,77,' + (0.4 + 0.6 * mawGlow).toFixed(3) + ')';
     ctx.lineWidth = 2.5;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,70,50,' + (0.12 + 0.2 * mawGlow).toFixed(3) + ')';
+    // Deep throat: fire glow rising from inside the near-black maw.
+    var throatG = ctx.createRadialGradient(0, 6 + 12 * jawOpen, 2, 0, 6, 34 * jawOpen);
+    throatG.addColorStop(0, 'rgba(255,170,60,' + (0.28 + 0.3 * mawGlow).toFixed(3) + ')');
+    throatG.addColorStop(0.55, 'rgba(190,40,20,' + (0.16 + 0.18 * mawGlow).toFixed(3) + ')');
+    throatG.addColorStop(1, 'rgba(5,0,2,0)');
+    ctx.fillStyle = throatG;
     ctx.beginPath();
     ctx.ellipse(0, 6, 24, 31 * jawOpen, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -2701,7 +3282,7 @@ var skins = {
       ctx.fill();
       ctx.fillStyle = '#1a0204';
       ctx.beginPath();
-      ctx.ellipse(lookX * (e ? 1 : -1) * 0.4 + (e ? 2 : -2), lookY, 4.4, 4.4 * blink, 0, 0, Math.PI * 2);
+      ctx.ellipse(lookX * 0.4, lookY, 4.4, 4.4 * blink, 0, 0, Math.PI * 2);
       ctx.fill();
       // Brow: a dark wedge pressing down toward the centre.
       ctx.fillStyle = 'rgba(30,2,6,0.9)';
@@ -2716,22 +3297,29 @@ var skins = {
 
     // Cracks spread with every hit the boss has taken.
     var dmg = bossMaxHP ? bossPhase / bossMaxHP : 0;
+    var crackHurt = bossMaxHP && bossHP / bossMaxHP < 0.5;
     var crackN = Math.round(dmg * 10);
     for (var c = 0; c < crackN; c++) {
       var ca = c * 2.399 + 0.7;
       var r0 = 40 + (c % 3) * 22;
-      ctx.beginPath();
-      ctx.strokeStyle = c % 2 ? 'rgba(255,120,90,0.9)' : 'rgba(40,3,8,0.9)';
-      ctx.lineWidth = 2.5;
-      for (var cs = 0; cs < 3; cs++) {
-        var cr = r0 + cs * 26;
-        var ca2 = ca + (cs % 2 ? 0.22 : -0.18);
-        var px = Math.cos(ca2) * cr;
-        var py = Math.sin(ca2) * cr;
-        if (cs === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+      var cPasses = crackHurt ? 2 : 1;
+      for (var cp = 0; cp < cPasses; cp++) {
+        var cGlow = crackHurt && cp === 0;
+        ctx.beginPath();
+        ctx.strokeStyle = cGlow
+          ? 'rgba(255,110,50,' + (0.16 + 0.14 * Math.abs(Math.sin(time * 5 + c))).toFixed(3) + ')'
+          : (c % 2 ? 'rgba(255,120,90,0.9)' : 'rgba(40,3,8,0.9)');
+        ctx.lineWidth = cGlow ? 8 : 2.5;
+        for (var cs = 0; cs < 3; cs++) {
+          var cr = r0 + cs * 26;
+          var ca2 = ca + (cs % 2 ? 0.22 : -0.18);
+          var px = Math.cos(ca2) * cr;
+          var py = Math.sin(ca2) * cr;
+          if (cs === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
     }
 
     if (time < bossFlashUntil) {
@@ -2752,6 +3340,21 @@ var skins = {
     var y = bossKey.y;
     var held = bossKey.state === 'held';
     var rot = held ? Math.sin(time * 3) * 0.25 : Math.sin(time * 2.2) * 0.5;
+    // Rotating sun-rays behind the key so it reads instantly in chaos.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(time * (held ? 2.2 : 1.1));
+    ctx.fillStyle = 'rgba(255,224,120,' + (held ? 0.28 : 0.16) + ')';
+    for (var gr = 0; gr < 6; gr++) {
+      var ga = gr * Math.PI / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ga) * 10, Math.sin(ga) * 10);
+      ctx.lineTo(Math.cos(ga - 0.16) * 38, Math.sin(ga - 0.16) * 38);
+      ctx.lineTo(Math.cos(ga + 0.16) * 38, Math.sin(ga + 0.16) * 38);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
     var aura = ctx.createRadialGradient(x, y, 2, x, y, 34);
     aura.addColorStop(0, held ? 'rgba(255,220,110,0.5)' : 'rgba(255,220,110,0.34)');
     aura.addColorStop(1, 'rgba(255,200,80,0)');
@@ -2806,6 +3409,12 @@ var skins = {
       ctx.beginPath();
       ctx.arc(0, 0, h.r + 20, 0, Math.PI * 2);
       ctx.fill();
+      // Pulsing beacon ring inviting the player to dive in.
+      ctx.strokeStyle = 'rgba(255,236,150,' + (0.35 + 0.4 * (0.5 + 0.5 * Math.sin(time * 4 + h.phase))).toFixed(3) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r + 8 + Math.sin(time * 4 + h.phase) * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.lineJoin = 'round';
       ctx.strokeStyle = '#6b4a08';
       ctx.lineWidth = 3;
@@ -2898,213 +3507,756 @@ var skins = {
     ctx.restore();
   }
 
+  // Thin red aim line from each eye to the target, charging eye orbs and a
+  // spinning reticle at the impact point.
+  function drawBossBeamSight(aim, k, pulse) {
+    var eyes = redThingEyes();
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (var bi = 0; bi < eyes.length; bi++) {
+      var ey = eyes[bi];
+      var end = bossRayEnd(ey.x, ey.y, aim.x, aim.y);
+      ctx.globalAlpha = 0.35 + 0.45 * pulse;
+      ctx.strokeStyle = '#ff5a4d';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 8]);
+      ctx.lineDashOffset = -time * 70;
+      ctx.beginPath();
+      ctx.moveTo(ey.x, ey.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+    }
+    for (var ei = 0; ei < eyes.length; ei++) {
+      var ep = eyes[ei];
+      var cr = 7 + 15 * k + 2 * pulse;
+      var cg = ctx.createRadialGradient(ep.x, ep.y, 1, ep.x, ep.y, cr * 1.7);
+      cg.addColorStop(0, '#fff7d8');
+      cg.addColorStop(0.35, '#ffbf4a');
+      cg.addColorStop(0.72, 'rgba(255,70,40,0.6)');
+      cg.addColorStop(1, 'rgba(255,40,20,0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(ep.x, ep.y, cr * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.55 + 0.4 * pulse;
+    ctx.strokeStyle = '#ffd36b';
+    ctx.lineWidth = 2;
+    var rr = 13 + 10 * k;
+    ctx.beginPath();
+    ctx.arc(aim.x, aim.y, rr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (var ra = 0; ra < 4; ra++) {
+      var rAng = time * 1.7 + ra * Math.PI / 2;
+      ctx.moveTo(aim.x + Math.cos(rAng) * (rr - 6), aim.y + Math.sin(rAng) * (rr - 6));
+      ctx.lineTo(aim.x + Math.cos(rAng) * (rr + 7), aim.y + Math.sin(rAng) * (rr + 7));
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Dashed preview of one rain curtain plus a green beacon at the gap.
+  function drawBossRainPreview(drops, safeY, alpha) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (var i = 0; i < drops.length; i++) {
+      var d = drops[i];
+      var tf = (FLOOR - d.y) / d.vy;
+      var ex = d.x + d.vx * tf;
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.strokeStyle = '#ff5a4d';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(ex, FLOOR);
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#ffd27a';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 10]);
+      ctx.lineDashOffset = -time * 80;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(ex, FLOOR);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+      var ix = d.x + d.vx * ((FLOOR - 4 - d.y) / d.vy);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#ff9a5a';
+      ctx.beginPath();
+      ctx.arc(ix, FLOOR - 4, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    var pulse = 0.5 + 0.5 * Math.abs(Math.sin(time * 12));
+    var sg = ctx.createRadialGradient(bird.x, safeY, 1, bird.x, safeY, 34);
+    sg.addColorStop(0, 'rgba(214,255,190,' + (0.55 + 0.3 * alpha).toFixed(3) + ')');
+    sg.addColorStop(0.45, 'rgba(110,255,150,' + (0.28 * alpha).toFixed(3) + ')');
+    sg.addColorStop(1, 'rgba(60,255,120,0)');
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(bird.x, safeY, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = 'rgba(200,255,180,0.95)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 6]);
+    ctx.lineDashOffset = time * 40;
+    ctx.beginPath();
+    ctx.moveTo(bird.x - 30, safeY);
+    ctx.lineTo(bird.x - 14, safeY);
+    ctx.moveTo(bird.x + 14, safeY);
+    ctx.lineTo(bird.x + 30, safeY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+    ctx.fillStyle = 'rgba(225,255,205,' + (0.55 + 0.35 * pulse).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.arc(bird.x, safeY, 4 + 2 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Red danger band drawn in the lane an arm is about to lash through.
+  function drawBossTentacleWarning(y, k, strength) {
+    ctx.save();
+    var st = strength == null ? 1 : strength;
+    var pulse = 0.55 + 0.45 * Math.abs(Math.sin(time * 20));
+    var band = ctx.createLinearGradient(0, y - 18, 0, y + 18);
+    band.addColorStop(0, 'rgba(255,70,60,0)');
+    band.addColorStop(0.35, 'rgba(255,90,70,' + ((0.14 + 0.26 * k) * st * pulse).toFixed(3) + ')');
+    band.addColorStop(0.5, 'rgba(255,150,100,' + ((0.2 + 0.3 * k) * st * pulse).toFixed(3) + ')');
+    band.addColorStop(0.65, 'rgba(255,90,70,' + ((0.14 + 0.26 * k) * st * pulse).toFixed(3) + ')');
+    band.addColorStop(1, 'rgba(255,70,60,0)');
+    ctx.fillStyle = band;
+    ctx.fillRect(0, y - 18, W, 36);
+    ctx.globalAlpha = st * (0.4 + 0.5 * k);
+    ctx.strokeStyle = '#ff6b6b';
+    ctx.lineWidth = 2 + k * 1.5;
+    ctx.setLineDash([14, 10]);
+    ctx.lineDashOffset = -time * 120;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+    for (var c = 0; c < 6; c++) {
+      var cx = W - 8 - ((time * 170 + c * 64) % (W + 20));
+      ctx.globalAlpha = st * (0.25 + 0.6 * k * pulse);
+      ctx.strokeStyle = '#ffcf9a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + 11, y - 11);
+      ctx.lineTo(cx, y);
+      ctx.lineTo(cx + 11, y + 11);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // A live sweeping arm: winding flesh with suckers and bone pincers. The
+  // solid body stays within the [f.x - 106, f.x + 4] / +-18 hitbox.
+  function drawBossTentacleBody(f) {
+    var tx = f.x;
+    var sd = f.seed || 0;
+    function wy(ph, amp) {
+      return f.y + Math.sin(time * 9 + sd + ph) * amp;
+    }
+    // Fading speed ghosts behind the arm; visual only, not solid.
+    for (var gh = 3; gh >= 1; gh--) {
+      ctx.globalAlpha = 0.16 - gh * 0.035;
+      ctx.strokeStyle = '#d44552';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 18 - gh * 3;
+      ctx.beginPath();
+      ctx.moveTo(tx + gh * 20, wy(0, 2));
+      ctx.quadraticCurveTo(tx + gh * 20 - 52, wy(1.2, 6), tx + gh * 20 - 96, wy(2.4, 4));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineCap = 'round';
+    // Soft red aura.
+    ctx.strokeStyle = 'rgba(255,60,70,0.22)';
+    ctx.lineWidth = 34;
+    ctx.beginPath();
+    ctx.moveTo(tx, wy(0, 2));
+    ctx.quadraticCurveTo(tx - 52, wy(1.2, 6), tx - 100, wy(2.4, 4));
+    ctx.stroke();
+    // Dark outline.
+    ctx.strokeStyle = '#1e0307';
+    ctx.lineWidth = 28;
+    ctx.beginPath();
+    ctx.moveTo(tx, wy(0, 2));
+    ctx.quadraticCurveTo(tx - 52, wy(1.2, 6), tx - 100, wy(2.4, 4));
+    ctx.stroke();
+    // Fleshy body, thick at the right and hot toward the claw.
+    var bg = ctx.createLinearGradient(tx, f.y, tx - 108, f.y);
+    bg.addColorStop(0, '#5c0a14');
+    bg.addColorStop(0.45, '#9e1424');
+    bg.addColorStop(0.8, '#d43a4c');
+    bg.addColorStop(1, '#f06a78');
+    ctx.strokeStyle = bg;
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.moveTo(tx, wy(0, 2));
+    ctx.quadraticCurveTo(tx - 52, wy(1.2, 6), tx - 100, wy(2.4, 4));
+    ctx.stroke();
+    // Wet inner highlight.
+    ctx.strokeStyle = 'rgba(255,160,170,0.5)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(tx - 6, wy(0, 2) - 5);
+    ctx.quadraticCurveTo(tx - 54, wy(1.2, 6) - 6, tx - 98, wy(2.4, 4) - 3);
+    ctx.stroke();
+    // Glowing lava vein.
+    ctx.strokeStyle = 'rgba(255,110,90,' + (0.55 + 0.3 * Math.sin(time * 16 + sd)).toFixed(3) + ')';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 10]);
+    ctx.lineDashOffset = -time * 90;
+    ctx.beginPath();
+    ctx.moveTo(tx - 4, wy(0, 2));
+    ctx.quadraticCurveTo(tx - 52, wy(1.2, 6), tx - 98, wy(2.4, 4));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+    // Suckers along the underside.
+    var sx = [12, 32, 54, 74, 92];
+    var sph = [0.9, 1.6, 2.2, 2.8, 3.3];
+    var ssc = [1.0, 0.95, 0.86, 0.74, 0.62];
+    for (var su = 0; su < sx.length; su++) {
+      var ux = tx - sx[su];
+      var uy = f.y + Math.sin(time * 9 + sd + sph[su]) * 6 + 2;
+      var ur = 5.2 * ssc[su];
+      ctx.fillStyle = 'rgba(255,190,180,' + (0.18 + 0.12 * Math.sin(time * 10 + su)).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(ux, uy, ur + 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd9cf';
+      ctx.beginPath();
+      ctx.arc(ux, uy, ur, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5c0a14';
+      ctx.beginPath();
+      ctx.arc(ux, uy, ur * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Two bone pincers opening and snapping near the tip.
+    var open = 2 + 3.5 * (0.5 + 0.5 * Math.sin(time * 18 + sd));
+    var jawX = tx - 94;
+    ctx.lineJoin = 'round';
+    for (var jw = 0; jw < 2; jw++) {
+      var sign = jw ? 1 : -1;
+      var tipX = tx - 106;
+      var baseY = wy(2.4, 4) + sign * 1.5;
+      var tipY = wy(2.4, 4) + sign * (6.5 + open);
+      ctx.fillStyle = jw ? '#d9bd93' : '#f6e6c6';
+      ctx.strokeStyle = '#5c0a14';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(jawX, baseY);
+      ctx.quadraticCurveTo(tx - 97, baseY + sign * (8 + open * 0.4), tipX, tipY);
+      ctx.quadraticCurveTo(tx - 99, baseY + sign * 3, jawX, baseY + sign * 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,245,220,' + (0.5 + 0.3 * Math.sin(time * 14 + sd)).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.arc(tx - 102, wy(2.4, 4), 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Everything the Red Key throws at the bird: telegraphs and live attacks.
   function drawBossAttacks() {
-    var m = redThingMouth();
-    // Suction swirl: arcs sliding into the mouth while the pull is active.
+    var m = redThingPos();
+
+    // --- Suction pull: void well, spiral arcs and wind streaks. ---
     if (time < bossPullUntil) {
       ctx.save();
-      for (var sw = 0; sw < 5; sw++) {
-        var r0 = 26 + ((time * 110 + sw * 32) % 170);
-        var a0 = time * 1.9 + sw * Math.PI * 2 / 5;
-        ctx.globalAlpha = 0.75 * (1 - r0 / 200);
-        ctx.strokeStyle = '#ff8a6b';
-        ctx.lineWidth = 4;
+      var pdx = m.x - 22, pdy = m.y - 8;
+      var well = ctx.createRadialGradient(pdx, pdy, 2, pdx, pdy, 96);
+      well.addColorStop(0, 'rgba(20,0,4,0.85)');
+      well.addColorStop(0.45, 'rgba(120,12,24,0.45)');
+      well.addColorStop(1, 'rgba(255,90,70,0)');
+      ctx.fillStyle = well;
+      ctx.beginPath();
+      ctx.arc(pdx, pdy, 96, 0, Math.PI * 2);
+      ctx.fill();
+      for (var sw = 0; sw < 7; sw++) {
+        var r0 = 16 + ((time * 150 + sw * 27) % 180);
+        var a0 = -time * 2.6 + sw * Math.PI * 2 / 7;
+        ctx.globalAlpha = Math.max(0, 0.9 * (1 - r0 / 200));
+        ctx.strokeStyle = sw % 2 ? '#ff8a6b' : '#c42033';
+        ctx.lineWidth = sw % 2 ? 5 : 3;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(m.x - 40, m.y - 20, r0, a0, a0 + 0.95);
+        ctx.arc(pdx, pdy, r0, a0, a0 + 0.8);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,220,170,0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(pdx, pdy, r0, a0 + 0.15, a0 + 0.55);
         ctx.stroke();
       }
-      // Inward streaks from the bird's side make the drag readable.
-      ctx.strokeStyle = 'rgba(255,170,140,0.55)';
-      ctx.lineWidth = 2;
-      for (var st = 0; st < 3; st++) {
-        var ph = (time * 2.2 + st / 3) % 1;
-        var sxp = m.x - 40 - (1 - ph) * 150;
-        var syp = m.y - 20 + Math.sin(time * 3 + st * 2) * 40;
+      ctx.globalAlpha = 1;
+      for (var st = 0; st < 10; st++) {
+        var ph = (time * (1.4 + (st % 3) * 0.35) + st * 0.173) % 1;
+        var sxp = m.x - 36 - (1 - ph) * (W * 0.78);
+        var syp = m.y - 18 + Math.sin(st * 2.1 + ph * 5.2) * (34 + (st % 4) * 16);
+        var sdx = pdx - sxp, sdy = pdy - syp;
+        var sdl = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+        var seg = 18 + (1 - ph) * 36;
+        ctx.strokeStyle = st % 3 === 0
+          ? 'rgba(255,230,190,' + (0.5 * ph).toFixed(3) + ')'
+          : 'rgba(255,150,120,' + (0.42 * ph).toFixed(3) + ')';
+        ctx.lineWidth = 1 + (st % 3) * 1.2;
         ctx.beginPath();
         ctx.moveTo(sxp, syp);
-        ctx.lineTo(sxp + 22, syp + (m.y - 20 - syp) * 0.15);
+        ctx.quadraticCurveTo(
+          sxp + sdx / sdl * seg * 0.6,
+          syp + sdy / sdl * seg * 0.6 + Math.sin(time * 8 + st) * 8,
+          sxp + sdx / sdl * seg,
+          syp + sdy / sdl * seg
+        );
         ctx.stroke();
       }
       ctx.restore();
     }
 
+    // --- Storm sky wash while fire rain is telegraphed or falling. ---
+    if (bossSkill && bossSkill.kind === 'rain' && (bossSkill.phase === 'tell' || bossSkill.phase === 'fire')) {
+      ctx.save();
+      var sky = ctx.createLinearGradient(0, 0, W * 0.4, 230);
+      sky.addColorStop(0, 'rgba(255,60,40,0.24)');
+      sky.addColorStop(0.55, 'rgba(120,10,24,0.14)');
+      sky.addColorStop(1, 'rgba(40,0,10,0)');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, 230);
+      ctx.lineCap = 'round';
+      for (var ss = 0; ss < 10; ss++) {
+        var sph2 = (time * (0.35 + (ss % 3) * 0.12) + ss * 0.37) % 1;
+        var ssx = W + 30 - sph2 * (W + 180);
+        var ssy = 20 + (ss * 53) % 190 - sph2 * 70;
+        ctx.strokeStyle = 'rgba(255,120,70,' + (0.08 + 0.16 * Math.sin(sph2 * Math.PI)).toFixed(3) + ')';
+        ctx.lineWidth = 1 + (ss % 3);
+        ctx.beginPath();
+        ctx.moveTo(ssx, ssy);
+        ctx.lineTo(ssx - 22, ssy + 15);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // --- Telegraphs while the boss winds up a skill. ---
     if (bossSkill && bossSkill.phase === 'tell') {
       var k = clamp((time - bossSkill.t0) / bossSkill.tell, 0, 1);
       var pulse = 0.45 + 0.55 * Math.abs(Math.sin(time * 18));
       ctx.save();
       if (bossSkill.kind === 'rain') {
-        ctx.globalAlpha = 0.35 + 0.4 * pulse;
-        ctx.strokeStyle = '#ff5a4d';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([7, 9]);
-        for (var ci = 0; ci < bossSkill.cols.length; ci++) {
-          ctx.beginPath();
-          ctx.moveTo(bossSkill.cols[ci], 70);
-          ctx.lineTo(bossSkill.cols[ci], FLOOR - 20);
-          ctx.stroke();
-        }
-        ctx.setLineDash([]);
+        drawBossRainPreview(bossSkill.waveDrops[0], bossSkill.safeYs[0], 0.4 + 0.45 * pulse);
       } else if (bossSkill.kind === 'tentacle') {
-        ctx.globalAlpha = 0.35 + 0.45 * pulse;
-        ctx.fillStyle = 'rgba(255,90,70,0.30)';
-        ctx.strokeStyle = '#ff6b6b';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([12, 10]);
-        for (var tri = 0; tri < bossSkill.rows.length; tri++) {
-          var ty2 = bossSkill.rows[tri];
-          ctx.fillRect(0, ty2 - 22, W, 44);
-          ctx.beginPath();
-          ctx.moveTo(0, ty2);
-          ctx.lineTo(W, ty2);
-          ctx.stroke();
-        }
-        ctx.setLineDash([]);
+        var firstArm = bossSkill.arms && bossSkill.arms[0];
+        if (firstArm) drawBossTentacleWarning(firstArm.y, k, 1);
       } else if (bossSkill.kind === 'beam') {
-        var aim2 = bossSkill.aim || bird;
-        ctx.globalAlpha = 0.5 + 0.4 * pulse;
-        ctx.strokeStyle = '#ff6b6b';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 7]);
-        ctx.beginPath();
-        ctx.moveTo(m.x - 30, m.y - 58);
-        ctx.lineTo(aim2.x, aim2.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(255,210,120,0.55)';
-        ctx.beginPath();
-        ctx.arc(aim2.x, aim2.y, 8 + 3 * pulse, 0, Math.PI * 2);
-        ctx.fill();
+        drawBossBeamSight(bossSkill.aim || bird, k, pulse);
       } else if (bossSkill.kind === 'wave') {
-        var m1 = redThingMouth();
-        ctx.globalAlpha = 0.5 + 0.4 * pulse;
-        ctx.strokeStyle = '#ff9a86';
+        var wg = ctx.createRadialGradient(m.x - 14, m.y - 8, 2, m.x - 14, m.y - 8, 58 + k * 34);
+        wg.addColorStop(0, 'rgba(255,240,190,0.85)');
+        wg.addColorStop(0.4, 'rgba(255,120,70,0.45)');
+        wg.addColorStop(1, 'rgba(255,50,30,0)');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.arc(m.x - 14, m.y - 8, 58 + k * 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,170,120,' + (0.5 + 0.4 * pulse).toFixed(3) + ')';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(m1.x, m1.y, 30 + k * 40, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, 30 + k * 40, 0, Math.PI * 2);
         ctx.stroke();
-        // Show where the safe gap will cross the bird's column.
         var gx = bird.x;
         var gy = bossSkill.aimY;
-        ctx.setLineDash([6, 6]);
+        var gg = ctx.createRadialGradient(gx, gy, 1, gx, gy, 30);
+        gg.addColorStop(0, 'rgba(225,255,205,0.9)');
+        gg.addColorStop(0.5, 'rgba(110,255,150,0.4)');
+        gg.addColorStop(1, 'rgba(60,255,120,0)');
+        ctx.fillStyle = gg;
         ctx.beginPath();
-        ctx.moveTo(gx - 26, gy);
-        ctx.lineTo(gx + 26, gy);
+        ctx.arc(gx, gy, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.setLineDash([6, 6]);
+        ctx.lineDashOffset = time * 30;
+        ctx.strokeStyle = 'rgba(190,255,170,0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(gx - 28, gy);
+        ctx.lineTo(gx - 12, gy);
+        ctx.moveTo(gx + 12, gy);
+        ctx.lineTo(gx + 28, gy);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(180,255,170,0.75)';
+        ctx.lineDashOffset = 0;
+        ctx.fillStyle = 'rgba(225,255,205,0.95)';
         ctx.beginPath();
-        ctx.arc(gx, gy, 6 + 2 * pulse, 0, Math.PI * 2);
+        ctx.arc(gx, gy, 5 + 2 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (bossSkill.kind === 'pull') {
+        ctx.globalAlpha = 0.55 + 0.35 * pulse;
+        for (var pi = 0; pi < 7; pi++) {
+          var pa2 = time * 5 + pi * Math.PI * 2 / 7;
+          var pr0 = 64 - k * 30 - (pi % 3) * 8;
+          ctx.strokeStyle = pi % 2 ? '#ffb28a' : '#ff5a52';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(m.x - 22, m.y - 12, pr0, pa2 - 0.45, pa2);
+          ctx.stroke();
+          ctx.fillStyle = '#ffd9a8';
+          ctx.beginPath();
+          ctx.arc(m.x - 22 + Math.cos(pa2) * pr0, m.y - 12 + Math.sin(pa2) * pr0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        var pcg = ctx.createRadialGradient(m.x - 22, m.y - 12, 1, m.x - 22, m.y - 12, 44);
+        pcg.addColorStop(0, 'rgba(255,225,180,' + (0.4 + 0.4 * k).toFixed(3) + ')');
+        pcg.addColorStop(1, 'rgba(255,70,50,0)');
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = pcg;
+        ctx.beginPath();
+        ctx.arc(m.x - 22, m.y - 12, 44, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // Ember volley: the mouth charges up.
-        var charge = 18 + k * 26;
-        var glow = ctx.createRadialGradient(m.x, m.y, 2, m.x, m.y, charge);
-        glow.addColorStop(0, 'rgba(255,220,120,' + (0.5 + 0.4 * pulse).toFixed(3) + ')');
-        glow.addColorStop(1, 'rgba(255,80,50,0)');
+        // Ember barrage: the mouth charges a churning fire funnel.
+        var charge = 20 + k * 38;
+        var glow = ctx.createRadialGradient(m.x - 12, m.y - 4, 2, m.x - 12, m.y - 4, charge);
+        glow.addColorStop(0, 'rgba(255,250,220,' + (0.55 + 0.4 * pulse).toFixed(3) + ')');
+        glow.addColorStop(0.35, 'rgba(255,180,80,' + (0.5 + 0.3 * pulse).toFixed(3) + ')');
+        glow.addColorStop(1, 'rgba(255,60,20,0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(m.x, m.y, charge, 0, Math.PI * 2);
+        ctx.arc(m.x - 12, m.y - 4, charge, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(255,220,150,' + (0.4 + 0.4 * pulse).toFixed(3) + ')';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(m.x - 12, m.y - 4, 18 + (1 - k) * 44, 0, Math.PI * 2);
+        ctx.stroke();
+        for (var wi2 = 0; wi2 < 8; wi2++) {
+          var wph = (time * 3.4 + wi2 / 8) % 1;
+          var wr = 14 + (1 - wph) * (40 + k * 26);
+          var wa = wi2 * Math.PI * 2 / 8 + time * 7;
+          ctx.globalAlpha = 0.8 * wph;
+          ctx.fillStyle = wi2 % 2 ? '#ffd36b' : '#ff7a48';
+          ctx.beginPath();
+          ctx.arc(m.x - 12 + Math.cos(wa) * wr, m.y - 4 + Math.sin(wa) * wr, 2 + wph * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
 
+    // --- Active-skill signals while the attack is firing. ---
+    if (bossSkill && bossSkill.phase === 'fire') {
+      if (bossSkill.kind === 'rain') {
+        var spec = bossSkill.spec;
+        var ft = time - (bossSkill.tFire || (bossSkill.t0 + bossSkill.tell));
+        for (var prw = 0; prw < bossSkill.waves; prw++) {
+          var crossT = spec.lead + prw * bossSkill.waveGap;
+          if (ft >= crossT - spec.preview && ft <= crossT + 0.2) {
+            var pk = clamp((ft - (crossT - spec.preview)) / spec.preview, 0, 1);
+            var fp = 0.45 + 0.4 * Math.abs(Math.sin(time * 16));
+            drawBossRainPreview(bossSkill.waveDrops[prw], bossSkill.safeYs[prw], (0.25 + 0.5 * pk) * (0.6 + 0.4 * fp));
+          }
+        }
+      } else if (bossSkill.kind === 'beam') {
+        var remain = bossSkill.nextShotAt - time;
+        if (bossSkill.shotsLeft > 0 && bossSkill.subLocked && remain <= 0.38) {
+          var bk = clamp(1 - remain / 0.38, 0, 1);
+          var bp = 0.45 + 0.55 * Math.abs(Math.sin(time * 20));
+          drawBossBeamSight(bossSkill.aim || bird, bk, bp);
+        }
+      } else if (bossSkill.kind === 'ember') {
+        var sinceShot = time - (bossSkill.lastShotAt || -9);
+        var mglow = 0.35 + 0.25 * Math.abs(Math.sin(time * 26));
+        var mg = ctx.createRadialGradient(m.x - 12, m.y - 4, 2, m.x - 12, m.y - 4, 30);
+        mg.addColorStop(0, 'rgba(255,240,190,' + mglow.toFixed(3) + ')');
+        mg.addColorStop(0.45, 'rgba(255,150,70,' + (mglow * 0.7).toFixed(3) + ')');
+        mg.addColorStop(1, 'rgba(255,60,20,0)');
+        ctx.save();
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(m.x - 12, m.y - 4, 30, 0, Math.PI * 2);
+        ctx.fill();
+        if (sinceShot < 0.12) {
+          var fk = 1 - sinceShot / 0.12;
+          var flare = ctx.createRadialGradient(m.x - 12, m.y - 4, 2, m.x - 12, m.y - 4, 42 + 20 * fk);
+          flare.addColorStop(0, 'rgba(255,250,220,' + (0.9 * fk).toFixed(3) + ')');
+          flare.addColorStop(0.35, 'rgba(255,170,70,' + (0.6 * fk).toFixed(3) + ')');
+          flare.addColorStop(1, 'rgba(255,60,20,0)');
+          ctx.fillStyle = flare;
+          ctx.beginPath();
+          ctx.arc(m.x - 12, m.y - 4, 42 + 20 * fk, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // --- Live projectiles. ---
     for (var i = 0; i < bossFx.length; i++) {
       var f = bossFx[i];
       ctx.save();
-      if (f.kind === 'ember') {
-        var eg = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, f.r + 8);
-        eg.addColorStop(0, '#fff3d2');
-        eg.addColorStop(0.4, '#ffb347');
-        eg.addColorStop(1, 'rgba(255,60,30,0)');
-        ctx.fillStyle = eg;
+      if (f.kind === 'impact') {
+        var ik = clamp(f.t / (f.maxT || 0.24), 0, 1);
+        var ir = (f.big ? 20 : 12) + ik * (f.big ? 44 : 26);
+        ctx.globalAlpha = Math.max(0, 1 - ik);
+        var ig = ctx.createRadialGradient(f.x, f.y - 4, 1, f.x, f.y - 4, ir);
+        ig.addColorStop(0, 'rgba(255,245,200,0.95)');
+        ig.addColorStop(0.4, 'rgba(255,150,70,0.65)');
+        ig.addColorStop(1, 'rgba(255,60,20,0)');
+        ctx.fillStyle = ig;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r + 8, 0, Math.PI * 2);
+        ctx.arc(f.x, f.y - 4, ir, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffdf8a';
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r * 0.55, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,150,80,0.7)';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(f.x, f.y);
-        ctx.lineTo(f.x - f.vx * 0.05, f.y - f.vy * 0.05);
-        ctx.stroke();
-      } else if (f.kind === 'rain') {
-        ctx.strokeStyle = 'rgba(255,120,70,0.85)';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(f.x, f.y - 14);
-        ctx.lineTo(f.x, f.y + 6);
-        ctx.stroke();
-        ctx.fillStyle = '#ffd36b';
-        ctx.beginPath();
-        ctx.arc(f.x, f.y - 16, 4, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (f.kind === 'tentacle') {
-        if (!(f.delay && f.t < f.delay)) {
-        var tx = f.x;
+        ctx.strokeStyle = 'rgba(255,200,120,' + (0.8 * (1 - ik)).toFixed(3) + ')';
+        ctx.lineWidth = 2.5;
         ctx.lineCap = 'round';
-        for (var seg = 0; seg < 3; seg++) {
-          ctx.strokeStyle = seg === 0 ? '#5c0a14' : (seg === 1 ? '#8e1220' : '#d44552');
-          ctx.lineWidth = 26 - seg * 7;
+        for (var ir2 = 0; ir2 < 5; ir2++) {
+          var ia = -Math.PI * (0.15 + ir2 * 0.175) + Math.sin((f.seed || 0) + ir2 * 1.7) * 0.18;
+          var il = (f.big ? 20 : 12) * (0.4 + ik * 0.9);
+          var ib = 6 + ik * 12;
           ctx.beginPath();
-          ctx.moveTo(tx, f.y + Math.sin(time * 9 + seg) * 10);
-          ctx.quadraticCurveTo(tx - 55, f.y + Math.sin(time * 9 + seg + 1.2) * 26,
-            tx - 105, f.y + Math.sin(time * 9 + seg + 2.4) * 14);
+          ctx.moveTo(f.x + Math.cos(ia) * ib, f.y - 2 + Math.sin(ia) * ib);
+          ctx.lineTo(f.x + Math.cos(ia) * (ib + il), f.y - 2 + Math.sin(ia) * (ib + il));
           ctx.stroke();
         }
-        // Suckers and claw tip.
-        for (var su2 = 0; su2 < 4; su2++) {
-          var ux2 = tx - 20 - su2 * 26;
-          var uy2 = f.y + Math.sin(time * 9 + su2) * 14;
-          ctx.fillStyle = '#f4c2c8';
+      } else if (f.kind === 'ember') {
+        var esp = Math.sqrt(f.vx * f.vx + f.vy * f.vy) || 1;
+        var ux = f.vx / esp, uy = f.vy / esp;
+        var er = f.r || 8;
+        var etail = 32 + er * 2;
+        var eg = ctx.createLinearGradient(f.x - ux * etail, f.y - uy * etail, f.x, f.y);
+        eg.addColorStop(0, 'rgba(255,40,20,0)');
+        eg.addColorStop(0.55, 'rgba(255,110,40,0.55)');
+        eg.addColorStop(1, 'rgba(255,225,150,0.95)');
+        ctx.strokeStyle = eg;
+        ctx.lineWidth = er * 2.1;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(f.x - ux * etail, f.y - uy * etail);
+        ctx.lineTo(f.x, f.y);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,240,190,0.85)';
+        ctx.lineWidth = er * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(f.x - ux * etail * 0.55, f.y - uy * etail * 0.55);
+        ctx.lineTo(f.x, f.y);
+        ctx.stroke();
+        var eglow = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, er * 2.6);
+        eglow.addColorStop(0, 'rgba(255,245,200,0.95)');
+        eglow.addColorStop(0.35, 'rgba(255,170,70,0.55)');
+        eglow.addColorStop(1, 'rgba(255,60,20,0)');
+        ctx.fillStyle = eglow;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, er * 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        for (var ek = 0; ek < 2; ek++) {
+          var eph = ((time * 3.1 + (f.seed || 0) + ek * 0.5) % 1);
+          var ex = f.x - ux * (etail * (0.35 + eph * 0.75)) + Math.sin((f.seed || 0) + ek * 3 + time * 19) * 5;
+          var ey = f.y - uy * (etail * (0.35 + eph * 0.75)) + Math.cos((f.seed || 0) + ek * 2 + time * 17) * 5;
+          ctx.fillStyle = 'rgba(255,' + (150 + ek * 30) + ',80,' + (0.65 * (1 - eph)).toFixed(3) + ')';
           ctx.beginPath();
-          ctx.arc(ux2, uy2, 4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#3a060c';
-          ctx.beginPath();
-          ctx.arc(ux2, uy2, 1.7, 0, Math.PI * 2);
+          ctx.arc(ex, ey, 2.6 * (1 - eph * 0.5), 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.fillStyle = '#f4e3c2';
+        ctx.fillStyle = '#fffbe8';
         ctx.beginPath();
-        ctx.moveTo(tx - 108, f.y - 8);
-        ctx.lineTo(tx - 92, f.y);
-        ctx.lineTo(tx - 110, f.y + 10);
-        ctx.closePath();
+        ctx.arc(f.x, f.y, er * 0.55, 0, Math.PI * 2);
         ctx.fill();
+      } else if (f.kind === 'rain') {
+        if (f.delay && f.t < f.delay) {
+          ctx.restore();
+          continue;
+        }
+        var rvx = f.vx || 0, rvy = f.vy || 210;
+        var rsp = Math.sqrt(rvx * rvx + rvy * rvy) || 1;
+        var rux = rvx / rsp, ruy = rvy / rsp;
+        var rr0 = f.r || 9;
+        var rtail = 46 + rr0 * 1.8;
+        ctx.lineCap = 'round';
+        var rwake = ctx.createLinearGradient(f.x - rux * rtail, f.y - ruy * rtail, f.x, f.y);
+        rwake.addColorStop(0, 'rgba(255,50,20,0)');
+        rwake.addColorStop(0.55, 'rgba(255,100,45,0.45)');
+        rwake.addColorStop(1, 'rgba(255,220,130,0.95)');
+        ctx.strokeStyle = rwake;
+        ctx.lineWidth = rr0 * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(f.x - rux * rtail, f.y - ruy * rtail);
+        ctx.lineTo(f.x, f.y);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,245,200,0.9)';
+        ctx.lineWidth = Math.max(2, rr0 * 0.7);
+        ctx.beginPath();
+        ctx.moveTo(f.x - rux * rtail * 0.6, f.y - ruy * rtail * 0.6);
+        ctx.lineTo(f.x, f.y);
+        ctx.stroke();
+        var rglow = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, rr0 * 2.7);
+        rglow.addColorStop(0, 'rgba(255,250,220,1)');
+        rglow.addColorStop(0.35, 'rgba(255,175,70,0.6)');
+        rglow.addColorStop(1, 'rgba(255,60,20,0)');
+        ctx.fillStyle = rglow;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rr0 * 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        var rAng = Math.atan2(rvy, rvx);
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(rAng);
+        ctx.fillStyle = '#ffd36b';
+        ctx.beginPath();
+        ctx.moveTo(rr0 * 1.0, 0);
+        ctx.quadraticCurveTo(0, rr0 * 0.85, -rr0 * 1.4, 0);
+        ctx.quadraticCurveTo(0, -rr0 * 0.85, rr0 * 1.0, 0);
+        ctx.fill();
+        ctx.fillStyle = '#fffbe8';
+        ctx.beginPath();
+        ctx.arc(rr0 * 0.25, 0, rr0 * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        for (var rs = 0; rs < 2; rs++) {
+          var rph = ((time * 4.6 + (f.seed || 0) + rs * 0.5) % 1);
+          var spx = f.x - rux * rtail * (0.35 + rph * 0.75) + Math.sin((f.seed || 0) + rs * 3 + time * 21) * 4;
+          var spy = f.y - ruy * rtail * (0.35 + rph * 0.75) + Math.cos((f.seed || 0) + rs * 2 + time * 17) * 4;
+          ctx.fillStyle = 'rgba(255,' + (150 + rs * 40) + ',90,' + (0.6 * (1 - rph)).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(spx, spy, 2 - rph, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (f.kind === 'tentacle') {
+        if (f.delay && f.t < f.delay) {
+          var trem = f.delay - f.t;
+          if (trem <= (f.tell || 0.6)) {
+            drawBossTentacleWarning(f.y, clamp(1 - trem / (f.tell || 0.6), 0, 1), 1);
+          }
+        } else {
+          drawBossTentacleBody(f);
         }
       } else if (f.kind === 'beam') {
-        var ga = f.t > 0.3 ? (1 - (f.t - 0.3) / 0.12) : 1;
-        ctx.globalAlpha = Math.max(0, ga);
-        ctx.strokeStyle = 'rgba(255,80,60,0.45)';
-        ctx.lineWidth = 16;
+        var bd = f.dur || 0.45;
+        var bfade = f.t > bd - 0.12 ? Math.max(0, (bd - f.t) / 0.12) : 1;
+        var bgrow = Math.min(1, f.t / 0.06);
+        var bx2 = f.x1 + (f.x2 - f.x1) * bgrow;
+        var by2 = f.y1 + (f.y2 - f.y1) * bgrow;
+        ctx.globalAlpha = Math.max(0, bfade);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255,50,50,0.28)';
+        ctx.lineWidth = 34;
         ctx.beginPath();
         ctx.moveTo(f.x1, f.y1);
-        ctx.lineTo(f.x2, f.y2);
+        ctx.lineTo(bx2, by2);
         ctx.stroke();
-        ctx.strokeStyle = '#fff3d2';
-        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(255,90,60,0.6)';
+        ctx.lineWidth = 18;
         ctx.beginPath();
         ctx.moveTo(f.x1, f.y1);
-        ctx.lineTo(f.x2, f.y2);
+        ctx.lineTo(bx2, by2);
         ctx.stroke();
+        var bdx3 = bx2 - f.x1, bdy3 = by2 - f.y1;
+        var bl3 = Math.sqrt(bdx3 * bdx3 + bdy3 * bdy3) || 1;
+        var bnx = -bdy3 / bl3, bny = bdx3 / bl3;
+        for (var jz = 0; jz < 2; jz++) {
+          ctx.strokeStyle = jz ? 'rgba(255,236,170,0.9)' : 'rgba(255,130,90,0.8)';
+          ctx.lineWidth = jz ? 2.5 : 4;
+          ctx.beginPath();
+          ctx.moveTo(f.x1, f.y1);
+          for (var sj = 1; sj <= 9; sj++) {
+            var stt = sj / 9;
+            var amp = Math.sin(time * 46 + sj * 2.7 + jz * 1.9 + f.t * 15) *
+              (6 + 5 * Math.sin(sj * 1.7)) * Math.sin(stt * Math.PI);
+            ctx.lineTo(f.x1 + bdx3 * stt + bnx * amp, f.y1 + bdy3 * stt + bny * amp);
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#fffbe8';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(f.x1, f.y1);
+        ctx.lineTo(bx2, by2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(f.x1, f.y1);
+        ctx.lineTo(bx2, by2);
+        ctx.stroke();
+        var burst = ctx.createRadialGradient(f.x1, f.y1, 1, f.x1, f.y1, 30);
+        burst.addColorStop(0, 'rgba(255,255,230,0.95)');
+        burst.addColorStop(0.35, 'rgba(255,160,80,0.7)');
+        burst.addColorStop(1, 'rgba(255,60,30,0)');
+        ctx.fillStyle = burst;
+        ctx.beginPath();
+        ctx.arc(f.x1, f.y1, 30, 0, Math.PI * 2);
+        ctx.fill();
       } else if (f.kind === 'wave') {
-        ctx.strokeStyle = 'rgba(255,90,70,0.9)';
-        ctx.lineWidth = 14;
+        var gapA = f.gap, gw = f.gapW;
+        var aStart = gapA + gw / 2;
+        var aEnd = gapA - gw / 2 + Math.PI * 2;
+        var wAlpha = f.r > W * 1.5 ? Math.max(0, (W * 1.7 - f.r) / (W * 0.2)) : 1;
+        ctx.globalAlpha = wAlpha;
+        ctx.lineCap = 'butt';
+        ctx.strokeStyle = 'rgba(255,60,40,0.30)';
+        ctx.lineWidth = 30;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, f.gap + f.gapW / 2,
-          f.gap - f.gapW / 2 + Math.PI * 2);
+        ctx.arc(f.x, f.y, f.r, aStart, aEnd);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,220,180,0.8)';
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(255,96,60,0.9)';
+        ctx.lineWidth = 15;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, f.gap + f.gapW / 2,
-          f.gap - f.gapW / 2 + Math.PI * 2);
+        ctx.arc(f.x, f.y, f.r, aStart, aEnd);
         ctx.stroke();
+        ctx.strokeStyle = '#ffd27a';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, aStart, aEnd);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,250,225,0.95)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, aStart, aEnd);
+        ctx.stroke();
+        // Green glowing cap at both edges of the safe gap.
+        var gAng = [gapA - gw / 2, gapA + gw / 2];
+        for (var gi = 0; gi < 2; gi++) {
+          var ga2 = gAng[gi];
+          var gxp = f.x + Math.cos(ga2) * f.r;
+          var gyp = f.y + Math.sin(ga2) * f.r;
+          var gs = ctx.createRadialGradient(gxp, gyp, 1, gxp, gyp, 20);
+          gs.addColorStop(0, 'rgba(235,255,210,1)');
+          gs.addColorStop(0.4, 'rgba(120,255,150,0.75)');
+          gs.addColorStop(1, 'rgba(60,255,120,0)');
+          ctx.fillStyle = gs;
+          ctx.beginPath();
+          ctx.arc(gxp, gyp, 20, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f4ffe0';
+          ctx.beginPath();
+          ctx.arc(gxp, gyp, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Heat ticks off the outer edge of the wave.
+        for (var hs = 0; hs < 14; hs++) {
+          var ha = aStart + (hs + 0.5) / 14 * (aEnd - aStart);
+          var rOut = f.r + 12 + 6 * Math.sin(time * 24 + hs);
+          ctx.strokeStyle = 'rgba(255,150,90,0.45)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(f.x + Math.cos(ha) * (f.r + 7), f.y + Math.sin(ha) * (f.r + 7));
+          ctx.lineTo(f.x + Math.cos(ha) * rOut, f.y + Math.sin(ha) * rOut);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
@@ -3142,6 +4294,68 @@ var skins = {
     rr(2, -11, 7, 22, 2);
     ctx.fill();
     ctx.restore();
+
+    // Telegraph from nearby jaws: red rim while about to snap, countdown arc while closed.
+    var jawWarn = false;
+    var jawSafePct = -1;
+    var meteorAlert = false;
+    for (var hi = 0; hi < hazards.length; hi++) {
+      var hz = hazards[hi];
+      var jw = hz.t % 1.8;
+      if (hz.type === 'jaw' && hz.x > bird.x - 40 && hz.x < bird.x + 260) {
+        if (jw >= 0.70 && jw < 0.95) jawWarn = true;
+        if (jw >= 0.95 && jw < 1.25) {
+          jawWarn = true;
+          jawSafePct = clamp((jw - 0.95) / 0.30, 0, 1);
+        }
+      }
+      if ((brakeHeld || brakeKeyHeld) && hz.type === 'meteor' &&
+          hz.x > bird.x - 10 && hz.x < bird.x + 220 && Math.abs(hz.y - bird.y) < 52) {
+        meteorAlert = true;
+      }
+    }
+    if (jawWarn) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,90,77,' + (0.55 + 0.45 * Math.abs(Math.sin(time * 18))).toFixed(2) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (jawSafePct >= 0) {
+      ctx.save();
+      ctx.strokeStyle = '#9eeaff';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 31, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * jawSafePct);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (meteorAlert) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,224,102,' + (0.45 + 0.55 * Math.abs(Math.sin(time * 14))).toFixed(2) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      drawText(tr('NÉ ĐÁ!'), cx, r.y - 8, 9, '#ffe066', 'rgba(60,30,10,0.7)');
+    }
+    // Brake energy arc around the button.
+    var lowE = brakeEnergy < 0.3 || brakeOverheat > 0;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(30,20,30,0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38, -Math.PI / 2, Math.PI * 2 - Math.PI / 2);
+    ctx.stroke();
+    ctx.strokeStyle = lowE ? '#ff5a4d' : '#9eeaff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(brakeEnergy, 0, 1));
+    ctx.stroke();
+    ctx.restore();
+
     drawText(tr('PHANH'), cx, r.y + r.h + 10, 9, '#ffd9c9', 'rgba(40,10,14,0.6)');
   }
 
@@ -3616,6 +4830,17 @@ var skins = {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, FLOOR + GROUND_H);
     }
+    // Drifting dust / light motes give each story backdrop a sense of speed.
+    for (i = 0; i < 14; i++) {
+      var mx = ((i * 97 + 31) % 353) / 353 * (W + 40) - 20 - (groundScroll * (0.08 + (i % 3) * 0.04)) % 80;
+      if (mx < -20) mx += W + 40;
+      var my = ((i * 59 + 23) % 480) + 40 + Math.sin(time * 0.7 + i) * 10;
+      var ma = 0.10 + 0.18 * Math.abs(Math.sin(time * (1.1 + (i % 4) * 0.25) + i));
+      ctx.fillStyle = 'rgba(255,236,200,' + ma.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(mx, my, 0.9 + (i % 3) * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function drawCameo(kind, x, y, sc, alpha) {
@@ -3818,7 +5043,31 @@ var skins = {
       ctx.beginPath();
       ctx.arc(x + w * 0.5, sy, 13, 0.25, 2.7);
       ctx.stroke();
+      // Rivets: bright pixel up-left, dark pixel down-right.
+      for (var rvI = 0; rvI < 2; rvI++) {
+        var rvx = x + w * (rvI ? 0.2 : 0.8);
+        ctx.fillStyle = P.rivet;
+        ctx.beginPath();
+        ctx.arc(rvx, sy, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(rvx - 0.8, sy - 0.8, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.arc(rvx + 0.9, sy + 0.9, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+
+    // Sharp specular highlight stripe right of center.
+    var spec = ctx.createLinearGradient(x + w * 0.62, 0, x + w * 0.78, 0);
+    spec.addColorStop(0, 'rgba(255,255,255,0)');
+    spec.addColorStop(0.5, 'rgba(255,255,255,0.34)');
+    spec.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = spec;
+    ctx.fillRect(x, y, w, h);
 
     ctx.restore();
 
@@ -3830,26 +5079,56 @@ var skins = {
   function drawPipeLightning(x, y, w, h) {
     if (h <= 0) return;
     var flick = 0.25 + 0.35 * Math.abs(Math.sin(time * 6 + x * 0.08));
-    ctx.strokeStyle = 'rgba(255,238,176,' + flick.toFixed(3) + ')';
-    ctx.lineWidth = 2;
     ctx.lineCap = 'round';
+    var stepT = Math.floor(time * 8);
     for (var ly = y + 26; ly < y + h - 36; ly += 76) {
       var lx = x + w * 0.62;
-      ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.lineTo(lx - 7, ly + 12);
-      ctx.lineTo(lx + 3, ly + 20);
-      ctx.lineTo(lx - 4, ly + 34);
-      ctx.stroke();
+      var j1 = Math.sin(stepT * 3.1 + ly) * 3;
+      var j2 = Math.cos(stepT * 2.3 + ly) * 3;
+      for (var pass = 0; pass < 2; pass++) {
+        if (pass === 0) {
+          ctx.strokeStyle = 'rgba(255,210,120,0.22)';
+          ctx.lineWidth = 5;
+        } else {
+          ctx.strokeStyle = 'rgba(255,238,176,' + flick.toFixed(3) + ')';
+          ctx.lineWidth = 1.8;
+        }
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx - 7 + j1, ly + 12);
+        ctx.lineTo(lx + 3 + j2, ly + 20);
+        ctx.lineTo(lx - 4 + j1, ly + 34);
+        ctx.stroke();
+      }
     }
   }
 
   function drawPipeCap(x, y, w, h, th) {
     var P = PIPE_THEMES[th] || PIPE_THEMES.default;
     ctx.save();
-    ctx.fillStyle = P.cap;
+    var cg = ctx.createLinearGradient(x, 0, x + w, 0);
+    cg.addColorStop(0, P.capEdge);
+    cg.addColorStop(0.3, P.cap);
+    cg.addColorStop(0.68, P.capHi);
+    cg.addColorStop(1, P.capLo || P.edge);
+    ctx.fillStyle = cg;
     rr(x, y, w, h, 8);
     ctx.fill();
+    // Hazard stripes on the cap edges for alarm/deep/pad themes.
+    if (th === 'alarm' || th === 'deep' || th === 'pad') {
+      ctx.save();
+      rr(x, y, w, h, 8);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255,214,102,0.35)';
+      ctx.lineWidth = 4;
+      for (var hs = -h; hs < w + h; hs += 14) {
+        ctx.beginPath();
+        ctx.moveTo(x + hs, y + h);
+        ctx.lineTo(x + hs + h, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.strokeStyle = P.capEdge;
     ctx.lineWidth = 2.5;
     ctx.stroke();
@@ -3893,24 +5172,50 @@ var skins = {
       var botY = p.gapY + g;
       var botH = FLOOR - botY;
 
-      if (topH > 0) {
+      if (topH > 0.5) {
         ctx.drawImage(pl, 0, 0, pl.width, topH * k, p.x, 0, PIPE_W, topH);
         drawPipeLightning(p.x, 0, PIPE_W, topH);
       }
       ctx.drawImage(cl, p.x - 5, topH - PIPE_CAP, PIPE_W + 10, PIPE_CAP);
+      // Contact shadow under the crest.
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(p.x, topH, PIPE_W, 10);
 
-      if (botH > 0) {
+      if (botH > 0.5) {
         ctx.drawImage(pl, 0, 0, pl.width, botH * k, p.x, botY, PIPE_W, botH);
         drawPipeLightning(p.x, botY, PIPE_W, botH);
       }
+      // Contact shadow above the lower cap.
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(p.x, botY - 10, PIPE_W, 10);
       ctx.drawImage(cl, p.x - 5, botY, PIPE_W + 10, PIPE_CAP);
     }
   }
 
   function drawGroundArt(th) {
     var G = GROUND_THEMES[th] || GROUND_THEMES.default;
+    var dg = ctx.createLinearGradient(0, FLOOR, 0, FLOOR + GROUND_H);
+    dg.addColorStop(0, G.top);
+    dg.addColorStop(0.35, G.bg);
+    dg.addColorStop(1, G.line);
     ctx.fillStyle = G.bg;
     ctx.fillRect(0, FLOOR, W, GROUND_H);
+    ctx.fillStyle = dg;
+    ctx.fillRect(0, FLOOR, W, GROUND_H);
+
+    // Deep contact shadow above the lip and periodic rivets (30/36 divide 180).
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.fillRect(0, FLOOR - 4, W, 4);
+    ctx.fillStyle = 'rgba(255,244,208,0.5)';
+    for (var gx = 0; gx < W; gx += 30) {
+      ctx.fillRect(gx + 14, FLOOR + 9, 2, 2);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    for (var gx2 = 0; gx2 < W; gx2 += 36) {
+      ctx.beginPath();
+      ctx.arc(gx2 + 18, FLOOR + 27, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.fillStyle = G.top;
     ctx.fillRect(0, FLOOR, W, 17);
@@ -4179,6 +5484,17 @@ var skins = {
     ctx.arc(pu.x, y, 26, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.save();
+    ctx.strokeStyle = col.main;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 5]);
+    ctx.lineDashOffset = -time * 22;
+    ctx.beginPath();
+    ctx.arc(pu.x, y, 19, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
     ctx.fillStyle = 'rgba(255,246,224,0.95)';
     ctx.strokeStyle = col.main;
     ctx.lineWidth = 3;
@@ -4188,6 +5504,11 @@ var skins = {
     ctx.stroke();
 
     drawPowerIcon(pu.kind, pu.x, y, 8, col.main);
+    // Specular glint on the jewel so power-ups pop apart from coins.
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(pu.x - 5, y - 6, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function drawCoinIcon(cx, cy, r) {
@@ -4215,6 +5536,13 @@ var skins = {
     ctx.save();
     ctx.translate(c.x, y);
     ctx.scale(Math.max(0.25, spin), 1);
+    if (spin < 0.7) {
+      // Thick edge of the coin visible while the face turns edge-on.
+      ctx.fillStyle = '#a06a0c';
+      ctx.beginPath();
+      ctx.ellipse(2.2, 0, 10, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     drawCoinIcon(0, 0, 10);
     ctx.restore();
   }
@@ -4387,36 +5715,37 @@ var skins = {
       ctx.arc(0, -9, 3, Math.PI, Math.PI * 2);
       ctx.fill();
     } else if (h.type === 'ring') {
-      // Spinning steel ring: the only safe path is through its hole.
+      // 3D steel portal (tilted ellipse): back half is drawn before the bird,
+      // front half is drawn after the bird by drawRingFront().
+      var rx = h.rx || 18;
       ctx.translate(h.x, h.y);
-      var ringRot = h.spin + (h.phase || 0);
-      var ringGlow = ctx.createRadialGradient(0, 0, h.r - 26, 0, 0, h.r + 26);
-      ringGlow.addColorStop(0, 'rgba(140,190,255,0)');
-      ringGlow.addColorStop(0.55, 'rgba(140,190,255,0.10)');
+      if (!h.threaded) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(158,234,255,' + (0.28 + 0.16 * Math.sin(time * 7)).toFixed(2) + ')';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(-rx - 14, 0);
+        ctx.lineTo(rx + 14, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+      var ringGlow = ctx.createRadialGradient(0, 0, h.r * 0.4, 0, 0, h.r + 18);
+      ringGlow.addColorStop(0, h.threaded ? 'rgba(158,234,255,0.28)' : 'rgba(140,190,255,0.06)');
       ringGlow.addColorStop(1, 'rgba(90,140,220,0)');
       ctx.fillStyle = ringGlow;
       ctx.beginPath();
-      ctx.arc(0, 0, h.r + 26, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, rx + 18, h.r + 18, 0, 0, Math.PI * 2);
       ctx.fill();
       for (var rb = 0; rb < 3; rb++) {
         ctx.beginPath();
-        ctx.lineWidth = 13 - rb * 4;
-        ctx.strokeStyle = ['#3d4a66', '#7d8fb5', '#aebfd9'][rb];
-        ctx.arc(0, 0, h.r - rb * 2.5, ringRot, ringRot + Math.PI * 2);
+        ctx.lineWidth = 11 - rb * 3.5;
+        ctx.strokeStyle = h.threaded
+          ? ['#2d6b7a', '#6ad4ea', '#c9f6ff'][rb]
+          : ['#344059', '#6e80a8', '#9eb2d1'][rb];
+        ctx.ellipse(0, 0, rx, h.r, 0, -Math.PI / 2, Math.PI / 2);
         ctx.stroke();
       }
-      // Rivets ride the ring so the spin reads clearly.
-      for (var rv = 0; rv < 8; rv++) {
-        var ra = ringRot * 1.4 + rv * Math.PI / 4;
-        ctx.fillStyle = rv % 2 ? '#dfe8f6' : '#5c6f96';
-        ctx.beginPath();
-        ctx.arc(Math.cos(ra) * h.r, Math.sin(ra) * h.r, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(10,14,24,0.55)';
-      ctx.beginPath();
-      ctx.arc(0, 0, h.r - 9, 0, Math.PI * 2);
-      ctx.fill();
     } else if (h.type === 'jaw') {
       // Iron jaws: two fanged plates hinged on the right, opening left
       // toward the bird. Telegraph wide open, then snap shut.
@@ -4529,6 +5858,32 @@ var skins = {
     ctx.restore();
   }
 
+  function drawRingFront(h) {
+    if (h.type !== 'ring') return;
+    var rx = h.rx || 18;
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    // Front half of the 3D ring, drawn over the bird for depth.
+    for (var rb = 0; rb < 3; rb++) {
+      ctx.beginPath();
+      ctx.lineWidth = 12 - rb * 3.5;
+      ctx.strokeStyle = h.threaded
+        ? ['#3b8796', '#8be4f6', '#e6fbff'][rb]
+        : ['#3d4a66', '#7d8fb5', '#c8d8f0'][rb];
+      ctx.ellipse(0, 0, rx, h.r, 0, Math.PI / 2, Math.PI * 1.5);
+      ctx.stroke();
+    }
+    var ringRot = h.spin + (h.phase || 0);
+    for (var rv = 0; rv < 4; rv++) {
+      var ra = Math.PI / 2 + ((ringRot * 0.9 + rv * Math.PI / 4) % Math.PI);
+      ctx.fillStyle = rv % 2 ? '#eef5ff' : '#5c6f96';
+      ctx.beginPath();
+      ctx.arc(Math.cos(ra) * rx, Math.sin(ra) * h.r, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawKeyMonster(x, y, angle, alpha, closedEyes) {
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -4558,14 +5913,18 @@ var skins = {
     ctx.fillStyle = '#7a4a10';
     ctx.fill();
 
-    // Shaft
+    // Shaft with a four-stop metallic gradient and an engraved center groove.
+    var shaftG = ctx.createLinearGradient(-5, 0, 5, 0);
+    shaftG.addColorStop(0, '#7a4a10');
+    shaftG.addColorStop(0.3, '#ffd978');
+    shaftG.addColorStop(0.65, '#e8b53f');
+    shaftG.addColorStop(1, '#6b3f0c');
     rr(-5, -16, 10, 50, 4);
-    ctx.fillStyle = '#e8b53f';
+    ctx.fillStyle = shaftG;
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,240,170,0.6)';
-    rr(-3, -13, 2.6, 43, 1.3);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(122,74,16,0.55)';
+    ctx.fillRect(-0.7, -12, 1.4, 42);
 
     // Teeth
     rr(5, 19, 13, 7, 2);
@@ -4597,6 +5956,12 @@ var skins = {
     ctx.arc(0, -31, 14.5, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(122,74,16,0.5)';
     ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // Inner bevel so the carved face reads at small sizes.
+    ctx.strokeStyle = 'rgba(255,236,160,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, -31, 12.8, Math.PI * 1.05, Math.PI * 1.85);
     ctx.stroke();
 
     ctx.strokeStyle = '#6b4412';
@@ -4792,6 +6157,9 @@ var skins = {
         }
       }
 
+      if (keysActive() && chaseGap < CATCH_GAP + 30 && state === 'play') {
+        x += Math.sin(time * 42 + i * 1.7) * 1.2;
+      }
       poses.push({ x: x, y: y, angle: angle, sc: sc, flash: flash, closed: closed });
     }
 
@@ -4807,6 +6175,24 @@ var skins = {
         var px = bx - gap - k * MONSTER_SPACING;
         var py = clamp(mk.y, 58, FLOOR - 44);
         drawStunEffect(px, py);
+      }
+    }
+
+    // Long red eye-trail when the keys get dangerously close.
+    if (keysActive() && state === 'play' && chaseGap < CATCH_GAP + 45) {
+      var dk = 1 - clamp((chaseGap - CATCH_GAP) / 45, 0, 1);
+      for (var trI = 0; trI < poses.length; trI++) {
+        var pp = poses[trI];
+        ctx.save();
+        ctx.globalAlpha = 0.16 * dk;
+        ctx.fillStyle = '#ff2020';
+        var bxT = pp.x - Math.cos(pp.angle) * 18;
+        var byT = pp.y - 8 - Math.sin(pp.angle) * 18;
+        ctx.beginPath();
+        ctx.arc(bxT, byT, 6, 0, Math.PI * 2);
+        ctx.arc(bxT - Math.cos(pp.angle) * 16, byT - Math.sin(pp.angle) * 16, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
     }
   }
@@ -4826,6 +6212,16 @@ var skins = {
       ctx.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
       ctx.lineTo(Math.cos(ang) * r2, Math.sin(ang) * r2);
       ctx.stroke();
+    }
+    // Two small stars orbiting the stunned key.
+    for (var stI = 0; stI < 2; stI++) {
+      var sa = -t * 0.7 + stI * Math.PI;
+      var sx = Math.cos(sa) * 20;
+      var sy = Math.sin(sa) * 7;
+      ctx.fillStyle = '#fff3d2';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.6, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -4854,30 +6250,32 @@ var skins = {
         t: 0,
         life: o.life || 0.9,
         s: o.s || 1,
-        c: pal[Math.floor(Math.random() * pal.length)]
+        c: pal[Math.floor(Math.random() * pal.length)],
+        shape: o.shape || 'ellipse'
       });
     }
-    if (crumbs.length > 48) crumbs.splice(0, crumbs.length - 48);
+    if (crumbs.length > 64) crumbs.splice(0, crumbs.length - 64);
   }
 
   // Premium-skin effects: one shared particle pool, sparse spawns, no gradients.
   var SKIN_FX = {
     banhmi: { aura: '#e8b872' }, // collision crumbs only (see hitPipe/smashPipe)
-    ufo: { aura: '#7ae0ff', flap: ['#7ae0ff', '#c4cede', '#ffffff'] },
+    ufo: { aura: '#7ae0ff', flap: ['#7ae0ff', '#c4cede', '#ffffff'], shape: 'circle' },
     ring: { aura: '#b9a8ff', flap: ['#cfe0ff', '#b9a8ff'] },
-    whale: { aura: '#9fd8ff', flap: ['#9fd8ff', '#d6f2ff', '#eaf8ff'] },
-    nonla: { aura: '#8fbf6a', flap: ['#8fbf6a', '#c9df9a', '#5a8a3a'] },
+    whale: { aura: '#9fd8ff', flap: ['#9fd8ff', '#d6f2ff', '#eaf8ff'], shape: 'circle' },
+    nonla: { aura: '#8fbf6a', flap: ['#8fbf6a', '#c9df9a', '#5a8a3a'], shape: 'diamond' },
     galileo: { aura: '#7ad4ff', flap: ['#ffb066', '#ffd9a0'] },
-    robot: { aura: '#9fd8ff', flap: ['#ffe066', '#9fd8ff', '#ffffff'] },
-    jupiter: { aura: '#e8a05a', flap: ['#e8a05a', '#f3d9b0'], trail: ['#e8a05a', '#fdf3dc'] },
-    phoenix: { aura: '#ff7a4a', flap: ['#ff7a4a', '#ffd36b', '#ff4a2a'] }
+    robot: { aura: '#9fd8ff', flap: ['#ffe066', '#9fd8ff', '#ffffff'], trail: ['#9fd8ff', '#ffe066'], shape: 'circle' },
+    jupiter: { aura: '#e8a05a', flap: ['#e8a05a', '#f3d9b0'], trail: ['#e8a05a', '#fdf3dc'], shape: 'circle' },
+    phoenix: { aura: '#ff7a4a', flap: ['#ff7a4a', '#ffd36b', '#ff4a2a'], shape: 'diamond' },
+    neon: { flap: ['#3df2ff', '#ff4fd8'], trail: ['#3df2ff', '#ff4fd8'], shape: 'circle' }
   };
   var fxFrame = 0;
 
   function skinFlapFx() {
     var fx = SKIN_FX[skin];
     if (!fx || !fx.flap || state !== 'play') return;
-    spawnCrumbs(2, fx.flap, { vx0: -70, vx1: 20, vy0: -60, vy1: 60, life: 0.7, s: 0.9 });
+    spawnCrumbs(2, fx.flap, { vx0: -70, vx1: 20, vy0: -60, vy1: 60, life: 0.7, s: 0.9, shape: fx.shape });
   }
 
   function skinTrailFx() {
@@ -4885,12 +6283,12 @@ var skins = {
     if (!fx || !fx.trail || state !== 'play') return;
     fxFrame++;
     if (fxFrame % 5) return; // one particle every 5 frames
-    spawnCrumbs(1, fx.trail, { vx0: -60, vx1: -20, vy0: -20, vy1: 20, life: 0.6, s: 0.8 });
+    spawnCrumbs(1, fx.trail, { vx0: -60, vx1: -20, vy0: -20, vy1: 20, life: 0.6, s: 0.8, shape: fx.shape });
   }
 
   // Ribbon trails: skins priced >= banhmi leave a continuous path instead of
   // loose particles. One ring buffer of past positions, redrawn each frame.
-  var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1 };
+  var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1, jupiter: 1, neon: 1, robot: 1, nonla: 1 };
   var TRAIL_LEN = 10;
   var trailPts = [];
 
@@ -4944,7 +6342,15 @@ var skins = {
         ? [['#ff7a4a', 7], ['#ffd36b', 3.4]]
         : skin === 'galileo'
           ? [['#7ad4ff', 5], ['#ff9a5a', 2.2]]
-          : [['#b9a8ff', 5]];
+          : skin === 'jupiter'
+            ? [['#f3c98a', 6], ['#e2785a', 3]]
+            : skin === 'neon'
+              ? [['#3df2ff', 5], ['#ff4fd8', 2.8]]
+              : skin === 'robot'
+                ? [['#7ab8ff', 4.5], ['#c8e0ff', 2]]
+                : skin === 'nonla'
+                  ? [['#7ec46a', 4], ['#d8e8a8', 1.8]]
+                  : [['#b9a8ff', 5]];
       for (var c = 0; c < cols.length; c++) {
         ctx.strokeStyle = cols[c][0];
         for (i = 0; i < n - 1; i++) {
@@ -4968,13 +6374,14 @@ var skins = {
   function skinGlow() {
     if (!SKIN_FX[skin]) return;
     var r = 15;
+    var baseA = ctx.globalAlpha;
     ctx.save();
     if (skin === 'ufo') {
-      // Rim lights blink in turn under the dome.
+      // Rim lights blink in turn under the dome (yellow/cyan sync).
       for (var li = 0; li < 3; li++) {
         var on = 0.5 + 0.5 * Math.sin(time * 6 + li * 2.1);
-        ctx.globalAlpha = 0.25 + on * 0.65;
-        ctx.fillStyle = '#ffe066';
+        ctx.globalAlpha = baseA * (0.25 + on * 0.65);
+        ctx.fillStyle = on > 0.5 ? '#ffe066' : '#7ae0ff';
         ctx.beginPath();
         ctx.arc(-r * 0.55 + li * r * 0.55, r * 0.42, r * 0.11, 0, Math.PI * 2);
         ctx.fill();
@@ -4984,39 +6391,54 @@ var skins = {
       for (var s = 0; s < 2; s++) {
         var sa = time * 1.6 + s * Math.PI;
         var tw = 0.5 + 0.5 * Math.sin(time * 7 + s * 3);
-        ctx.globalAlpha = 0.2 + tw * 0.6;
+        ctx.globalAlpha = baseA * (0.2 + tw * 0.6);
         ctx.fillStyle = '#dfe8ff';
         ctx.beginPath();
         ctx.arc(Math.cos(sa) * r * 1.5, Math.sin(sa) * r * 1.2, 1.6 + tw, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (skin === 'whale') {
-      // Water puff above the head.
+      // Animated water spout from the blowhole at (0, -r*0.86).
       var puff = 0.5 + 0.5 * Math.sin(time * 3.4);
-      ctx.globalAlpha = 0.15 + puff * 0.35;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#bfe8ff';
+      ctx.lineWidth = 1.4;
+      for (var ws = -1; ws <= 1; ws++) {
+        ctx.globalAlpha = baseA * (0.35 + 0.35 * puff);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.88);
+        ctx.quadraticCurveTo(ws * r * 0.18, -r * (1.05 + puff * 0.1), ws * r * (0.3 + puff * 0.05), -r * (1.22 + puff * 0.2));
+        ctx.stroke();
+      }
+      ctx.globalAlpha = baseA * (0.2 + puff * 0.45);
       ctx.fillStyle = '#d6f2ff';
       ctx.beginPath();
-      ctx.arc(r * 0.15, -r * (1.15 + puff * 0.18), 2.2 + puff * 1.6, 0, Math.PI * 2);
+      ctx.arc(0, -r * (1.04 + puff * 0.26), 1.6 + puff * 2, 0, Math.PI * 2);
       ctx.fill();
+      for (var wd = -1; wd <= 1; wd += 2) {
+        ctx.beginPath();
+        ctx.arc(wd * r * 0.22 * (0.6 + puff), -r * (1.12 + puff * 0.18), 1 + puff, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (skin === 'galileo') {
       // Porthole lamp pulsing cyan.
-      ctx.globalAlpha = 0.2 + 0.45 * (0.5 + 0.5 * Math.sin(time * 4));
+      ctx.globalAlpha = baseA * (0.2 + 0.45 * (0.5 + 0.5 * Math.sin(time * 4)));
       ctx.strokeStyle = '#7ad4ff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(-r * 0.35, -r * 0.05, r * 0.2, 0, Math.PI * 2);
+      ctx.arc(-r * 0.5, r * 0.42, r * 0.2, 0, Math.PI * 2);
       ctx.stroke();
     } else if (skin === 'robot') {
       // Antenna light blinking red.
       var bl = 0.5 + 0.5 * Math.sin(time * 9);
-      ctx.globalAlpha = 0.25 + bl * 0.6;
+      ctx.globalAlpha = baseA * (0.25 + bl * 0.6);
       ctx.fillStyle = '#ff3a3a';
       ctx.beginPath();
-      ctx.arc(-r * 0.98, -r * 0.75, 2 + bl * 1.2, 0, Math.PI * 2);
+      ctx.arc(r * 0.14, -r * 1.3, 2 + bl * 1.2, 0, Math.PI * 2);
       ctx.fill();
     } else if (skin === 'jupiter') {
       // Slow orbiting arc around the bird.
-      ctx.globalAlpha = 0.3;
+      ctx.globalAlpha = baseA * 0.3;
       ctx.strokeStyle = '#f3d9b0';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
@@ -5025,24 +6447,51 @@ var skins = {
     } else if (skin === 'phoenix') {
       // Fire aura flares brighter on the flap beat.
       var fire = 0.5 + 0.5 * Math.sin(time * 9);
-      ctx.globalAlpha = 0.18 + fire * 0.3;
+      ctx.globalAlpha = baseA * (0.18 + fire * 0.3);
       ctx.strokeStyle = '#ffd36b';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(0, 0, r * (1.55 + fire * 0.12), 0, Math.PI * 2);
       ctx.stroke();
+      // Tiny fire sparks flickering around the crest.
+      for (var pf = 0; pf < 3; pf++) {
+        var pa = time * 2.1 + pf * 2.3;
+        ctx.globalAlpha = baseA * (0.3 + 0.4 * Math.abs(Math.sin(time * 5 + pf)));
+        ctx.fillStyle = pf % 2 ? '#ffb347' : '#ffe08a';
+        ctx.beginPath();
+        ctx.arc(Math.cos(pa) * r * 0.9, -r * 1.1 - Math.abs(Math.sin(pa)) * r * 0.30, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (skin === 'banhmi') {
       // Warm breathing double halo.
       var br = 0.5 + 0.5 * Math.sin(time * 3);
-      ctx.globalAlpha = 0.12 + br * 0.16;
+      ctx.globalAlpha = baseA * (0.12 + br * 0.16);
       ctx.strokeStyle = '#ffd9a0';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.85, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.globalAlpha = 0.1 + br * 0.14;
+      ctx.globalAlpha = baseA * (0.1 + br * 0.14);
       ctx.beginPath();
       ctx.arc(0, 0, r * 2.15, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (skin === 'redeyes') {
+      // Pupil contracts with a slow heartbeat ring around the eye centre.
+      var hb = 0.5 + 0.5 * Math.sin(time * 5.5);
+      ctx.globalAlpha = baseA * (0.35 + hb * 0.45);
+      ctx.strokeStyle = '#ff2b2b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(r * 0.5, -r * 0.34, r * (0.17 + hb * 0.05), 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (skin === 'neon') {
+      // Flickering neon halo around the visor.
+      var nf = 0.5 + 0.5 * Math.sin(time * 11);
+      ctx.globalAlpha = baseA * (0.2 + nf * 0.35);
+      ctx.strokeStyle = '#3df2ff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(r * 0.38, -r * 0.35, r * 0.5, r * 0.3, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
@@ -5056,7 +6505,17 @@ var skins = {
       ctx.globalAlpha = Math.max(0, 1 - c.t / c.life);
       ctx.fillStyle = c.c;
       ctx.beginPath();
-      ctx.ellipse(c.x, c.y, 2.4 * c.s, 1.7 * c.s, c.t * 6, 0, Math.PI * 2);
+      if (c.shape === 'circle') {
+        ctx.arc(c.x, c.y, 2.1 * c.s, 0, Math.PI * 2);
+      } else if (c.shape === 'diamond') {
+        ctx.moveTo(c.x, c.y - 2.8 * c.s);
+        ctx.lineTo(c.x + 2.2 * c.s, c.y);
+        ctx.lineTo(c.x, c.y + 2.8 * c.s);
+        ctx.lineTo(c.x - 2.2 * c.s, c.y);
+        ctx.closePath();
+      } else {
+        ctx.ellipse(c.x, c.y, 2.4 * c.s, 1.7 * c.s, c.t * 6, 0, Math.PI * 2);
+      }
       ctx.fill();
       ctx.restore();
     }
@@ -5071,7 +6530,7 @@ var skins = {
       color: color || '#ffe08a',
       label: label || ''
     });
-    if (bursts.length > 4) bursts.shift();
+    if (bursts.length > 8) bursts.shift();
   }
 
   function updateBursts(dt) {
@@ -5109,10 +6568,55 @@ var skins = {
         ctx.lineTo(e.x + Math.cos(ang) * (rad + 11), e.y + Math.sin(ang) * (rad + 11));
       }
       ctx.stroke();
+      // Spark dots bursting outward along the origin angle.
+      ctx.fillStyle = e.color;
+      for (var sp = 0; sp < 6; sp++) {
+        var sa = e.a + sp * Math.PI / 3;
+        var sr = rad + 4 + sp * 2.2 + p * 8;
+        ctx.beginPath();
+        ctx.arc(e.x + Math.cos(sa) * sr, e.y + Math.sin(sa) * sr, 1.3 * (1 - p * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
       if (e.label) {
         drawText(e.label, e.x, e.y - 20 - p * 16, 13, '#ffe9a8', 'rgba(90,40,18,0.7)');
       }
       ctx.restore();
+    }
+  }
+
+  function drawActivePowerIcons(x, y, startY) {
+    // Shared strip of active power-up icons (used by chase meter and stamina bar).
+    var list = [];
+    if (shield && !shieldBlinkHidden()) list.push({ kind: 'shield', until: shieldUntil, dur: SHIELD_TIME });
+    if (slowUntil > time) list.push({ kind: 'slow', until: slowUntil, dur: 4 });
+    if (boostUntil > time) list.push({ kind: 'boost', until: boostUntil, dur: 0.56 });
+    if (magnetUntil > time) list.push({ kind: 'magnet', until: magnetUntil, dur: 6 });
+    if (x2Until > time) list.push({ kind: 'x2', until: x2Until, dur: 10 });
+    if (miniUntil > time) list.push({ kind: 'mini', until: miniUntil, dur: 6 });
+    if (ghostUntil > time) list.push({ kind: 'ghost', until: ghostUntil, dur: 4 });
+    if (beamUntil > time) list.push({ kind: 'beam', until: beamUntil, dur: 5 });
+    if (radarUntil > time) list.push({ kind: 'radar', until: radarUntil, dur: 8 });
+    if (rocketShots > 0) list.push({ kind: 'rocket', until: 0, dur: 0 });
+    for (var ai = 0; ai < list.length; ai++) {
+      var it = list[ai];
+      var ax = x + (ai % 4) * 22;
+      var ay = startY + Math.floor(ai / 4) * 24;
+      ctx.fillStyle = 'rgba(30,30,40,0.3)';
+      ctx.beginPath();
+      ctx.arc(ax, ay, 10, 0, Math.PI * 2);
+      ctx.fill();
+      drawPowerIcon(it.kind, ax, ay, 5.5, powerColor(it.kind).main);
+      if (it.until > 0 && it.dur > 0) {
+        var frac = clamp((it.until - time) / it.dur, 0, 1);
+        ctx.save();
+        ctx.strokeStyle = powerColor(it.kind).main;
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 10.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
@@ -5133,45 +6637,7 @@ var skins = {
     rr(x + 1, y + 1, Math.max(2, (w - 2) * pct), h - 2, 2.5);
     ctx.fill();
 
-    if (shield && !shieldBlinkHidden()) {
-      ctx.fillStyle = 'rgba(20,40,50,0.25)';
-      ctx.beginPath();
-      ctx.arc(x + 8, y + 25, 11, 0, Math.PI * 2);
-      ctx.fill();
-      drawPowerIcon('shield', x + 8, y + 25, 6, '#bdefff');
-    }
-    if (slowUntil > time) {
-      ctx.fillStyle = 'rgba(40,30,50,0.25)';
-      ctx.beginPath();
-      ctx.arc(x + 34, y + 25, 11, 0, Math.PI * 2);
-      ctx.fill();
-      drawPowerIcon('slow', x + 34, y + 25, 6, '#ffb0a2');
-    }
-    if (boostUntil > time) {
-      ctx.fillStyle = 'rgba(30,45,25,0.25)';
-      ctx.beginPath();
-      ctx.arc(x + 60, y + 25, 11, 0, Math.PI * 2);
-      ctx.fill();
-      drawPowerIcon('boost', x + 60, y + 25, 6, '#ffd9a0');
-    }
-
-    var actives = [];
-    if (magnetUntil > time) actives.push('magnet');
-    if (x2Until > time) actives.push('x2');
-    if (miniUntil > time) actives.push('mini');
-    if (ghostUntil > time) actives.push('ghost');
-    if (beamUntil > time) actives.push('beam');
-    if (radarUntil > time) actives.push('radar');
-    if (rocketShots > 0) actives.push('rocket');
-    for (var ai = 0; ai < actives.length; ai++) {
-      var ax = x + 8 + (ai % 4) * 22;
-      var ay = y + 47 + Math.floor(ai / 4) * 24;
-      ctx.fillStyle = 'rgba(30,30,40,0.3)';
-      ctx.beginPath();
-      ctx.arc(ax, ay, 10, 0, Math.PI * 2);
-      ctx.fill();
-      drawPowerIcon(actives[ai], ax, ay, 5.5, powerColor(actives[ai]).main);
-    }
+    drawActivePowerIcons(x + 8, y + 25);
   }
 
   function drawStaminaBar() {
@@ -5191,6 +6657,8 @@ var skins = {
     ctx.fillStyle = col;
     rr(x + 1, y + 1, Math.max(2, (w - 2) * pct), h - 2, 2.5);
     ctx.fill();
+
+    drawActivePowerIcons(x + 8, y + 25);
   }
 
   function drawToast() {
@@ -5208,7 +6676,7 @@ var skins = {
     for (var i = 0; i < hazards.length; i++) {
       var h = hazards[i];
       if (h.x < W + 30) continue;
-      var ay = clamp(h.y, 40, H - 60);
+      var ay = clamp(h.y, 44, FLOOR - 24);
       var pulse = 0.55 + 0.45 * Math.sin(time * 8);
       ctx.save();
       ctx.globalAlpha = pulse;
@@ -5232,6 +6700,13 @@ var skins = {
     if (state === 'play' && skin === 'ufo') drawUfoWarnings();
     if (!keysActive() || state !== 'play' || chaseGap > CATCH_GAP + 34) return;
     var a = (1 - (chaseGap - CATCH_GAP) / 34) * 0.30 * (0.85 + 0.15 * Math.sin(time * 10));
+    // Dark vignette tightening at the edges as the keys close in.
+    var dv = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3,
+      W / 2, H / 2, Math.max(W, H) * 0.7);
+    dv.addColorStop(0, 'rgba(8,0,12,0)');
+    dv.addColorStop(1, 'rgba(8,0,12,' + (a * 1.6).toFixed(3) + ')');
+    ctx.fillStyle = dv;
+    ctx.fillRect(0, 0, W, H);
     var g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25,
       W / 2, H / 2, Math.max(W, H) * 0.72);
     g.addColorStop(0, 'rgba(255,20,20,0)');
@@ -5285,6 +6760,25 @@ var skins = {
           ctx.beginPath();
           ctx.arc(h.x + Math.cos(ang) * shardDist(h),
             h.y + Math.sin(ang) * shardDist(h), 11 + r + 7, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (h.type === 'ring') {
+        // 3D portal ring: only the top/bottom rim kills, the center is safe.
+        ctx.setLineDash([5, 6]);
+        var rrInner = Math.max(2, h.r - (9 + r + 4));
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, rrInner, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 9 + r + 4, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (h.type === 'jaw') {
+        // Only warn when the jaws are closing or closing soon.
+        var jwWarn = h.t % 1.8;
+        if (jwWarn >= 0.7 && jwWarn < 1.25) {
+          ctx.setLineDash([5, 6]);
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r + r + 8, 0, Math.PI * 2);
           ctx.stroke();
         }
       } else {
@@ -5349,6 +6843,17 @@ var skins = {
     ctx.beginPath();
     ctx.arc(x - 6, y - 6, 18, Math.PI * 1.05, Math.PI * 1.45);
     ctx.stroke();
+    // Two counter-rotating field arcs keep the bubble alive.
+    ctx.strokeStyle = 'rgba(170,240,255,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 7]);
+    ctx.beginPath();
+    ctx.arc(x, y, 27, time * 1.4, time * 1.4 + Math.PI * 1.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 21, -time * 1.8, -time * 1.8 + Math.PI * 0.9);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -5384,6 +6889,8 @@ var skins = {
     var red = theme.red;
     var lw = r * 0.15;
     var ol = lw * 0.55;
+    var accent = skinAccent();
+    var bodyHi = accent.cool ? 'rgba(190,225,255,0.34)' : 'rgba(255,255,255,0.34)';
 
     // Helmet glass highlight sits behind the bird.
     if (skin !== 'nonla') {
@@ -5392,6 +6899,12 @@ var skins = {
       ctx.beginPath();
       ctx.moveTo(-r * 0.92, -r * 0.52);
       ctx.quadraticCurveTo(-r * 0.56, -r * 0.92, -r * 0.18, -r * 1.08);
+      ctx.stroke();
+      // Second curved reflection on the upper right of the dome.
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = lw * 0.3;
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.08, r * 1.02, -Math.PI * 0.36, -Math.PI * 0.13);
       ctx.stroke();
     }
 
@@ -5404,7 +6917,7 @@ var skins = {
     ctx.beginPath();
     ctx.ellipse(-r * 0.98, -r * 0.14, r * 0.23, r * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#cad4e8';
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.beginPath();
     ctx.ellipse(-r * 1.04, -r * 0.2, r * 0.07, r * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -5437,23 +6950,56 @@ var skins = {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    // Soft shadow tucked under the tail feathers.
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 1.0, r * 0.36, r * 0.3, r * 0.09, -0.2, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Flappy body
+    if (skin === 'ring') {
+      // Back half of the planetary ring sits behind the body.
+      ctx.strokeStyle = '#7a5cc4';
+      ctx.lineWidth = lw * 0.7;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.16, r * 1.34, r * 0.4, -0.32, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(224,90,255,0.45)';
+      ctx.lineWidth = lw * 0.32;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.16, r * 1.22, r * 0.34, -0.32, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#efe9ff';
+      for (var rb = 0; rb < 2; rb++) {
+        var rba = Math.PI + 0.5 + rb * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(rba) * r * 1.34, r * 0.16 + Math.sin(rba) * r * 0.34, r * 0.05, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Flappy body: radial gradient gives the yellow ball smooth volume.
     ctx.fillStyle = ink;
     ctx.beginPath();
     ctx.ellipse(0, r * 0.05, r * 1.05, r * 0.88, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = yellow;
+    var bodyG = ctx.createRadialGradient(-r * 0.25, -r * 0.3, r * 0.15, 0, r * 0.05, r * 1.05);
+    bodyG.addColorStop(0, shadeHex(yellow, 0.42));
+    bodyG.addColorStop(0.5, yellow);
+    bodyG.addColorStop(1, shadeHex(yellow, -0.38));
+    ctx.fillStyle = bodyG;
     ctx.beginPath();
     ctx.ellipse(0, r * 0.05, r * 0.96, r * 0.79, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,236,100,0.63)';
+    ctx.fillStyle = bodyHi;
     ctx.beginPath();
     ctx.ellipse(-r * 0.28, -r * 0.34, r * 0.34, r * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // White suit belly
-    ctx.fillStyle = belly;
+    var bellyG = ctx.createRadialGradient(r * 0.02, r * 0.42, r * 0.08, r * 0.08, r * 0.52, r * 0.66);
+    bellyG.addColorStop(0, belly);
+    bellyG.addColorStop(1, bellyLo);
+    ctx.fillStyle = bellyG;
     ctx.beginPath();
     ctx.ellipse(r * 0.08, r * 0.52, r * 0.64, r * 0.33, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -5476,6 +7022,15 @@ var skins = {
       ctx.fill();
       ctx.stroke();
 
+      // Shading cast by the collar across the shirt.
+      ctx.fillStyle = 'rgba(130,110,84,0.28)';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.28, -r * 0.08);
+      ctx.lineTo(0, r * 0.2);
+      ctx.lineTo(r * 0.28, -r * 0.08);
+      ctx.closePath();
+      ctx.fill();
+
       // Suit jacket with a V cut from collar to the center
       ctx.fillStyle = ink;
       ctx.strokeStyle = '#11111c';
@@ -5493,8 +7048,11 @@ var skins = {
       ctx.fill();
       ctx.stroke();
 
-      // Lapels folded over the jacket
-      ctx.fillStyle = '#3a3a55';
+      // Lapels folded over the jacket (gradient catches the light at the fold)
+      var lapG = ctx.createLinearGradient(-r * 0.52, -r * 0.04, -r * 0.05, r * 0.5);
+      lapG.addColorStop(0, '#4e4e70');
+      lapG.addColorStop(1, '#22223a');
+      ctx.fillStyle = lapG;
       ctx.strokeStyle = '#11111c';
       ctx.lineWidth = ol * 0.7;
       ctx.beginPath();
@@ -5505,6 +7063,10 @@ var skins = {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      var lapG2 = ctx.createLinearGradient(r * 0.52, -r * 0.04, r * 0.05, r * 0.5);
+      lapG2.addColorStop(0, '#4e4e70');
+      lapG2.addColorStop(1, '#22223a');
+      ctx.fillStyle = lapG2;
       ctx.beginPath();
       ctx.moveTo(r * 0.34, -r * 0.06);
       ctx.lineTo(r * 0.05, r * 0.46);
@@ -5523,8 +7085,12 @@ var skins = {
       ctx.closePath();
       ctx.fill();
 
-      // Tie: knot and blade
-      ctx.fillStyle = red;
+      // Tie: silk gradient knot and blade
+      var tieG = ctx.createLinearGradient(-r * 0.07, 0, r * 0.07, 0);
+      tieG.addColorStop(0, '#ee6a5a');
+      tieG.addColorStop(0.5, red);
+      tieG.addColorStop(1, '#8a1a1a');
+      ctx.fillStyle = tieG;
       ctx.strokeStyle = '#6a0f0f';
       ctx.lineWidth = ol * 0.5;
       ctx.beginPath();
@@ -5544,9 +7110,20 @@ var skins = {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      // Silk sheen running down the blade.
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+      ctx.lineWidth = r * 0.03;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.025, r * 0.2);
+      ctx.lineTo(0, r * 0.43);
+      ctx.stroke();
 
-      // Buttonholes and gold buttons
-      ctx.fillStyle = '#d9b45a';
+      // Buttonholes and gold buttons with a metallic radial sheen.
+      var btnG = ctx.createRadialGradient(-r * 0.005, r * 0.535, r * 0.005, r * 0.02, r * 0.56, r * 0.06);
+      btnG.addColorStop(0, '#fff3b8');
+      btnG.addColorStop(0.5, '#d9b45a');
+      btnG.addColorStop(1, '#8a651a');
+      ctx.fillStyle = btnG;
       ctx.beginPath();
       ctx.arc(r * 0.02, r * 0.56, r * 0.045, 0, Math.PI * 2);
       ctx.fill();
@@ -5581,16 +7158,24 @@ var skins = {
     }
 
     if (skin === 'blackbird') {
-      // Bandit mask behind the eye
+      // Bandit mask behind the eye, with a cold sheen so the black reads.
       ctx.fillStyle = '#111111';
       ctx.beginPath();
       ctx.ellipse(r * 0.3, -r * 0.36, r * 0.62, r * 0.3, -0.08, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = 'rgba(150,190,230,0.24)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.52, -r * 0.5, r * 0.22, r * 0.07, -0.3, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     if (skin === 'retro') {
-      // Leather aviator cap
-      ctx.fillStyle = '#5b3a1e';
+      // Leather aviator cap: highlight gradient + gold stitching.
+      var capG = ctx.createLinearGradient(0, -r * 1.14, 0, -r * 0.34);
+      capG.addColorStop(0, '#8a5c30');
+      capG.addColorStop(0.45, '#5b3a1e');
+      capG.addColorStop(1, '#33200f');
+      ctx.fillStyle = capG;
       ctx.strokeStyle = '#2b1a0c';
       ctx.lineWidth = ol;
       ctx.beginPath();
@@ -5598,34 +7183,68 @@ var skins = {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Goggles resting on the forehead
+      // Gold-brown stitching line inside the cap rim.
+      ctx.save();
+      ctx.strokeStyle = 'rgba(217,164,90,0.85)';
+      ctx.lineWidth = Math.max(0.8, lw * 0.22);
+      ctx.setLineDash([r * 0.1, r * 0.08]);
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.72, r * 0.78, r * 0.3, 0, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+      ctx.restore();
+      // Goggles resting on the forehead: dark shell, brass rims.
       ctx.fillStyle = '#2a2a2a';
       ctx.beginPath();
-      ctx.ellipse(-r * 0.36, -r * 0.95, r * 0.26, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.ellipse(-r * 0.36, -r * 0.95, r * 0.28, r * 0.24, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.ellipse(r * 0.24, -r * 0.99, r * 0.26, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.ellipse(r * 0.24, -r * 0.99, r * 0.28, r * 0.24, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#c9933a';
+      ctx.lineWidth = lw * 0.45;
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.36, -r * 0.95, r * 0.28, r * 0.24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(r * 0.24, -r * 0.99, r * 0.28, r * 0.24, 0, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = '#6b5b3f';
       ctx.lineWidth = r * 0.08;
       ctx.beginPath();
-      ctx.moveTo(-r * 0.62, -r * 0.95);
+      ctx.moveTo(-r * 0.64, -r * 0.95);
       ctx.lineTo(-r * 0.9, -r * 0.85);
-      ctx.moveTo(r * 0.48, -r * 0.99);
+      ctx.moveTo(r * 0.52, -r * 0.99);
       ctx.lineTo(r * 0.82, -r * 0.88);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(180,220,255,0.5)';
+      // Lens glass with two diagonal reflection layers.
+      var lensG = ctx.createLinearGradient(-r * 0.62, -r * 1.2, r * 0.5, -r * 0.76);
+      lensG.addColorStop(0, 'rgba(214,238,255,0.78)');
+      lensG.addColorStop(0.5, 'rgba(120,170,220,0.45)');
+      lensG.addColorStop(1, 'rgba(56,86,136,0.38)');
+      ctx.fillStyle = lensG;
       ctx.beginPath();
-      ctx.ellipse(-r * 0.38, -r * 0.97, r * 0.18, r * 0.14, 0, 0, Math.PI * 2);
+      ctx.ellipse(-r * 0.36, -r * 0.95, r * 0.2, r * 0.16, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.ellipse(r * 0.22, -r * 1.01, r * 0.18, r * 0.14, 0, 0, Math.PI * 2);
+      ctx.ellipse(r * 0.24, -r * 0.99, r * 0.2, r * 0.16, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = r * 0.035;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.48, -r * 1.0); ctx.lineTo(-r * 0.36, -r * 1.08);
+      ctx.moveTo(r * 0.12, -r * 1.04); ctx.lineTo(r * 0.24, -r * 1.12);
+      ctx.moveTo(-r * 0.3, -r * 0.87); ctx.lineTo(-r * 0.25, -r * 0.9);
+      ctx.moveTo(r * 0.3, -r * 0.9); ctx.lineTo(r * 0.36, -r * 0.94);
+      ctx.stroke();
     }
 
     if (skin === 'pink') {
-      // Hair bow
-      ctx.fillStyle = '#ec407a';
+      // Hair bow: satin gradient with fold shading.
+      var bowG = ctx.createLinearGradient(-r * 0.62, -r * 1.2, r * 0.62, -r * 0.8);
+      bowG.addColorStop(0, '#ff9cc2');
+      bowG.addColorStop(0.5, '#ec407a');
+      bowG.addColorStop(1, '#b0225a');
+      ctx.fillStyle = bowG;
       ctx.strokeStyle = '#ad1457';
       ctx.lineWidth = ol;
       ctx.beginPath();
@@ -5642,30 +7261,81 @@ var skins = {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ff80ab';
+      // Creases radiating from the knot.
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = r * 0.035;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.16, -r * 0.98); ctx.lineTo(-r * 0.46, -r * 1.06);
+      ctx.moveTo(r * 0.16, -r * 0.98); ctx.lineTo(r * 0.46, -r * 1.06);
+      ctx.moveTo(-r * 0.16, -r * 1.0); ctx.lineTo(-r * 0.44, -r * 0.9);
+      ctx.moveTo(r * 0.16, -r * 1.0); ctx.lineTo(r * 0.44, -r * 0.9);
+      ctx.stroke();
+      var knotG = ctx.createRadialGradient(-r * 0.04, -r * 1.03, r * 0.02, 0, -r * 0.98, r * 0.16);
+      knotG.addColorStop(0, '#ffd0e2');
+      knotG.addColorStop(0.5, '#ff80ab');
+      knotG.addColorStop(1, '#c2185b');
+      ctx.fillStyle = knotG;
       ctx.beginPath();
       ctx.arc(0, -r * 0.98, r * 0.14, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      // Soft blush cheeks and curly little eyelashes.
+      ctx.fillStyle = 'rgba(255,110,160,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.1, r * 0.1, r * 0.16, r * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(r * 0.66, -r * 0.02, r * 0.12, r * 0.07, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#880e4f';
+      ctx.lineWidth = r * 0.045;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.68, -r * 0.6); ctx.quadraticCurveTo(r * 0.8, -r * 0.68, r * 0.84, -r * 0.78);
+      ctx.moveTo(r * 0.74, -r * 0.48); ctx.quadraticCurveTo(r * 0.86, -r * 0.52, r * 0.92, -r * 0.6);
+      ctx.stroke();
     }
 
     if (skin === 'jupiter') {
-      // Gas-giant cloud bands clipped to the body
+      // Gas-giant cloud bands clipped to the body, drawn as smooth waves.
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(0, r * 0.05, r * 0.96, r * 0.79, 0, 0, Math.PI * 2);
       ctx.clip();
-      ctx.fillStyle = 'rgba(154,74,26,0.55)';
-      ctx.fillRect(-r, -r * 0.5, r * 2, r * 0.22);
-      ctx.fillRect(-r, r * 0.16, r * 2, r * 0.18);
-      ctx.fillRect(-r, r * 0.62, r * 2, r * 0.2);
-      ctx.fillStyle = 'rgba(250,220,180,0.5)';
-      ctx.fillRect(-r, -r * 0.16, r * 2, r * 0.2);
-      // Great Red Spot
+      var jBands = [
+        { y: -r * 0.42, amp: r * 0.07, h: r * 0.2, c: 'rgba(154,74,26,0.55)' },
+        { y: r * 0.1, amp: r * 0.06, h: r * 0.17, c: 'rgba(154,74,26,0.5)' },
+        { y: r * 0.56, amp: r * 0.07, h: r * 0.18, c: 'rgba(140,66,22,0.55)' },
+        { y: -r * 0.16, amp: r * 0.05, h: r * 0.16, c: 'rgba(250,220,180,0.5)' }
+      ];
+      for (var jb = 0; jb < jBands.length; jb++) {
+        var band = jBands[jb];
+        ctx.fillStyle = band.c;
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.05, band.y);
+        for (var jx = -r * 1.05; jx <= r * 1.05; jx += r * 0.18) {
+          ctx.lineTo(jx, band.y + Math.sin(jx * 0.32 + jb * 1.3) * band.amp);
+        }
+        for (var jx2 = r * 1.05; jx2 >= -r * 1.05; jx2 -= r * 0.18) {
+          ctx.lineTo(jx2, band.y + band.h + Math.sin(jx2 * 0.3 + jb * 1.1 + 0.8) * band.amp);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Great Red Spot with concentric storm rings.
       ctx.fillStyle = 'rgba(176,58,42,0.85)';
       ctx.beginPath();
       ctx.ellipse(-r * 0.34, r * 0.28, r * 0.26, r * 0.15, -0.2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,190,150,0.75)';
+      ctx.lineWidth = lw * 0.28;
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.34, r * 0.28, r * 0.17, r * 0.095, -0.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,225,190,0.5)';
+      ctx.lineWidth = lw * 0.2;
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.34, r * 0.28, r * 0.09, r * 0.05, -0.2, 0.4, Math.PI * 1.7);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -5677,6 +7347,11 @@ var skins = {
       rr(-r * 0.92, -r * 0.34, r * 1.84, r * 0.3, r * 0.15);
       ctx.fill();
       ctx.stroke();
+      // Hull shadow across the lower flank.
+      ctx.fillStyle = 'rgba(20,32,52,0.2)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.18, r * 0.52, r * 0.62, r * 0.2, 0.05, 0, Math.PI);
+      ctx.fill();
       ctx.fillStyle = '#18202e';
       ctx.beginPath();
       ctx.arc(-r * 0.5, r * 0.42, r * 0.2, 0, Math.PI * 2);
@@ -5685,14 +7360,18 @@ var skins = {
       ctx.beginPath();
       ctx.arc(-r * 0.5, r * 0.42, r * 0.13, 0, Math.PI * 2);
       ctx.fill();
-      // Dish antenna
+      // Dish antenna with a brass gradient.
       ctx.strokeStyle = ink;
       ctx.lineWidth = lw * 0.5;
       ctx.beginPath();
       ctx.moveTo(-r * 0.1, -r * 0.8);
       ctx.lineTo(-r * 0.1, -r * 1.12);
       ctx.stroke();
-      ctx.fillStyle = '#e8a33a';
+      var dishG = ctx.createLinearGradient(-r * 0.22, -r * 1.3, r * 0.02, -r * 1.06);
+      dishG.addColorStop(0, '#ffe0a0');
+      dishG.addColorStop(0.5, '#e8a33a');
+      dishG.addColorStop(1, '#a86a18');
+      ctx.fillStyle = dishG;
       ctx.beginPath();
       ctx.arc(-r * 0.1, -r * 1.18, r * 0.12, Math.PI * 0.15, Math.PI * 0.85);
       ctx.closePath();
@@ -5701,20 +7380,20 @@ var skins = {
     }
 
     if (skin === 'ring') {
-      // Planetary ring around the body
+      // Front half of the planetary ring wraps over the body (3D depth).
       ctx.strokeStyle = '#9a7ae0';
       ctx.lineWidth = lw * 0.7;
       ctx.beginPath();
-      ctx.ellipse(0, r * 0.16, r * 1.34, r * 0.4, -0.32, 0, Math.PI * 2);
+      ctx.ellipse(0, r * 0.16, r * 1.34, r * 0.4, -0.32, 0, Math.PI);
       ctx.stroke();
       ctx.strokeStyle = 'rgba(224,90,255,0.75)';
       ctx.lineWidth = lw * 0.32;
       ctx.beginPath();
-      ctx.ellipse(0, r * 0.16, r * 1.22, r * 0.34, -0.32, 0, Math.PI * 2);
+      ctx.ellipse(0, r * 0.16, r * 1.22, r * 0.34, -0.32, 0, Math.PI);
       ctx.stroke();
       ctx.fillStyle = '#efe9ff';
-      for (var rd = 0; rd < 5; rd++) {
-        var ra = rd * 1.256 + 0.4;
+      for (var rd = 0; rd < 3; rd++) {
+        var ra = rd * 1.256 + 0.9;
         ctx.beginPath();
         ctx.arc(Math.cos(ra) * r * 1.34, r * 0.16 + Math.sin(ra) * r * 0.34, r * 0.05, 0, Math.PI * 2);
         ctx.fill();
@@ -5722,27 +7401,21 @@ var skins = {
     }
 
     if (skin === 'whale') {
-      // Barnacle dots and a blowhole spout
+      // Barnacle dots and blowhole (live spout is drawn by skinGlow).
       ctx.fillStyle = 'rgba(220,238,252,0.9)';
       for (var wd = 0; wd < 4; wd++) {
         ctx.beginPath();
         ctx.arc(-r * 0.55 + wd * r * 0.22, r * 0.3 + (wd % 2) * r * 0.14, r * 0.06, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = 'rgba(160,220,255,0.9)';
-      ctx.lineWidth = lw * 0.55;
+      ctx.fillStyle = 'rgba(20,50,80,0.75)';
       ctx.beginPath();
-      ctx.moveTo(0, -r * 0.86);
-      ctx.quadraticCurveTo(-r * 0.14, -r * 1.2, -r * 0.3, -r * 1.32);
-      ctx.moveTo(0, -r * 0.86);
-      ctx.quadraticCurveTo(r * 0.12, -r * 1.22, r * 0.02, -r * 1.4);
-      ctx.moveTo(0, -r * 0.86);
-      ctx.quadraticCurveTo(r * 0.2, -r * 1.14, r * 0.34, -r * 1.26);
-      ctx.stroke();
+      ctx.ellipse(0, -r * 0.86, r * 0.13, r * 0.05, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     if (skin === 'robot') {
-      // Antenna + LED pulse + panel seams
+      // Antenna + LED + brushed metal plate with seams and rivets
       ctx.strokeStyle = ink;
       ctx.lineWidth = lw * 0.5;
       ctx.beginPath();
@@ -5753,30 +7426,46 @@ var skins = {
       ctx.beginPath();
       ctx.arc(r * 0.14, -r * 1.3, r * 0.09, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#4a5560';
-      ctx.lineWidth = lw * 0.4;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.86, r * 0.05);
-      ctx.lineTo(r * 0.86, r * 0.05);
-      ctx.moveTo(-r * 0.4, -r * 0.6);
-      ctx.lineTo(-r * 0.4, -r * 0.2);
+      ctx.strokeStyle = 'rgba(220,235,250,0.35)';
+      ctx.lineWidth = lw * 0.3;
+      rr(-r * 0.72, -r * 0.42, r * 1.44, r * 0.96, r * 0.18);
       ctx.stroke();
-      // Mouth grille
-      ctx.beginPath();
-      for (var mg = 0; mg < 3; mg++) {
-        ctx.moveTo(r * 0.2 + mg * r * 0.12, r * 0.36);
-        ctx.lineTo(r * 0.2 + mg * r * 0.12, r * 0.56);
+      var rivets = [[-0.62, -0.32], [0.62, -0.32], [-0.62, 0.46], [0.62, 0.46]];
+      for (var rv = 0; rv < rivets.length; rv++) {
+        var rvx = r * rivets[rv][0], rvy = r * rivets[rv][1];
+        ctx.fillStyle = '#4a5560';
+        ctx.beginPath(); ctx.arc(rvx, rvy, r * 0.055, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.beginPath(); ctx.arc(rvx - r * 0.018, rvy - r * 0.018, r * 0.022, 0, Math.PI * 2); ctx.fill();
       }
+      // Deep dark speaker slots.
+      ctx.fillStyle = '#12161c';
+      rr(r * 0.16, r * 0.34, r * 0.44, r * 0.26, r * 0.06);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(160,200,240,0.35)';
+      for (var mg = 0; mg < 3; mg++) {
+        ctx.fillRect(r * 0.21 + mg * r * 0.12, r * 0.38, r * 0.055, r * 0.18);
+      }
+      // Brushed-metal scratches.
+      ctx.strokeStyle = 'rgba(230,240,255,0.3)';
+      ctx.lineWidth = lw * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.56, r * 0.2); ctx.lineTo(-r * 0.3, r * 0.14);
+      ctx.moveTo(-r * 0.46, -r * 0.12); ctx.lineTo(-r * 0.24, -r * 0.16);
       ctx.stroke();
     }
 
     if (skin === 'phoenix') {
-      // Flame crest and burning tail
-      ctx.fillStyle = '#ff9a2a';
+      // Flame crest and burning tail in three-stop yellow-orange-red gradients.
       ctx.strokeStyle = '#d43a05';
       ctx.lineWidth = ol * 0.7;
       for (var pf = 0; pf < 3; pf++) {
         var px0 = -r * 0.18 + pf * r * 0.18;
+        var crestG = ctx.createLinearGradient(0, -r * 0.78, 0, -r * (1.35 + pf * 0.12));
+        crestG.addColorStop(0, '#ff4a0a');
+        crestG.addColorStop(0.5, '#ff9a2a');
+        crestG.addColorStop(1, '#ffe066');
+        ctx.fillStyle = crestG;
         ctx.beginPath();
         ctx.moveTo(px0 - r * 0.1, -r * 0.78);
         ctx.quadraticCurveTo(px0, -r * (1.35 + pf * 0.12), px0 + r * 0.14, -r * 0.8);
@@ -5784,7 +7473,11 @@ var skins = {
         ctx.fill();
         ctx.stroke();
       }
-      ctx.fillStyle = '#ff6a1a';
+      var tailG = ctx.createLinearGradient(-r * 0.9, -r * 0.3, -r * 1.5, r * 0.55);
+      tailG.addColorStop(0, '#ffe066');
+      tailG.addColorStop(0.45, '#ff8a1a');
+      tailG.addColorStop(1, '#d43a05');
+      ctx.fillStyle = tailG;
       ctx.beginPath();
       ctx.moveTo(-r * 0.9, -r * 0.3);
       ctx.quadraticCurveTo(-r * 1.55, -r * 0.1, -r * 1.42, r * 0.24);
@@ -5794,35 +7487,64 @@ var skins = {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ffd27a';
+      ctx.fillStyle = '#fff0b8';
       ctx.beginPath();
       ctx.ellipse(-r * 1.05, r * 0.1, r * 0.16, r * 0.1, 0.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
     if (skin === 'banhmi') {
-      // Crust scoring and sesame crumbs
-      ctx.strokeStyle = 'rgba(122,74,26,0.8)';
-      ctx.lineWidth = lw * 0.5;
+      // Toasted crust: dark edges, golden centre (clipped to the body).
+      ctx.save();
       ctx.beginPath();
-      ctx.moveTo(-r * 0.6, -r * 0.58);
-      ctx.lineTo(-r * 0.44, -r * 0.76);
-      ctx.moveTo(-r * 0.2, -r * 0.72);
-      ctx.lineTo(-r * 0.04, -r * 0.88);
-      ctx.moveTo(r * 0.2, -r * 0.72);
-      ctx.lineTo(r * 0.36, -r * 0.88);
-      ctx.stroke();
-      ctx.fillStyle = '#fdf3dc';
-      for (var sd = 0; sd < 5; sd++) {
+      ctx.ellipse(0, r * 0.05, r * 0.96, r * 0.79, 0, 0, Math.PI * 2);
+      ctx.clip();
+      var crustG = ctx.createRadialGradient(r * 0.05, -r * 0.05, r * 0.25, 0, r * 0.05, r * 1.0);
+      crustG.addColorStop(0, 'rgba(255,224,150,0.45)');
+      crustG.addColorStop(0.55, 'rgba(232,184,114,0)');
+      crustG.addColorStop(1, 'rgba(122,72,24,0.55)');
+      ctx.fillStyle = crustG;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+      // Scoring slashes with a bright cracked lip.
+      ctx.lineCap = 'round';
+      for (var sc = 0; sc < 3; sc++) {
+        var scx = -r * 0.58 + sc * r * 0.36;
+        var scy = -r * 0.58 - sc * r * 0.02;
+        ctx.strokeStyle = 'rgba(92,52,14,0.85)';
+        ctx.lineWidth = lw * 0.6;
         ctx.beginPath();
-        ctx.ellipse(-r * 0.5 + sd * r * 0.26, r * 0.16 + (sd % 2) * r * 0.16, r * 0.05, r * 0.03, 0.5, 0, Math.PI * 2);
+        ctx.moveTo(scx, scy);
+        ctx.lineTo(scx + r * 0.16, scy - r * 0.18);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,236,190,0.75)';
+        ctx.lineWidth = lw * 0.25;
+        ctx.beginPath();
+        ctx.moveTo(scx - r * 0.03, scy + r * 0.04);
+        ctx.lineTo(scx + r * 0.13, scy - r * 0.14);
+        ctx.stroke();
+      }
+      // Sesame seeds scattered naturally across the crust.
+      ctx.fillStyle = '#fdf3dc';
+      for (var sd = 0; sd < 7; sd++) {
+        var sgx = ((sd * 137 + 23) % 100) / 100;
+        var sgy = ((sd * 71 + 11) % 100) / 100;
+        var sx = -r * 0.62 + sgx * r * 1.1;
+        var sy = -r * 0.5 + sgy * r * 0.82;
+        if (sx * sx / (r * r * 0.9) + sy * sy / (r * r * 0.62) > 0.82) continue;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, r * 0.055, r * 0.032, 0.3 + (sd % 4) * 0.45, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
     if (skin === 'ufo') {
-      // Glass dome over the body
-      ctx.fillStyle = 'rgba(140,220,255,0.45)';
+      // Glass dome: translucent blue radial gradient.
+      var domeG = ctx.createRadialGradient(-r * 0.22, -r * 0.48, r * 0.05, 0, -r * 0.2, r * 0.74);
+      domeG.addColorStop(0, 'rgba(210,244,255,0.62)');
+      domeG.addColorStop(0.55, 'rgba(140,220,255,0.4)');
+      domeG.addColorStop(1, 'rgba(60,130,190,0.3)');
+      ctx.fillStyle = domeG;
       ctx.strokeStyle = 'rgba(225,248,255,0.9)';
       ctx.lineWidth = lw * 0.5;
       ctx.beginPath();
@@ -5834,19 +7556,35 @@ var skins = {
       ctx.beginPath();
       ctx.ellipse(-r * 0.28, -r * 0.55, r * 0.1, r * 0.16, -0.5, 0, Math.PI * 2);
       ctx.fill();
-      // Metallic rim band
-      ctx.fillStyle = darkgray;
+      // Metallic rim: outer dark band with gradient.
+      var rimG = ctx.createLinearGradient(-r * 1.08, 0, r * 1.08, 0);
+      rimG.addColorStop(0, '#4a5568');
+      rimG.addColorStop(0.35, darkgray);
+      rimG.addColorStop(0.7, '#5a6a80');
+      rimG.addColorStop(1, '#2a3242');
+      ctx.fillStyle = rimG;
       ctx.beginPath();
       ctx.ellipse(0, r * 0.24, r * 1.08, r * 0.3, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = ink;
       ctx.lineWidth = ol;
       ctx.stroke();
-      ctx.fillStyle = gray;
+      // Inner polished band with specular sweep.
+      var bandG = ctx.createLinearGradient(-r * 0.94, 0, r * 0.94, 0);
+      bandG.addColorStop(0, '#6a7688');
+      bandG.addColorStop(0.4, gray);
+      bandG.addColorStop(0.65, '#d8e6f6');
+      bandG.addColorStop(1, '#7a8698');
+      ctx.fillStyle = bandG;
       ctx.beginPath();
       ctx.ellipse(0, r * 0.2, r * 0.94, r * 0.22, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Rim lights
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = lw * 0.35;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.24, r * 0.94, r * 0.24, 0, Math.PI * 0.1, Math.PI * 0.42);
+      ctx.stroke();
+      // Rim lights (live blink in skinGlow).
       ctx.fillStyle = red;
       for (var li = 0; li < 3; li++) {
         ctx.beginPath();
@@ -5857,10 +7595,20 @@ var skins = {
 
     // Big Flappy eye
     if (skin === 'redeyes') {
-      ctx.fillStyle = 'rgba(255,20,20,0.35)';
+      // Two-layer red bloom: wide soft halo + bright inner ring.
+      var rg = ctx.createRadialGradient(r * 0.34, -r * 0.34, r * 0.18, r * 0.34, -r * 0.34, r * 0.74);
+      rg.addColorStop(0, 'rgba(255,40,30,0.55)');
+      rg.addColorStop(0.55, 'rgba(255,20,20,0.24)');
+      rg.addColorStop(1, 'rgba(255,20,20,0)');
+      ctx.fillStyle = rg;
       ctx.beginPath();
-      ctx.arc(r * 0.34, -r * 0.34, r * 0.68, 0, Math.PI * 2);
+      ctx.arc(r * 0.34, -r * 0.34, r * 0.74, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,90,60,0.55)';
+      ctx.lineWidth = lw * 0.4;
+      ctx.beginPath();
+      ctx.arc(r * 0.34, -r * 0.34, r * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.fillStyle = skin === 'redeyes' ? '#7a0000' : ink;
     ctx.beginPath();
@@ -5870,6 +7618,22 @@ var skins = {
     ctx.beginPath();
     ctx.arc(r * 0.34, -r * 0.34, r * 0.41, 0, Math.PI * 2);
     ctx.fill();
+    if (skin === 'redeyes') {
+      // Bloodshot veins inside the eyeball.
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(r * 0.34, -r * 0.34, r * 0.41, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(170,20,20,0.55)';
+      ctx.lineWidth = Math.max(0.7, r * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(r * 0.7, -r * 0.56); ctx.quadraticCurveTo(r * 0.58, -r * 0.46, r * 0.52, -r * 0.36);
+      ctx.moveTo(r * 0.04, -r * 0.56); ctx.quadraticCurveTo(r * 0.2, -r * 0.46, r * 0.3, -r * 0.4);
+      ctx.moveTo(r * 0.48, -r * 0.04); ctx.quadraticCurveTo(r * 0.52, -r * 0.18, r * 0.48, -r * 0.28);
+      ctx.moveTo(r * 0.2, -r * 0.74); ctx.quadraticCurveTo(r * 0.28, -r * 0.6, r * 0.36, -r * 0.54);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (dizzy) {
       ctx.strokeStyle = skin === 'redeyes' ? '#4a0000' : ink;
@@ -5892,18 +7656,29 @@ var skins = {
     }
 
     if (skin === 'neon') {
-      // Glowing visor strip over the eye
-      ctx.fillStyle = 'rgba(0,255,255,0.22)';
-      ctx.strokeStyle = '#00ffff';
-      ctx.lineWidth = r * 0.06;
+      // Visor strip: wide alpha-0.3 glow pass + bright core stroke.
+      ctx.fillStyle = 'rgba(0,255,255,0.2)';
+      ctx.strokeStyle = 'rgba(0,255,255,0.3)';
+      ctx.lineWidth = r * 0.2;
       rr(r * 0.02, -r * 0.5, r * 0.72, r * 0.3, r * 0.12);
       ctx.fill();
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,0,255,0.75)';
+      ctx.fillStyle = 'rgba(0,255,255,0.24)';
+      ctx.strokeStyle = '#9fffff';
+      ctx.lineWidth = r * 0.055;
+      rr(r * 0.02, -r * 0.5, r * 0.72, r * 0.3, r * 0.12);
+      ctx.fill();
+      ctx.stroke();
+      // Belly outline: glow pass + magenta core.
+      ctx.strokeStyle = 'rgba(255,0,255,0.3)';
+      ctx.lineWidth = r * 0.16;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.05, r * 0.96, r * 0.79, 0, Math.PI * 0.16, Math.PI * 0.84);
+      ctx.stroke();
+      ctx.strokeStyle = '#ff4fd8';
       ctx.lineWidth = r * 0.05;
       ctx.beginPath();
-      ctx.moveTo(-r * 0.9, -r * 0.1);
-      ctx.quadraticCurveTo(0, r * 0.9, r * 0.88, -r * 0.05);
+      ctx.ellipse(0, r * 0.05, r * 0.96, r * 0.79, 0, Math.PI * 0.16, Math.PI * 0.84);
       ctx.stroke();
     }
 
@@ -5920,7 +7695,11 @@ var skins = {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = orange;
+    var beakG = ctx.createLinearGradient(r * 0.58, -r * 0.15, r * 0.9, r * 0.2);
+    beakG.addColorStop(0, shadeHex(orange, 0.35));
+    beakG.addColorStop(0.55, orange);
+    beakG.addColorStop(1, orangeLo);
+    ctx.fillStyle = beakG;
     ctx.beginPath();
     ctx.moveTo(r * 0.58, -r * 0.1);
     ctx.lineTo(r * 0.86, -r * 0.15);
@@ -5932,8 +7711,13 @@ var skins = {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    // Specular streak along the top of the beak.
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(r * 0.82, -r * 0.07, r * 0.14, r * 0.035, -0.15, 0, Math.PI * 2);
+    ctx.fill();
 
-    ctx.strokeStyle = '#b05c14';
+    ctx.strokeStyle = orangeLo;
     ctx.lineWidth = lw * 0.34;
     ctx.beginPath();
     ctx.moveTo(r * 0.62, r * 0.13);
@@ -5988,8 +7772,12 @@ var skins = {
       ctx.lineWidth = lw * 0.32;
       ctx.stroke();
     } else {
-      // Nón lá
-      ctx.fillStyle = '#e8c96a';
+      // Nón lá: lit apex fading to a warm dark rim.
+      var hatG = ctx.createLinearGradient(0, -r * 1.78, 0, -r * 0.94);
+      hatG.addColorStop(0, '#f8e6a8');
+      hatG.addColorStop(0.5, '#e8c96a');
+      hatG.addColorStop(1, '#b08640');
+      ctx.fillStyle = hatG;
       ctx.strokeStyle = '#8a6a2a';
       ctx.lineWidth = ol;
       ctx.beginPath();
@@ -6005,12 +7793,21 @@ var skins = {
       ctx.fill();
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(120,90,30,0.55)';
-      ctx.lineWidth = Math.max(0.7, lw * 0.2);
-      for (var hr = -2; hr <= 2; hr++) {
+      // Even, fine palm-leaf ribs.
+      ctx.strokeStyle = 'rgba(120,90,30,0.5)';
+      ctx.lineWidth = Math.max(0.6, lw * 0.16);
+      for (var hr = -3; hr <= 3; hr++) {
         ctx.beginPath();
-        ctx.moveTo(hr * r * 0.12, -r * 1.74);
-        ctx.quadraticCurveTo(hr * r * 0.34, -r * 1.35, hr * r * 0.6, -r * 1.02);
+        ctx.moveTo(hr * r * 0.08, -r * 1.76);
+        ctx.quadraticCurveTo(hr * r * 0.26, -r * 1.36, hr * r * 0.5, -r * 1.0);
+        ctx.stroke();
+      }
+      // Concentric weave rings.
+      ctx.strokeStyle = 'rgba(255,244,200,0.35)';
+      ctx.lineWidth = Math.max(0.6, lw * 0.16);
+      for (var wr = 0; wr < 2; wr++) {
+        ctx.beginPath();
+        ctx.ellipse(0, -r * (1.16 + wr * 0.3), r * (0.92 - wr * 0.32), r * (0.17 - wr * 0.045), 0, 0, Math.PI);
         ctx.stroke();
       }
 
@@ -6021,68 +7818,76 @@ var skins = {
       ctx.quadraticCurveTo(0, -r * 0.86, r * 1.1, -r * 1.02);
       ctx.stroke();
 
-      // Vietnamese flag planted on the right slope of the hat
-      var flagX = r * 0.56;
-      var flagY = -r * 1.34;
-      var flagTopX = r * 0.72;
-      var flagTopY = -r * 1.9;
-      ctx.strokeStyle = '#6b4a1a';
-      ctx.lineWidth = lw * 0.32;
+      // Soft silk chin strap looping under the chin.
+      ctx.strokeStyle = 'rgba(214,170,90,0.85)';
+      ctx.lineWidth = lw * 0.35;
       ctx.beginPath();
-      ctx.moveTo(flagX, flagY);
-      ctx.lineTo(flagTopX, flagTopY);
+      ctx.moveTo(-r * 0.92, -r * 0.94);
+      ctx.quadraticCurveTo(-r * 0.5, r * 0.62, 0, r * 0.74);
+      ctx.quadraticCurveTo(r * 0.5, r * 0.62, r * 0.92, -r * 0.94);
       ctx.stroke();
-
-      ctx.fillStyle = '#da251d';
-      ctx.strokeStyle = '#8a1610';
-      ctx.lineWidth = ol * 0.5;
-      ctx.beginPath();
-      ctx.moveTo(flagTopX, flagTopY);
-      ctx.quadraticCurveTo(flagTopX + r * 0.45, flagTopY - r * 0.08, flagTopX + r * 0.9, flagTopY + r * 0.02);
-      ctx.lineTo(flagTopX + r * 0.86, flagTopY + r * 0.5);
-      ctx.quadraticCurveTo(flagTopX + r * 0.42, flagTopY + r * 0.4, flagTopX, flagTopY + r * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      starPath(flagTopX + r * 0.45, flagTopY + r * 0.24, r * 0.19, r * 0.085, 5);
-      ctx.fillStyle = '#ffdd00';
-      ctx.fill();
+      // The flag is drawn live (drawNonlaFlag) so it waves.
     }
 
+    ctx.restore();
+  }
+
+  // Live waving flag on the nón lá (kept out of the static body layer).
+  function drawNonlaFlag() {
+    var r = 15;
+    var flagX = r * 0.56;
+    var flagY = -r * 1.34;
+    var flagTopX = r * 0.72;
+    var flagTopY = -r * 1.9;
+    var wv = Math.sin(time * 5.5) * r * 0.09;
+    var wv2 = Math.sin(time * 5.5 + 1.2) * r * 0.07;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#6b4a1a';
+    ctx.lineWidth = r * 0.048;
+    ctx.beginPath();
+    ctx.moveTo(flagX, flagY);
+    ctx.lineTo(flagTopX, flagTopY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#da251d';
+    ctx.strokeStyle = '#8a1610';
+    ctx.lineWidth = r * 0.03;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(flagTopX, flagTopY);
+    ctx.quadraticCurveTo(flagTopX + r * 0.45, flagTopY - r * 0.08 + wv, flagTopX + r * 0.9, flagTopY + r * 0.02 + wv2);
+    ctx.lineTo(flagTopX + r * 0.86, flagTopY + r * 0.5 + wv2);
+    ctx.quadraticCurveTo(flagTopX + r * 0.42, flagTopY + r * 0.4 - wv, flagTopX, flagTopY + r * 0.48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    starPath(flagTopX + r * 0.45, flagTopY + r * 0.24 + wv * 0.5, r * 0.19, r * 0.085, 5);
+    ctx.fillStyle = '#ffdd00';
+    ctx.fill();
     ctx.restore();
   }
 
   function drawBirdWing(wingAng) {
     var r = 15;
     var theme = skins[skin];
-    var wingFill = theme.yellow;
-    if (skin === 'vest') wingFill = '#2a2a3e';
-    else if (skin === 'nonla') wingFill = '#e8c96a';
-    else if (skin === 'redeyes') wingFill = '#5a1010';
-    else if (skin === 'blackbird') wingFill = '#4a4a4a';
-    else if (skin === 'pink') wingFill = '#f8bbd0';
-    else if (skin === 'neon') wingFill = '#ff00ff';
-    else if (skin === 'retro') wingFill = '#6b4a2a';
-    else if (skin === 'jupiter') wingFill = '#c96a2a';
-    else if (skin === 'galileo') wingFill = '#8a95a8';
-    else if (skin === 'ring') wingFill = '#9a7ae0';
-    else if (skin === 'whale') wingFill = '#3a6a9a';
-    else if (skin === 'robot') wingFill = '#6a7480';
-    else if (skin === 'phoenix') wingFill = '#ff6a1a';
-    else if (skin === 'banhmi') wingFill = '#d99a3a';
-    else if (skin === 'ufo') wingFill = '#9aa4ae';
+    var accent = skinAccent();
+    var wingFill = accent.wingFill;
     ctx.save();
     ctx.translate(-r * 0.18, r * 0.2);
     ctx.rotate(-0.28 + wingAng * 0.55);
     ctx.beginPath();
     ctx.ellipse(-r * 0.28, -r * 0.02, r * 0.3, r * 0.17, 0, 0, Math.PI * 2);
-    ctx.fillStyle = wingFill;
+    var wingG = ctx.createLinearGradient(0, -r * 0.19, 0, r * 0.15);
+    wingG.addColorStop(0, shadeHex(wingFill, 0.3));
+    wingG.addColorStop(1, shadeHex(wingFill, -0.25));
+    ctx.fillStyle = wingG;
     ctx.fill();
     ctx.strokeStyle = theme.ink;
     ctx.lineWidth = r * 0.08;
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(188,146,34,0.63)';
+    ctx.strokeStyle = accent.wingLine;
     ctx.lineWidth = r * 0.045;
     ctx.beginPath();
     ctx.moveTo(-r * 0.5, -r * 0.04);
@@ -6113,18 +7918,24 @@ var skins = {
       ctx.stroke();
       ctx.globalAlpha = ghostUntil > time ? 0.42 + 0.18 * Math.sin(time * 12) : 1;
     }
-    skinGlow();
 
-    // Thruster flame
+    // Thruster flame (colour follows the skin theme)
     var fl = 0.55 + 0.45 * Math.sin(time * 34 + 1.3);
-    ctx.fillStyle = 'rgba(255,178,64,0.95)';
+    var flOuter = 'rgba(255,178,64,0.95)';
+    var flInner = 'rgba(255,236,150,0.9)';
+    if (skin === 'neon') { flOuter = 'rgba(61,242,255,0.95)'; flInner = 'rgba(224,255,255,0.95)'; }
+    else if (skin === 'phoenix') { flOuter = 'rgba(255,90,42,0.95)'; flInner = 'rgba(255,232,170,0.95)'; }
+    else if (skin === 'whale') { flOuter = 'rgba(122,212,255,0.9)'; flInner = 'rgba(224,246,255,0.95)'; }
+    else if (skin === 'robot') { flOuter = 'rgba(74,168,255,0.95)'; flInner = 'rgba(200,240,255,0.95)'; }
+    else if (skin === 'ufo') { flOuter = 'rgba(122,224,255,0.9)'; flInner = 'rgba(240,255,255,0.95)'; }
+    ctx.fillStyle = flOuter;
     ctx.beginPath();
     ctx.moveTo(-r * 0.94, r * 0.58);
     ctx.lineTo(-r * (1.2 + 0.45 * fl), r * 0.86);
     ctx.lineTo(-r * 0.58, r * 0.86);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,236,150,0.9)';
+    ctx.fillStyle = flInner;
     ctx.beginPath();
     ctx.moveTo(-r * 0.86, r * 0.62);
     ctx.lineTo(-r * (1 + 0.25 * fl), r * 0.8);
@@ -6132,7 +7943,35 @@ var skins = {
     ctx.closePath();
     ctx.fill();
 
+    if (skin === 'retro') {
+      // Fluttering scarf behind the neck, live with wingAng.
+      var w1 = Math.sin(time * 7 + wingAng * 2) * r * 0.12;
+      var w2 = Math.sin(time * 7 + 1.4 + wingAng * 2) * r * 0.16;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#b83226';
+      ctx.lineWidth = r * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.7, r * 0.44);
+      ctx.quadraticCurveTo(-r * 1.1, r * 0.36 + w1, -r * 1.52, r * 0.5 + w2);
+      ctx.stroke();
+      ctx.strokeStyle = '#e04a3a';
+      ctx.lineWidth = r * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.68, r * 0.4);
+      ctx.quadraticCurveTo(-r * 1.08, r * 0.24 - w1, -r * 1.42, r * 0.3 - w2);
+      ctx.stroke();
+      ctx.fillStyle = '#8a1f18';
+      ctx.beginPath();
+      ctx.arc(-r * 0.68, r * 0.42, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.drawImage(dizzy ? birdDizzyLayer : birdLayer, -48, -48, 96, 96);
+    // Live accents draw above the cached body so they are never hidden.
+    skinGlow();
+    if (skin === 'nonla') drawNonlaFlag();
     drawBirdWing(wingAng);
     ctx.restore();
   }
@@ -6215,7 +8054,7 @@ var skins = {
   }
 
   function modeRects() {
-    var bw = Math.min(W - 132, 240);
+    var bw = clamp(W - 96, 200, 250);
     var bx = (W - bw) / 2;
     var by = H * 0.55;
     return {
@@ -6640,7 +8479,7 @@ var skins = {
     {
       name: 'Vòng Thép', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
       goal: 30, goalEasy: 22, goalHard: 48, speed: 1.12, gap: 160, spawn: 500,
-      hazards: ['meteor', 'vortex', 'shards', 'ring', 'satellite', 'meteor', 'vortex', 'shards'], chance: 0.55,
+      hazards: ['meteor', 'ring', 'vortex', 'ring', 'shards', 'ring', 'satellite', 'meteor'], chance: 0.62,
       keys: false, noPipes: true, bolts: true, boss: 'rings', redThing: 0.82,
       intro: ['Những vòng thép xoay quanh chiếc khóa đỏ.', 'Chúng không chặn đường. Chúng nghiền nát.', 'Bụi phải luồn qua tâm vòng.', 'Một lần chạm là đủ để mất tất cả.'],
       clear: ['Vòng thép nứt ra từng mảnh.', 'Chiếc khóa đỏ thở mạnh hơn.'],
@@ -6649,7 +8488,7 @@ var skins = {
     {
       name: 'Hàm Răng Khoá', chapter: 'CHƯƠNG IV — KẾT THÚC?', theme: 'deep',
       goal: 32, goalEasy: 24, goalHard: 52, speed: 1.02, gap: 158, spawn: 480,
-      hazards: ['shards', 'satellite', 'meteor', 'shards', 'vortex', 'satellite', 'meteor', 'shards', 'jaw'], chance: 0.55,
+      hazards: ['shards', 'jaw', 'satellite', 'meteor', 'jaw', 'vortex', 'shards', 'jaw', 'satellite'], chance: 0.62,
       keys: false, noPipes: true, bolts: false, boss: 'jaw', redThing: 0.9,
       intro: ['Một hàm răng sắt há ra trong bóng tối.', 'Nó đớp theo nhịp thở của chiếc khóa.', 'Bụi nghe tiếng nghiến kim loại.', 'Giữ PHANH để đứng lại khi nó sáng lên.'],
       clear: ['Hàm răng gãy rời khỏi bản lề.', 'Phía sau nó là cánh cửa cuối cùng.'],
@@ -6715,6 +8554,18 @@ var skins = {
       "HOÀN THÀNH": "COMPLETE",
       "Chim ngất xỉu vì kiệt sức!": "The bird fainted from exhaustion!",
       "Chim rơi vào mây bão!": "The bird fell into the storm clouds!",
+      "Chim trúng bẫy thép!": "The bird hit a steel trap!",
+      "LUỒN TÂM!": "CENTER!",
+      "LUỒN TÂM": "CENTER",
+      "LÁCH HÀM!": "DODGED!",
+      "PHANH QUÁ NHIỆT!": "BRAKE OVERHEAT!",
+      "NÉ ĐÁ!": "METEOR!",
+      "XÁC NHẬN MUA": "CONFIRM PURCHASE",
+      "GIÁ": "PRICE",
+      "XU HIỆN CÓ": "YOUR COINS",
+      "SAU KHI MUA": "AFTER PURCHASE",
+      "MUA": "BUY",
+      "HỦY": "CANCEL",
       "Bầy khoá đã bắt được chim!": "The Keys caught the bird!",
       "THỜI GIAN": "TIME",
       "TIẾN ĐỘ": "PROGRESS",
@@ -7003,6 +8854,7 @@ var skins = {
       "HẸN NGÀY MAI": "COME BACK TOMORROW",
       "ĐÃ HẾT LƯỢT": "NO PLAYS LEFT",
       "HẾT LƯỢT HÔM NAY": "NO PLAYS LEFT TODAY",
+      "HẾT LƯỢT — VỀ MENU CHỜ NGÀY MAI": "OUT OF PLAYS — COME BACK TOMORROW",
       "Ván đầu mỗi ngày: +30 xu": "First run each day: +30 coins",
       "HÀNG NGÀY": "DAILY",
       "+30 XU": "+30 COINS",
@@ -7202,6 +9054,31 @@ var skins = {
     };
   }
 
+  function skinConfirmLayout() {
+    var bw = Math.min(W - 44, 276);
+    var bh = 258;
+    var bx = (W - bw) / 2;
+    var by = (H - bh) / 2;
+    var btnGap = 12;
+    var btnW = (bw - 32 - btnGap) / 2;
+    var btnY = by + bh - 56;
+    return {
+      px: bx, py: by, pw: bw, ph: bh,
+      cancel: { x: bx + 16, y: btnY, w: btnW, h: 40 },
+      buy: { x: bx + 16 + btnW + btnGap, y: btnY, w: btnW, h: 40 }
+    };
+  }
+
+  function fitFontSize(str, maxW, size, minSize) {
+    var s = size;
+    while (s > minSize) {
+      ctx.font = '900 ' + s + 'px "Arial Black", "Trebuchet MS", Arial, sans-serif';
+      if (ctx.measureText(tr(str)).width <= maxW) break;
+      s -= 0.5;
+    }
+    return s;
+  }
+
   function pausePanelLayout() {
     var pw = Math.min(W - 36, 296);
     var ph = 398;
@@ -7384,6 +9261,12 @@ var skins = {
     var L = pausePanelLayout();
     drawPanelCard(L);
     drawText('TẠM DỪNG', W / 2, L.py + 36, 24, '#f6a13a', '#7a4a12');
+    var subLine = mode === 'story' && level
+      ? (tr('MÀN') + ' ' + (storyPlayIdx + 1) + ' • ' +
+        (level.time ? (Math.max(0, Math.ceil(levelTimer)) + 's / ' + level.time + 's')
+          : (Math.min(score, level.goal || 0) + '/' + (level.goal || 0))))
+      : ('SCORE ' + score + ' • BEST ' + best);
+    drawText(subLine, W / 2, L.py + 62, 10, '#8a6a2f');
     drawSlider(L.slider);
     drawLangButton(L.lang, '#5a86b8', '#2f4f72');
     drawPanelButton(L.mixer, 'MIXER ÂM THANH', '#f6a13a', '#7a4a12', 12);
@@ -7404,6 +9287,7 @@ var skins = {
     drawPanelButton(L.exit, exitLabel, '#d64545', '#7a1f1f');
     var resetLabel = resetArmedAt > 0 && time - resetArmedAt < 2.5 ? 'BẤM LẠI ĐỂ XOÁ' : 'XOÁ TIẾN TRÌNH';
     drawPanelButton(L.reset, resetLabel, '#8a6a3a', '#5a3f1a', 12);
+    drawText('v' + CURRENT_VERSION, W / 2, L.py + L.ph - 16, 9, '#a08a5a');
   }
 
   function drawLanguagePanel() {
@@ -7466,11 +9350,12 @@ var skins = {
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     var rows = [];
+    var waveW = Math.min(92, pw * 0.30);
     for (var i = 0; i < MIXER_GROUPS.length; i++) {
       var y = py + rowsTop + i * rowH;
       rows.push({
         labelY: y + 16,
-        wave: { x: px + pw - 104, y: y, w: 96, h: 24 },
+        wave: { x: px + pw - 10 - waveW, y: y, w: waveW, h: 24 },
         slider: { x: px + 26, y: y + 30, w: pw - 52, h: 16 }
       });
     }
@@ -7529,7 +9414,8 @@ var skins = {
       drawText('HẸN NGÀY MAI', W / 2, L.start.y - 24, 13, '#c07a12');
       drawPanelButton(L.start, 'ĐÃ HẾT LƯỢT', '#9a8a6a', '#6a5a3a', 13);
     } else {
-      drawText('Ván đầu mỗi ngày: +30 xu', W / 2, L.start.y - 24, 8.5, '#a08a5a');
+      if (daily.plays === 0) drawText('Ván đầu mỗi ngày: +30 xu', W / 2, L.start.y - 24, 9.5, '#c07a12');
+      else drawText('Ván đầu mỗi ngày: +30 xu', W / 2, L.start.y - 24, 8.5, '#a08a5a');
       drawPanelButton(L.start, 'CHƠI NGAY', '#6bbf4a', '#3f7a2a', 15);
     }
   }
@@ -7563,6 +9449,7 @@ var skins = {
     var s = L.rows[mixerSliderRow].slider;
     mixer[MIXER_GROUPS[mixerSliderRow].key].vol = clamp((lx - s.x) / s.w, 0, 1) * MIXER_VOL_MAX;
     saveMixer();
+    syncKeysAudioVolume();
   }
 
   function mixerSliderHit(lx, ly) {
@@ -7579,11 +9466,28 @@ var skins = {
     return false;
   }
 
+  function playMixerPreview(key) {
+    ensureAudio();
+    var freq = key === 'flap' ? 640 : key === 'reward' ? 880 : key === 'power' ? 1100
+      : key === 'hazard' ? 440 : key === 'crash' ? 180 : 300;
+    tone(freq, 0.12, 'square', 0.06, freq * 1.15, key);
+  }
+
+  function sliderReleaseTone() {
+    if (panel === 'mixer' && mixerSliderRow >= 0) {
+      playMixerPreview(MIXER_GROUPS[mixerSliderRow].key);
+    } else {
+      ensureAudio();
+      tone(660, 0.1, 'square', 0.05);
+    }
+  }
+
   function cycleMixerWave(i) {
     var g = MIXER_GROUPS[i].key;
     var idx = MIXER_WAVES.indexOf(mixer[g].wave);
     mixer[g].wave = MIXER_WAVES[(idx + 1) % MIXER_WAVES.length];
     saveMixer();
+    playMixerPreview(g);
   }
 
   function resetMixer() {
@@ -7592,7 +9496,60 @@ var skins = {
   }
 
   function skinInfoRect(e) {
-    return { x: e.x + 45, y: e.y + e.h / 2 - 23, w: 16, h: 16 };
+    // Tap target grows to 24x24 while the drawn badge stays 16x16.
+    return { x: e.x + 41, y: e.y + e.h / 2 - 27, w: 24, h: 24 };
+  }
+
+  function drawSkinConfirm(L) {
+    var key = confirmSkin;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+    drawPanelCard(L);
+    drawText(tr('XÁC NHẬN MUA'), W / 2, L.py + 26, 17, '#f6a13a', '#7a4a12');
+
+    // Real preview so the player knows exactly what they are buying.
+    var pvx = W / 2;
+    var pvy = L.py + 78;
+    ctx.fillStyle = '#0d0a08';
+    ctx.beginPath();
+    ctx.arc(pvx, pvy, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c99a4a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (skinPreviewLayers[key]) {
+      ctx.drawImage(skinPreviewLayers[key], pvx - 28, pvy - 28, 56, 56);
+    }
+
+    var name = SKIN_NAMES[key] || key;
+    drawText(name, W / 2, L.py + 122, fitFontSize(name, L.pw - 36, 15, 9), '#6b4a1a');
+
+    var price = SKIN_PRICES[key] || 0;
+    var after = coins - price;
+    var rowX = L.px + 24;
+    var valX = L.px + L.pw - 24;
+    var rows = [
+      { label: 'GIÁ', val: String(price), color: '#8a5a12', coin: true },
+      { label: 'XU HIỆN CÓ', val: String(coins), color: '#8a5a12', coin: true },
+      { label: 'SAU KHI MUA', val: String(after), color: after >= 0 ? '#3f7a2a' : '#c62828', coin: false }
+    ];
+    for (var i = 0; i < rows.length; i++) {
+      var ry = L.py + 142 + i * 19;
+      drawText(tr(rows[i].label), rowX, ry, 10, '#8a6a2f', null, 'left');
+      if (rows[i].coin) {
+        drawCoinIcon(valX - 26, ry, 6);
+        drawText(rows[i].val, valX, ry, 11, rows[i].color, null, 'right');
+      } else {
+        drawText(rows[i].val, valX, ry, 11, rows[i].color, null, 'right');
+      }
+    }
+
+    drawPanelButton(L.cancel, 'HỦY', '#8a6a3a', '#5a3f1a', 13);
+    if (after >= 0) {
+      drawPanelButton(L.buy, 'MUA', '#6bbf4a', '#3f7a2a', 13);
+    } else {
+      drawPanelButton(L.buy, 'MUA', '#9a8a6a', '#6a5a3a', 13);
+    }
   }
 
   function drawSkinPanel() {
@@ -7601,8 +9558,11 @@ var skins = {
     drawText('CHỌN SKIN', W / 2, L.py + 30, 19, '#f6a13a', '#7a4a12');
     drawPanelClose(L.close);
 
-    drawCoinIcon(L.px + L.pw - 86, L.py + 54, 8);
-    drawText(String(coins), L.px + L.pw - 74, L.py + 54, 12, '#8a5a12', null, 'left');
+    var openedCount = 0;
+    for (var oi = 0; oi < SKIN_ORDER.length; oi++) if (owned[SKIN_ORDER[oi]]) openedCount++;
+    drawCoinIcon(L.px + L.pw - 110, L.py + 54, 8);
+    drawText(String(coins), L.px + L.pw - 98, L.py + 54, 12, '#8a5a12', null, 'left');
+    drawText(openedCount + '/' + SKIN_ORDER.length, L.px + L.pw - 16, L.py + 54, 9, '#8a6a2f', null, 'right');
 
     for (var i = 0; i < L.entries.length; i++) {
       var e = L.entries[i];
@@ -7634,7 +9594,8 @@ var skins = {
       }
 
       var tx = e.x + 68;
-      drawText(SKIN_NAMES[key] || key, tx, e.y + 22, 12, '#6b4a1a', null, 'left');
+      var sName = SKIN_NAMES[key] || key;
+      drawText(sName, tx, e.y + 22, fitFontSize(sName, e.w - 72, 12, 7), '#6b4a1a', null, 'left');
       if (!unlocked) {
         drawCoinIcon(tx + 7, e.y + 45, 6);
         drawText(String(price), tx + 17, e.y + 45, 11, '#8a5a12', null, 'left');
@@ -7647,14 +9608,16 @@ var skins = {
       // Perk badge: only premium skins with an innate ability.
       if (SKIN_INFO[key]) {
         var ir = skinInfoRect(e);
+        var icx = ir.x + ir.w / 2;
+        var icy = ir.y + ir.h / 2;
         ctx.fillStyle = '#fff7dd';
         ctx.strokeStyle = '#c99a4a';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(ir.x + 8, ir.y + 8, 8, 0, Math.PI * 2);
+        ctx.arc(icx, icy, 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        drawText('?', ir.x + 8, ir.y + 9, 10, '#8a5a12');
+        drawText('?', icx, icy + 1, 10, '#8a5a12');
       }
     }
 
@@ -7678,6 +9641,8 @@ var skins = {
       }
       drawText('Nhấn để đóng', W / 2, by + bh - 14, 8, '#a08a5a');
     }
+
+    if (confirmSkin) drawSkinConfirm(skinConfirmLayout());
   }
 
   function selectSkin(name) {
@@ -7892,7 +9857,8 @@ var skins = {
       : (mode === 'daily' ? tr('THỬ THÁCH NGÀY') : 'GAME OVER'),
       W / 2, py + 38, mode === 'story' ? 22 : (mode === 'daily' ? 22 : 28), '#f6a13a', '#7a4a12');
     drawText(deathReason === 'faint' ? 'Chim ngất xỉu vì kiệt sức!'
-      : (deathReason === 'ground' ? 'Chim rơi vào mây bão!' : 'Bầy khoá đã bắt được chim!'),
+      : (deathReason === 'ground' ? 'Chim rơi vào mây bão!'
+        : (deathReason === 'lethal' ? 'Chim trúng bẫy thép!' : 'Bầy khoá đã bắt được chim!')),
       W / 2, py + 63, 11, '#8a6a2f');
 
     ctx.strokeStyle = 'rgba(160,135,75,0.35)';
@@ -7926,6 +9892,8 @@ var skins = {
       drawText(tr('KỶ LỤC NGÀY'), dx2, py + 170, 10, '#9a7a3f');
       drawText(String(daily.best), dx2, py + 198, 24, '#ffffff', '#5a4a2a');
     } else {
+      // Endless / boss runs show the score medal too (B13).
+      drawMedal(mcx, mcy, mr, score);
 
       var rx = px + pw - 76;
       drawText('SCORE', rx, py + 100, 12, '#9a7a3f');
@@ -7934,13 +9902,21 @@ var skins = {
       drawText(String(best), rx, py + 198, 24, '#ffffff', '#5a4a2a');
     }
 
+    var dailyOut = mode === 'daily' && daily.plays >= DAILY_PLAYS;
     var a = 0.55 + 0.45 * Math.sin(time * 5);
-    ctx.globalAlpha = k * a;
-    var retryText = mode === 'story' ? 'THỬ LẠI MÀN NÀY'
-      : (mode === 'daily'
-        ? (daily.plays < DAILY_PLAYS ? 'CHƠI LẠI' : 'HẾT LƯỢT HÔM NAY')
-        : 'TAP TO RETRY');
-    drawText(retryText, W / 2, py + ph - 25, 14, '#ffffff', '#5a4a2a');
+    if (dailyOut) {
+      // Out of daily plays: dim retry, point the player back to the menu (B20).
+      ctx.globalAlpha = k * 0.75;
+      drawText('HẾT LƯỢT — VỀ MENU CHỜ NGÀY MAI', W / 2, py + ph - 25, 10, '#d8ccb0', '#3a2e1a');
+    } else {
+      ctx.globalAlpha = k * a;
+      var retryText = mode === 'story' ? 'THỬ LẠI MÀN NÀY'
+        : (mode === 'daily' ? 'CHƠI LẠI' : 'TAP TO RETRY');
+      ctx.fillStyle = 'rgba(40,24,16,0.55)';
+      rr(W / 2 - 92, py + ph - 39, 184, 26, 13);
+      ctx.fill();
+      drawText(retryText, W / 2, py + ph - 25, 13, '#ffffff', '#5a4a2a');
+    }
 
     ctx.globalAlpha = k;
     var mb = deadMenuRect();
@@ -8074,10 +10050,14 @@ var skins = {
       var stars = storyStars[i] || 0;
       var col = chapterColor(i);
       ctx.fillStyle = unlocked ? 'rgba(255,241,206,0.07)' : 'rgba(255,255,255,0.025)';
+      if (unlocked && i === storyPlayIdx) {
+        var glowA = 0.55 + 0.35 * Math.sin(time * 4);
+        ctx.fillStyle = 'rgba(255,214,110,' + (0.1 * glowA).toFixed(3) + ')';
+      }
       rr(c.x, c.y, c.w, c.h, 8);
       ctx.fill();
       ctx.strokeStyle = unlocked ? col : 'rgba(200,180,130,0.18)';
-      ctx.lineWidth = unlocked ? 1.8 : 1;
+      ctx.lineWidth = (unlocked && i === storyPlayIdx) ? 2.6 : (unlocked ? 1.8 : 1);
       ctx.stroke();
       ctx.fillStyle = col;
       ctx.fillRect(c.x + 1, c.y + 8, 3, c.h - 16);
@@ -8116,6 +10096,16 @@ var skins = {
     }
   }
 
+  function wrapLines(lines, maxW, size) {
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      if (!lines[i]) { out.push(''); continue; }
+      var w = wrapText(tr(lines[i]), maxW, size);
+      for (var k = 0; k < w.length; k++) out.push(w[k]);
+    }
+    return out;
+  }
+
   function storyCardLayout() {
     var c = storyCard;
     if (!c) return null;
@@ -8128,14 +10118,14 @@ var skins = {
     var L = { bx: bx, bw: bw, idx: idx, cfg: cfg, kind: c.kind };
 
     if (c.kind === 'end') {
-      lines = [
+      lines = wrapLines([
         'Chìa khóa đỏ vỡ vụn.',
         'Joe bị kéo vào khoảng không.',
         'O Algo đứng lại dưới đáy hố.',
         'Tiếng thở vẫn còn trong bóng tối.',
         'Bụi bay lên, mang theo sự thật.',
         '— CHỜ PHẦN 3 —'
-      ];
+      ], bw - 36, 10.5);
       bh = 128 + lines.length * 17 + 78;
       L.by = (H - bh) / 2;
       L.bh = bh;
@@ -8145,8 +10135,8 @@ var skins = {
     }
 
     lines = c.kind === 'clear'
-      ? cfg.clear.concat([''], [cfg.note])
-      : cfg.intro;
+      ? wrapLines(cfg.clear.concat([''], [cfg.note]), bw - 36, 10)
+      : wrapLines(cfg.intro, bw - 36, 10.5);
     L.lines = lines;
 
     if (c.kind === 'intro') {
@@ -8546,6 +10536,7 @@ var skins = {
       drawStoryBackground(sceneTheme);
     } else {
       ctx.drawImage(skyLayer, 0, 0, W, H);
+      drawSkyLive();
     }
     ctx.save();
     ctx.translate(sx, sy);
@@ -8604,6 +10595,7 @@ var skins = {
         drawBird(bird.x, bird.y, bird.rot, wing, stunned > 0);
         ctx.restore();
       }
+      for (var rf = 0; rf < hazards.length; rf++) drawRingFront(hazards[rf]);
       if (level && level.boss === 'key') drawGoldenKey();
       if (level && level.boss === 'key') drawBossAttacks();
 
@@ -8723,6 +10715,119 @@ var skins = {
     tone(120, 0.5, 'triangle', 0.09, 45, 'death');
   }
 
+  // --- keys_alert.mp3 voice (single shared HTMLAudioElement) ---
+  var KEYS_MP3_SRC = 'keys_alert.mp3';
+  var keysAudio = null;
+  var keysFadeTimer = null;
+  var keysStopTimer = null;
+  var keysPlaySeq = 0;
+  var keysAlertCount = 0;
+  var bossRoarCount = 0;
+  var lastKeysAlertTag = '';
+  var lastKeysPlaybackRate = 1;
+
+  function ensureKeysAudio() {
+    if (keysAudio) return keysAudio;
+    if (typeof Audio !== 'function') return null;
+    try {
+      var a = new Audio(KEYS_MP3_SRC);
+      a.preload = 'auto';
+      a.loop = false;
+      keysAudio = a;
+    } catch (e) {
+      keysAudio = null;
+    }
+    return keysAudio;
+  }
+
+  function keysAlertTargetVol(tag) {
+    if (volume <= 0) return 0;
+    var grp = (tag === 'caught' || tag === 'boss_shatter') ? 'death' : 'hazard';
+    var mv = (mixer && mixer[grp]) ? mixer[grp].vol : 1;
+    var base = tag === 'rush' ? 0.85 : 1.0;
+    return clamp(base * mv * volume, 0, 1);
+  }
+
+  function sfxBossSub(dur, vol, group) {
+    tone(55, dur || 0.65, 'triangle', vol || 0.14, 35, group || 'hazard');
+    tone(110, (dur || 0.65) * 0.7, 'sawtooth', (vol || 0.14) * 0.35, 52, group || 'hazard');
+  }
+
+  function stopKeysAlert() {
+    keysPlaySeq++;
+    if (keysFadeTimer) { clearInterval(keysFadeTimer); keysFadeTimer = null; }
+    if (keysStopTimer) { clearTimeout(keysStopTimer); keysStopTimer = null; }
+    if (!keysAudio) return;
+    try {
+      keysAudio.pause();
+      keysAudio.currentTime = 0;
+      keysAudio.playbackRate = 1;
+      keysAudio.preservesPitch = true;
+      if ('webkitPreservesPitch' in keysAudio) keysAudio.webkitPreservesPitch = true;
+      if ('mozPreservesPitch' in keysAudio) keysAudio.mozPreservesPitch = true;
+    } catch (e) {}
+  }
+
+  function fadeOutKeysAlert(ms, seq) {
+    if (seq !== undefined && seq !== keysPlaySeq) return;
+    if (!keysAudio || keysAudio.paused) return;
+    if (keysFadeTimer) clearInterval(keysFadeTimer);
+    var steps = Math.max(1, Math.round(ms / 40));
+    var startVol = keysAudio.volume || 0;
+    var n = 0;
+    keysFadeTimer = setInterval(function () {
+      if (seq !== undefined && seq !== keysPlaySeq) { clearInterval(keysFadeTimer); keysFadeTimer = null; return; }
+      n++;
+      var k = Math.max(0, 1 - n / steps);
+      try { keysAudio.volume = startVol * k; } catch (e) {}
+      if (n >= steps) stopKeysAlert();
+    }, 40);
+  }
+
+  function syncKeysAudioVolume() {
+    if (!keysAudio || keysAudio.paused) return;
+    var v = keysAlertTargetVol(lastKeysAlertTag || 'rush');
+    if (v <= 0) stopKeysAlert();
+    else try { keysAudio.volume = v; } catch (e) {}
+  }
+
+  function playKeysAlert(tag, opts) {
+    keysAlertCount++;
+    lastKeysAlertTag = tag || '';
+    var isBoss = !!(opts && opts.bossMode);
+    if (isBoss) bossRoarCount++;
+    var vol = keysAlertTargetVol(tag);
+    if (vol <= 0) return false;
+    if (isBoss) {
+      sfxBossSub(tag === 'boss_shatter' ? 1.15 : 0.8, 0.16, tag === 'boss_shatter' ? 'death' : 'hazard');
+    }
+    var a = ensureKeysAudio();
+    if (!a) return false;
+    stopKeysAlert();
+    var seq = keysPlaySeq;
+    try {
+      var rate = isBoss ? 0.62 : 1.0;
+      lastKeysPlaybackRate = rate;
+      a.playbackRate = rate;
+      a.preservesPitch = !isBoss;
+      if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = !isBoss;
+      if ('mozPreservesPitch' in a) a.mozPreservesPitch = !isBoss;
+      a.volume = vol;
+      a.currentTime = 0;
+      var p = a.play();
+      if (p && typeof p.catch === 'function') p.catch(function () {});
+      if (opts && opts.maxMs > 0) {
+        var fadeMs = opts.fadeMs || 450;
+        keysStopTimer = setTimeout(function () {
+          fadeOutKeysAlert(fadeMs, seq);
+        }, Math.max(0, opts.maxMs - fadeMs));
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function sfxCoin() {
     tone(980, 0.05, 'triangle', 0.022, null, 'reward');
     setTimeout(function () { tone(1470, 0.07, 'triangle', 0.02, null, 'reward'); }, 50);
@@ -8760,6 +10865,7 @@ var skins = {
   function setVolumeFromX(lx, s) {
     volume = clamp((lx - s.x) / s.w, 0, 1);
     saveVolume();
+    syncKeysAudioVolume();
   }
 
   function sliderHit(lx, ly) {
@@ -8775,14 +10881,15 @@ var skins = {
 
   function handleTap(cssX, cssY) {
     ensureAudio();
+    ensureKeysAudio();
 
     var lx = typeof cssX === 'number' ? cssX / S : null;
     var ly = typeof cssY === 'number' ? cssY / S : null;
 
     if (panel === 'language') {
       if (lx === null) return;
-      var LL = languagePanelLayout();
-      if (inRect(lx, ly, LL.close)) { panel = langReturn; return; }
+      var langL = languagePanelLayout();
+      if (inRect(lx, ly, langL.close)) { panel = langReturn; return; }
       var rows = languageRows();
       for (var lri = 0; lri < rows.length; lri++) {
         if (inRect(lx, ly, rows[lri])) {
@@ -8815,11 +10922,11 @@ var skins = {
 
     if (panel === 'levels') {
       if (lx === null) return;
-      var LL = levelSelectLayout();
-      if (inRect(lx, ly, LL.close)) { panel = null; return; }
-      if (!inRect(lx, ly, LL.view)) return;
-      for (var li = 0; li < LL.cells.length; li++) {
-        var lc = LL.cells[li];
+      var lvlL = levelSelectLayout();
+      if (inRect(lx, ly, lvlL.close)) { panel = null; return; }
+      if (!inRect(lx, ly, lvlL.view)) return;
+      for (var li = 0; li < lvlL.cells.length; li++) {
+        var lc = lvlL.cells[li];
         if (!inRect(lx, ly, lc)) continue;
         if (lc.idx > storyLevelIdx) {
           showToast('MÀN ĐÃ KHOÁ', '#ff9a86');
@@ -8908,7 +11015,7 @@ var skins = {
       if (sliderHit(lx, ly)) return;
       if (inRect(lx, ly, SL.close)) { prePausePanel = null; panel = null; return; }
       if (inRect(lx, ly, SL.lang)) { langReturn = 'settings'; langScroll = 0; panel = 'language'; return; }
-      if (inRect(lx, ly, SL.sounds)) { if (panel === 'pause') prePausePanel = true; else prePausePanel = false; panel = 'mixer'; return; }
+      if (inRect(lx, ly, SL.sounds)) { prePausePanel = false; panel = 'mixer'; return; }
       if (inRect(lx, ly, SL.exit)) {
         if (time - exitArmedAt < 2.5) { exitGame(); return; }
         exitArmedAt = time;
@@ -8944,8 +11051,32 @@ var skins = {
     if (panel === 'skins') {
       if (lx === null) return;
       if (infoFor) { infoFor = null; return; }
+      if (confirmSkin) {
+        var CL = skinConfirmLayout();
+        if (inRect(lx, ly, CL.cancel)) {
+          confirmSkin = null;
+          return;
+        }
+        if (inRect(lx, ly, CL.buy)) {
+          var target = confirmSkin;
+          confirmSkin = null;
+          if (coins < (SKIN_PRICES[target] || 0)) {
+            showToast('THIẾU XU', '#ff9a86');
+            return;
+          }
+          if (buySkin(target)) {
+            panel = null;
+          }
+          return;
+        }
+        // Tapping outside the card counts as Cancel (never spends coins).
+        if (!inRect(lx, ly, { x: CL.px, y: CL.py, w: CL.pw, h: CL.ph })) {
+          confirmSkin = null;
+        }
+        return;
+      }
       var L = skinPanelLayout();
-      if (inRect(lx, ly, L.close)) { panel = null; infoFor = null; return; }
+      if (inRect(lx, ly, L.close)) { panel = null; infoFor = null; confirmSkin = null; return; }
       for (var i = 0; i < L.entries.length; i++) {
         var e = L.entries[i];
         if (SKIN_INFO[e.key] && inRect(lx, ly, skinInfoRect(e))) {
@@ -8953,13 +11084,24 @@ var skins = {
           return;
         }
         if (inRect(lx, ly, e)) {
-          if (buySkin(e.key)) panel = null;
+          if (owned[e.key]) {
+            selectSkin(e.key);
+            panel = null;
+          } else {
+            var price = SKIN_PRICES[e.key] || 0;
+            if (coins < price) {
+              showToast('THIẾU XU', '#ff9a86');
+            } else {
+              confirmSkin = e.key;
+            }
+          }
           return;
         }
       }
       if (lx < L.px || lx > L.px + L.pw || ly < L.py || ly > L.py + L.ph) {
         panel = null;
         infoFor = null;
+        confirmSkin = null;
       }
       return;
     }
@@ -9008,6 +11150,7 @@ var skins = {
         if (inRect(lx, ly, pauseRect())) {
           panel = 'pause';
           sliderActive = false;
+          stopKeysAlert();
           return;
         }
         if (level && level.boss === 'jaw' && inRect(lx, ly, brakeRect())) {
@@ -9059,6 +11202,13 @@ var skins = {
       levelDrag = { x: t.clientX, y: t.clientY, start: levelScroll, moved: false };
       return;
     }
+    if (state === 'play' && !panel && level && level.boss === 'jaw' &&
+        inRect(t.clientX / S, t.clientY / S, brakeRect())) {
+      brakeTouchId = t.identifier;
+      brakeHeld = true;
+      brakePulseUntil = time + 0.25;
+      return;
+    }
     handleTap(t.clientX, t.clientY);
   }, { passive: false });
 
@@ -9087,8 +11237,21 @@ var skins = {
     setVolumeFromX(t.clientX / S, s);
   }, { passive: false });
 
-  canvas.addEventListener('touchend', function () {
-    brakeHeld = false;
+  canvas.addEventListener('touchend', function (e) {
+    if (!e || !e.changedTouches) {
+      brakeHeld = false;
+      brakeTouchId = null;
+    } else if (brakeTouchId !== null) {
+      for (var ti = 0; ti < e.changedTouches.length; ti++) {
+        if (e.changedTouches[ti].identifier === brakeTouchId) {
+          brakeHeld = false;
+          brakeTouchId = null;
+          break;
+        }
+      }
+    } else {
+      brakeHeld = false;
+    }
     if (panel === 'language' && langDrag) {
       var d = langDrag;
       langDrag = null;
@@ -9104,6 +11267,7 @@ var skins = {
     if (sliderActive) {
       sliderActive = false;
       saveVolume();
+      sliderReleaseTone();
     }
   });
 
@@ -9137,9 +11301,11 @@ var skins = {
 
   canvas.addEventListener('mouseup', function () {
     brakeHeld = false;
+    brakeTouchId = null;
     if (sliderActive) {
       sliderActive = false;
       saveVolume();
+      sliderReleaseTone();
     }
   });
 
@@ -9148,13 +11314,42 @@ var skins = {
   // A cancelled touch (call, notification) must not leave the brake stuck on.
   canvas.addEventListener('touchcancel', function () {
     brakeHeld = false;
+    brakeTouchId = null;
+    brakeKeyHeld = false;
   });
 
   window.addEventListener('keydown', function (e) {
+    if (e.key === 'Shift' || e.key === 'ArrowDown') {
+      if (state === 'play' && !panel && level && level.boss === 'jaw') {
+        e.preventDefault();
+        brakeKeyHeld = true;
+        brakeHeld = true;
+        brakePulseUntil = time + 0.25;
+        return;
+      }
+    }
     if (e.repeat) return;
+    if (e.key === 'Escape' || e.key === 'Esc') {
+      if (panel === 'skins') {
+        if (confirmSkin) confirmSkin = null;
+        else if (infoFor) infoFor = null;
+        else { panel = null; }
+        return;
+      }
+      if (panel === 'mixer') { panel = prePausePanel ? 'pause' : 'settings'; prePausePanel = null; return; }
+      if (panel === 'language') { panel = langReturn || 'settings'; return; }
+      if (panel) { panel = null; return; }
+      return;
+    }
     if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'Enter') {
       e.preventDefault();
       handleTap();
+    }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (e.key === 'Shift' || e.key === 'ArrowDown') {
+      brakeKeyHeld = false;
+      if (brakeTouchId === null) brakeHeld = false;
     }
   });
 
@@ -9162,12 +11357,15 @@ var skins = {
     paused = document.hidden;
     last = 0;
     brakeHeld = false;
+    brakeTouchId = null;
+    brakeKeyHeld = false;
     // Leaving the app mid-run freezes the game and shows the pause menu,
     // so the bird is not lost while the player is away.
     if (document.hidden && state === 'play' && panel === null) {
       panel = 'pause';
       sliderActive = false;
     }
+    if (document.hidden) stopKeysAlert();
   });
 
   window.addEventListener('resize', resize);
@@ -9181,7 +11379,7 @@ var skins = {
     if (dt > 0.1) dt = 0.1;
     if (dt < 0) dt = 0;
 
-    if (panel === 'pause' || panel === 'levels' || panel === 'story' || panel === 'journal' || panel === 'language' || panel === 'daily') {
+    if (panel === 'pause' || panel === 'levels' || panel === 'story' || panel === 'journal' || panel === 'language' || panel === 'daily' || panel === 'skins' || panel === 'settings' || panel === 'mixer') {
       render();
       return;
     }

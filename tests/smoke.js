@@ -138,6 +138,18 @@ js = js.slice(0, cut) +
   ' setPerkFlags: function(){robotShieldUsed = false; phoenixRevived = false;},' +
   ' hitPipe: hitPipe,' +
   ' grantPower: grantPower,' +
+  ' redThingPos: redThingPos,' +
+  ' redThingEyes: redThingEyes,' +
+  ' bossEmberSpec: bossEmberSpec,' +
+  ' bossRainSpec: bossRainSpec,' +
+  ' bossTentacleSpec: bossTentacleSpec,' +
+  ' bossBeamSpec: bossBeamSpec,' +
+  ' bossPullSpec: bossPullSpec,' +
+  ' bossWaveSpec: bossWaveSpec,' +
+  ' setPullUntil: function(v){bossPullUntil = v;},' +
+  ' setBossSkill: function(v){bossSkill = v;},' +
+  ' resetBossBag: function(){bossSkillBag = []; bossLastSkill = \'\';},' +
+  ' setShield: function(v){shield = !!v;},' +
   ' endStunPower: endStunPower,' +
   ' resetProgress: resetProgress,' +
   ' spawnHazard: maybeSpawnHazard,' +
@@ -151,7 +163,21 @@ js = js.slice(0, cut) +
   ' setGhost: function(v){ghostUntil = v;},' +
   ' setRocket: function(v){rocketShots = v;},' +
   ' setWhaleCd: function(v){whaleCdUntil = v;},' +
-  ' setSkin: function(v){skin = v;}' +
+  ' setSkin: function(v){skin = v;},' +
+  ' setVolume: function(v){volume = clamp(v, 0, 1);},' +
+  ' get confirmSkin(){return confirmSkin;},' +
+  ' get skinConfirmLayout(){return skinConfirmLayout();},' +
+  ' get keysAlertCount(){return keysAlertCount;},' +
+  ' get bossRoarCount(){return bossRoarCount;},' +
+  ' get lastKeysAlertTag(){return lastKeysAlertTag;},' +
+  ' get lastKeysPlaybackRate(){return lastKeysPlaybackRate;},' +
+  ' get keysEntered(){return keysEntered;},' +
+  ' get ringCombo(){return ringCombo;},' +
+  ' get brakeEnergy(){return brakeEnergy;},' +
+  ' get brakeTouchId(){return brakeTouchId;},' +
+  ' stopKeysAlert: stopKeysAlert,' +
+  ' startGame: startGame,' +
+  ' bossShatter: bossShatter' +
   '};\n' + js.slice(cut);
 const listeners = {};
 const gradient = { addColorStop() {} };
@@ -185,6 +211,24 @@ const canvas = {
 };
 
 const raf = [];
+const audioCalls = [];
+function FakeAudio(src) {
+  this.src = src;
+  this.volume = 1;
+  this.currentTime = 0;
+  this.paused = true;
+  this.playbackRate = 1;
+  this.preservesPitch = true;
+  this.play = () => {
+    this.paused = false;
+    audioCalls.push({ op: 'play', src, vol: this.volume, rate: this.playbackRate, pitch: this.preservesPitch });
+    return Promise.resolve();
+  };
+  this.pause = () => {
+    this.paused = true;
+    audioCalls.push({ op: 'pause', src });
+  };
+}
 const store = { 'flappy.skin.v1': 'retro', 'flappy.coins.v1': '500' };
 const win = {
   innerWidth: 360,
@@ -193,12 +237,20 @@ const win = {
   addEventListener: (name, fn) => { listeners[name] = fn; },
   requestAnimationFrame: (cb) => { raf.push(cb); },
   setTimeout,
+  clearTimeout,
+  setInterval,
+  clearInterval,
+  Audio: FakeAudio,
   AudioContext: undefined,
   webkitAudioContext: undefined
 };
 
 const sandbox = {
   window: win,
+  Audio: FakeAudio,
+  setInterval,
+  clearInterval,
+  clearTimeout,
   document: {
     hidden: false,
     getElementById: () => canvas,
@@ -366,8 +418,21 @@ assert(dbg.skin === 'default', 'locked skin cannot be selected');
 assert(drawn.indexOf('THIẾU XU') !== -1, 'missing coins toast is drawn');
 
 dbg.setCoins(500);
+drawn.length = 0;
 tap((skinEntries[2].x + skinEntries[2].w / 2) * dbg.S, (skinEntries[2].y + skinEntries[2].h / 2) * dbg.S);
 frame();
+assert(dbg.panel === 'skins' && dbg.confirmSkin === skinEntries[2].key, 'tapping an unowned skin opens the confirm popup');
+assert(dbg.coins === 500, 'opening the confirm popup does not charge coins');
+assert(drawn.indexOf('XÁC NHẬN MUA') !== -1 && drawn.indexOf('462') !== -1, 'confirm popup shows the price and resulting balance');
+tapRect(dbg.skinConfirmLayout.cancel);
+frame();
+assert(dbg.confirmSkin === null && dbg.panel === 'skins', 'cancel closes the confirm popup');
+assert(dbg.coins === 500 && dbg.skin === 'default' && !dbg.owned[skinEntries[2].key], 'cancel leaves coins, skin and ownership untouched');
+tap((skinEntries[2].x + skinEntries[2].w / 2) * dbg.S, (skinEntries[2].y + skinEntries[2].h / 2) * dbg.S);
+frame();
+tapRect(dbg.skinConfirmLayout.buy);
+frame();
+assert(dbg.confirmSkin === null, 'buy closes the confirm popup');
 assert(dbg.skin === skinEntries[2].key, 'buying a skin applies it');
 assert(dbg.coins === 462, 'skin price is deducted');
 assert(store['flappy.skin.v1'] === skinEntries[2].key, 'skin choice is saved');
@@ -1481,7 +1546,7 @@ dbg.setSkin('default');
 dbg.setStoryDiff('normal');
 storyFresh(26);
 assert(dbg.level.boss === 'rings' && dbg.level.hazards.length >= 8 &&
-  dbg.level.hazards.filter(t => t === 'ring').length === 1,
+  dbg.level.hazards.filter(t => t === 'ring').length >= 3,
   'level 27 keeps steel rings rare');
 dbg.hazards.length = 0;
 drawn.length = 0;
@@ -1491,17 +1556,29 @@ assert(!drawn.some(s => s.indexOf('KHÓA') !== -1),
 dbg.hazards.length = 0;
 dbg.setInvincible(0);
 dbg.setStun(0);
-dbg.hazards.push({ type: 'ring', x: dbg.bird.x + 40, y: dbg.bird.y, r: 40, spin: 0, t: 0 });
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x, y: dbg.bird.y - 40, r: 40, rx: 18, spin: 0, t: 0 });
 frame();
-assert(dbg.state === 'dead' && dbg.deathReason === 'caught', 'a steel ring kills in one touch');
+assert(dbg.state === 'dead' && dbg.deathReason === 'lethal', 'a steel ring rim kills in one touch');
 recoverDead();
 assert(dbg.state === 'ready', 'the death menu returns to the title');
+
+// Threading dead-centre is safe and builds the ring combo.
 storyFresh(26);
+dbg.hazards.length = 0;
+dbg.setInvincible(0);
+dbg.setStun(0);
+const rcBefore = dbg.ringCombo;
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x, y: dbg.bird.y, r: 42, rx: 18, spin: 0, threaded: false, t: 0 });
+frame();
+assert(dbg.state === 'play' && dbg.ringCombo >= rcBefore + 1,
+  'threading the ring centre is safe and raises ring combo');
+
+storyRestart(26);
 dbg.grantPower('shield');
 dbg.hazards.length = 0;
 dbg.setInvincible(0);
 dbg.setStun(0);
-dbg.hazards.push({ type: 'ring', x: dbg.bird.x + 40, y: dbg.bird.y, r: 40, spin: 0, t: 0 });
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x, y: dbg.bird.y - 40, r: 40, rx: 18, spin: 0, t: 0 });
 frame();
 assert(dbg.state === 'play' && dbg.shield === false,
   'the magnetic shield soaks one steel ring hit');
@@ -1512,15 +1589,15 @@ storyRestart(26);
 dbg.hazards.length = 0;
 dbg.setInvincible(0);
 dbg.setStun(0);
-dbg.hazards.push({ type: 'ring', x: dbg.bird.x + 40, y: dbg.bird.y, r: 40, spin: 0, t: 0 });
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x, y: dbg.bird.y - 40, r: 40, rx: 18, spin: 0, t: 0 });
 frame();
 assert(dbg.state === 'play' && dbg.phoenixRevived, 'the phoenix skin survives one ring hit');
 dbg.setInvincible(0);
 dbg.setStun(0);
 dbg.hazards.length = 0;
-dbg.hazards.push({ type: 'ring', x: dbg.bird.x + 40, y: dbg.bird.y, r: 40, spin: 0, t: 0 });
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x, y: dbg.bird.y - 40, r: 40, rx: 18, spin: 0, t: 0 });
 frame();
-assert(dbg.state === 'dead', 'a second ring hit kills the phoenix');
+assert(dbg.state === 'dead' && dbg.deathReason === 'lethal', 'a second ring hit kills the phoenix');
 recoverDead();
 dbg.setSkin('default');
 
@@ -1529,7 +1606,7 @@ storyFresh(27);
 assert(dbg.level.boss === 'jaw', 'level 28 loads the jaw boss');
 assert(dbg.level.speed < 1.12 * 1.3, 'the jaw level slows the world below level 27');
 assert(dbg.level.hazards.length >= 8 &&
-  dbg.level.hazards.filter(t => t === 'jaw').length === 1,
+  dbg.level.hazards.filter(t => t === 'jaw').length >= 3,
   'iron jaws are rare');
 dbg.hazards.length = 0;
 dbg.setInvincible(1e9);
@@ -1555,11 +1632,24 @@ assert(Math.abs(dbg.hazards[0].x - hx0) < 0.01,
 dbg.hazards.length = 0;
 listeners.touchend({ preventDefault() {} });
 assert(!dbg.brakeHeld, 'releasing PHANH lets the bird fly on');
+
+// Multi-touch: only the finger that pressed PHANH releases it; Shift also brakes.
+listeners.touchstart({ preventDefault() {}, changedTouches: [{ identifier: 1, clientX: (bRect.x + bRect.w / 2) * dbg.S, clientY: (bRect.y + bRect.h / 2) * dbg.S }] });
+assert(dbg.brakeHeld && dbg.brakeTouchId === 1, 'finger 1 engages the brake and owns it');
+listeners.touchend({ preventDefault() {}, changedTouches: [{ identifier: 2 }] });
+assert(dbg.brakeHeld && dbg.brakeTouchId === 1, 'lifting another finger keeps the brake held');
+listeners.touchend({ preventDefault() {}, changedTouches: [{ identifier: 1 }] });
+assert(!dbg.brakeHeld && dbg.brakeTouchId === null, 'lifting finger 1 releases the brake');
+listeners.keydown({ key: 'Shift', preventDefault() {} });
+assert(dbg.brakeHeld, 'holding Shift engages the brake');
+listeners.keyup({ key: 'Shift' });
+assert(!dbg.brakeHeld, 'releasing Shift lets the bird fly on');
+
 dbg.setInvincible(0);
 dbg.setStun(0);
 dbg.hazards.push({ type: 'jaw', x: dbg.bird.x, y: dbg.bird.y, r: 58, spin: 0, t: 1.0 });
 frame();
-assert(dbg.state === 'dead' && dbg.deathReason === 'caught', 'a big iron jaw kills in one bite');
+assert(dbg.state === 'dead' && dbg.deathReason === 'lethal', 'a big iron jaw kills in one bite');
 recoverDead();
 
 // Level select: 30 levels overflow the panel, so the grid scrolls.
@@ -1590,16 +1680,48 @@ assert(dbg.level.name === 'Chìa Khóa Đỏ' && dbg.level.boss === 'key' && dbg
   'the final level loads the Red Key boss');
 assert(dbg.bossMaxHP === 8 && dbg.bossHP === 8, 'the boss starts with 8 HP on normal');
 assert(dbg.staminaMax === 15, 'the final boss gives 15 stamina on normal');
-assert(Math.abs(dbg.bossKeyWait - 40) < 0.5, 'the golden key drops after 40s on normal');
+assert(Math.abs(dbg.bossKeyWait - 24) < 0.5, 'the golden key drops after 24s on normal');
+const normalSpecs = {
+  ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
+  beam: dbg.bossBeamSpec(), pull: dbg.bossPullSpec(), wave: dbg.bossWaveSpec()
+};
 dbg.setStoryDiff('easy');
 storyRestart(29);
-assert(dbg.bossMaxHP === 5 && Math.abs(dbg.bossKeyWait - 30) < 0.5,
+assert(dbg.bossMaxHP === 5 && Math.abs(dbg.bossKeyWait - 18) < 0.5,
   'easy drops the key sooner and needs fewer hits');
 assert(dbg.staminaMax === 10, 'the final boss gives 10 stamina on easy');
+const easySpecs = {
+  ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
+  beam: dbg.bossBeamSpec(), pull: dbg.bossPullSpec(), wave: dbg.bossWaveSpec()
+};
+assert(easySpecs.rain.waves < normalSpecs.rain.waves &&
+  easySpecs.tentacle.count < normalSpecs.tentacle.count &&
+  easySpecs.beam.shots < normalSpecs.beam.shots &&
+  easySpecs.wave.rings < normalSpecs.wave.rings &&
+  easySpecs.ember.dur < normalSpecs.ember.dur &&
+  easySpecs.pull.dur < normalSpecs.pull.dur,
+  'every boss skill is lighter on easy');
 dbg.setStoryDiff('hard');
 storyRestart(29);
-assert(dbg.bossMaxHP === 10 && Math.abs(dbg.bossKeyWait - 55) < 0.5,
+assert(dbg.bossMaxHP === 10 && Math.abs(dbg.bossKeyWait - 30) < 0.5,
   'hard has the most HP and the longest key wait');
+assert(dbg.staminaMax === 20, 'the final boss gives 20 stamina on hard');
+const hardSpecs = {
+  ember: dbg.bossEmberSpec(), rain: dbg.bossRainSpec(), tentacle: dbg.bossTentacleSpec(),
+  beam: dbg.bossBeamSpec(), pull: dbg.bossPullSpec(), wave: dbg.bossWaveSpec()
+};
+assert(hardSpecs.rain.waves > normalSpecs.rain.waves &&
+  hardSpecs.tentacle.count > normalSpecs.tentacle.count &&
+  hardSpecs.beam.shots > normalSpecs.beam.shots &&
+  hardSpecs.wave.rings > normalSpecs.wave.rings &&
+  hardSpecs.ember.dur > normalSpecs.ember.dur &&
+  hardSpecs.ember.gap < normalSpecs.ember.gap &&
+  hardSpecs.pull.dur > normalSpecs.pull.dur &&
+  hardSpecs.tentacle.gap < normalSpecs.tentacle.gap &&
+  hardSpecs.rain.waveGap < normalSpecs.rain.waveGap &&
+  hardSpecs.tentacle.vx < normalSpecs.tentacle.vx &&
+  hardSpecs.wave.speed > normalSpecs.wave.speed,
+  'every boss skill scales up with difficulty');
 assert(dbg.staminaMax === 20, 'the final boss gives 20 stamina on hard');
 dbg.setStoryDiff('normal');
 storyRestart(29);
@@ -1627,7 +1749,7 @@ assert(!drawn.some(s => s.indexOf('HIỂM HỌA') !== -1),
   'the hazard counter is hidden on the boss level');
 // The boss opens with a telegraphed skill of its own, cycling all six.
 const skillKinds = new Set();
-for (let i = 0; i < 3000 && skillKinds.size < 6; i++) {
+for (let i = 0; i < 6500 && skillKinds.size < 6; i++) {
   dbg.bird.y = 200;
   dbg.setInvincible(1e9);
   frame();
@@ -1635,17 +1757,29 @@ for (let i = 0; i < 3000 && skillKinds.size < 6; i++) {
 }
 assert(skillKinds.size === 6, 'the boss cycles all six skills (got ' +
   Array.from(skillKinds).join(',') + ')');
-dbg.setBossSkillAt(0);
-// Skill fairness: rain keeps a corridor, the beam locks its aim, and the
+// Skill fairness: slanted rain lanes cross the bird column while keeping a
+// safe gap, the beam fires from both eyes across the screen, and the
 // shockwave gap crosses the bird's column at a reachable height.
-const bossMouth = { x: dbg.W - 54, y: dbg.FLOOR - 168 };
+dbg.setBossSkillAt(1e9);
 dbg.bird.x = dbg.W * 0.42;
 dbg.bird.y = 240;
 dbg.setBossSkillCycle(1);
 dbg.beginBossSkill();
-assert(dbg.bossSkill.kind === 'rain' &&
-  dbg.bossSkill.cols.every(c => Math.abs(c - dbg.bird.x) >= 50),
-  'the fire rain always leaves a corridor around the bird');
+const rainDrops = dbg.bossSkill.drops;
+const rainSafeY = dbg.bossSkill.safeYs[0];
+const rainGapHalf = dbg.bossSkill.spec.gapHalf;
+assert(dbg.bossSkill.kind === 'rain' && rainDrops.length >= 4 &&
+  rainDrops.every(d => d.vx < 0 && d.vy > 0 && d.yc >= 5 && d.yc <= dbg.FLOOR &&
+    Math.abs(d.yc - rainSafeY) >= rainGapHalf),
+  'fire rain falls in slanted lanes while leaving a safe gap');
+assert(dbg.bossSkill.waveDrops.length === dbg.bossSkill.spec.waves &&
+  dbg.bossSkill.waveDrops.every((ds, wi) => ds.length >= 4 &&
+    ds.every(d => Math.abs(d.yc - dbg.bossSkill.safeYs[wi]) >= rainGapHalf)),
+  'every rain wave keeps its own safe gap');
+assert(dbg.bossSkill.safeYs.every((y, yi) => yi === 0 ||
+    Math.abs(y - dbg.bossSkill.safeYs[yi - 1]) <= dbg.bossSkill.spec.shift + 1e-9),
+  'successive rain gaps stay within reachable flapping distance');
+dbg.setBossSkill(null);
 dbg.setBossSkillCycle(3);
 dbg.beginBossSkill();
 const lockedAimY = dbg.bossSkill.aim.y;
@@ -1653,10 +1787,20 @@ assert(dbg.bossSkill.kind === 'beam' && lockedAimY === dbg.bird.y,
   'the eye beam locks its aim when the telegraph starts');
 dbg.bird.y = 120;
 assert(dbg.bossSkill.aim.y === lockedAimY, 'moving after the telegraph dodges the beam');
+const fireEyes = dbg.redThingEyes();
+dbg.fireBossSkill();
+const beams = dbg.bossFx.filter(f => f.kind === 'beam');
+assert(beams.length === 2 && beams.every(b => b.x2 <= 0),
+  'the eye beam fires from both eyes across the screen');
+assert(beams.every((b, i) => Math.abs(b.x1 - fireEyes[i].x) < 1 &&
+    Math.abs(b.y1 - fireEyes[i].y) < 1),
+  'the eye beam starts at the boss eyes');
+dbg.bossFx.length = 0;
 dbg.setBossSkillCycle(5);
+const wavePos = dbg.redThingPos();
 dbg.beginBossSkill();
 assert(dbg.bossSkill.kind === 'wave' && dbg.bossSkill.aimY >= 110 &&
-  Math.abs(dbg.bossSkill.gap - Math.atan2(dbg.bossSkill.aimY - bossMouth.y, dbg.bird.x - bossMouth.x)) < 1e-6,
+  Math.abs(dbg.bossSkill.gap - Math.atan2(dbg.bossSkill.aimY - wavePos.y, dbg.bird.x - wavePos.x)) < 1e-6,
   'the shockwave gap crosses the bird column at a reachable height');
 dbg.setBossSkillAt(0);
 // Arms of the same volley still arrive one at a time, never as a wall.
@@ -1664,9 +1808,121 @@ dbg.setBossSkillCycle(2);
 dbg.beginBossSkill();
 dbg.fireBossSkill();
 const arms = dbg.bossFx.filter(f => f.kind === 'tentacle');
-assert(arms.length === 2 && arms[1].delay > 0,
-  'tentacles sweep one after another');
+assert(arms.length === 5 && arms[0].delay === 0 &&
+  arms.every((a, i) => a.vx < -200 && a.y >= 90 && a.y <= dbg.FLOOR - 75 &&
+    (i === 0 || (a.delay > 0.2 && a.delay > arms[i - 1].delay)) &&
+    (i === 0 || Math.abs(a.y - arms[i - 1].y) >= 62)),
+  'tentacles lash from random heights one after another ' + JSON.stringify({n: arms.length, a: arms.map(x => ({y: Math.round(x.y), d: +x.delay.toFixed(2), vx: x.vx}))}));
+assert(dbg.bossSkill.dur > 3, 'the tentacle volley runs long enough for every arm');
+// Ember barrage: several shots in a row, each shot a spread of embers.
 dbg.bossFx.length = 0;
+dbg.setBossSkillCycle(0);
+dbg.beginBossSkill();
+const emberSpec = dbg.bossSkill.spec;
+assert(dbg.bossSkill.kind === 'ember' && emberSpec.dur > 2 && emberSpec.gap < 0.5 &&
+  emberSpec.dur / emberSpec.gap >= 5,
+  'the ember barrage keeps firing for many shots');
+dbg.fireBossSkill();
+dbg.setBossSkillAt(1e9);
+const firstEmbers = dbg.bossFx.filter(f => f.kind === 'ember').length;
+const shotAt = dbg.bossSkill.nextShotAt;
+for (let i = 0; i < 90 && dbg.bossFx.filter(f => f.kind === 'ember').length <= firstEmbers; i++) {
+  dbg.setBossSkillAt(1e9);
+  dbg.bird.y = 200;
+  dbg.bird.vy = 0;
+  frame();
+}
+const allEmbers = dbg.bossFx.filter(f => f.kind === 'ember').length;
+assert(firstEmbers >= 1 && allEmbers > firstEmbers,
+  'the ember barrage fires a second volley (first=' + firstEmbers + ', now=' + allEmbers + ')');
+// Shuffle bag: every batch of six picks contains all six skills, and no
+// skill ever repeats right after itself, even across bag boundaries.
+dbg.resetBossBag();
+dbg.setBossSkillCycle(-1);
+const bagPicks = [];
+for (let i = 0; i < 18; i++) {
+  dbg.beginBossSkill();
+  bagPicks.push(dbg.bossSkill.kind);
+}
+let bagOk = true;
+for (let i = 0; i < bagPicks.length; i++) {
+  if (i > 0 && bagPicks[i] === bagPicks[i - 1]) bagOk = false;
+  if (i % 6 === 5) {
+    const chunk = new Set(bagPicks.slice(i - 5, i + 1));
+    if (chunk.size !== 6) bagOk = false;
+  }
+}
+assert(bagOk, 'boss skills come from a shuffle bag (' + bagPicks.join(',') + ')');
+dbg.bossFx.length = 0;
+// Tentacle hitbox matches the drawn arm, not an invisible tail.
+dbg.setBossSkill(null);
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.setGhost(0);
+dbg.setShield(false);
+dbg.bird.y = 300;
+dbg.bird.vy = 0;
+let guardStam = dbg.stamina;
+dbg.bossFx.push({ kind: 'tentacle', x: dbg.bird.x + 130, y: dbg.bird.y, vx: 0, t: 0.2, delay: 0 });
+frame();
+assert(dbg.stamina === guardStam && dbg.stunned === 0,
+  'a tentacle misses the bird just ahead of its claw');
+dbg.bird.y = 300;
+dbg.bird.vy = 0;
+dbg.bossFx.length = 0;
+dbg.bossFx.push({ kind: 'tentacle', x: dbg.bird.x + 49, y: dbg.bird.y, vx: 0, t: 0.2, delay: 0 });
+frame();
+assert(dbg.stamina === guardStam - 1, 'the drawn tentacle arm still hits the bird');
+guardStam = dbg.stamina;
+// Ghost power lets the bird pass through boss attacks untouched.
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.bossFx.length = 0;
+dbg.bird.y = 300;
+dbg.bird.vy = 0;
+dbg.grantPower('ghost');
+dbg.setBossSkillCycle(3);
+dbg.beginBossSkill();
+dbg.fireBossSkill();
+for (let i = 0; i < 3; i++) { dbg.bird.vy = 0; frame(); }
+assert(dbg.stamina === guardStam && dbg.stunned === 0,
+  'the ghost power ignores boss skill damage');
+dbg.setGhost(0);
+dbg.setBossSkill(null);
+dbg.bossFx.length = 0;
+// Pull drags a bird below the mouth upward, even against gravity.
+dbg.setInvincible(1e9);
+dbg.setStun(0);
+dbg.bird.y = 580;
+dbg.bird.vy = 0;
+dbg.setBossSkillCycle(4);
+dbg.beginBossSkill();
+dbg.fireBossSkill();
+for (let i = 0; i < 30; i++) frame();
+assert(dbg.state === 'play' && dbg.bird.y < 580,
+  'the boss pull drags the bird upward toward its mouth (y=' + dbg.bird.y.toFixed(1) + ')');
+dbg.setPullUntil(0);
+dbg.setBossSkill(null);
+dbg.setStun(0);
+dbg.bird.y = 240;
+dbg.bird.vy = 0;
+// The final boss only drops powers that work during the fight.
+const allowedBossPowers = ['shield', 'magnet', 'x2', 'mini', 'ghost'];
+let bossPowerDrops = 0;
+for (let i = 0; i < 200; i++) {
+  dbg.powerups.length = 0;
+  dbg.spawnPowerup(500, 300);
+  if (dbg.powerups.length) {
+    bossPowerDrops++;
+    assert(allowedBossPowers.includes(dbg.powerups[0].kind),
+      'boss 30 only drops useful powerups (got ' + dbg.powerups[0].kind + ')');
+  }
+}
+assert(bossPowerDrops > 0, 'powerups still drop on the final boss');
+dbg.powerups.length = 0;
+dbg.bossFx.length = 0;
+dbg.setInvincible(1e9);
+dbg.setBossSkillAt(0);
 // Key drop, pickup, keyholes, strike.
 dbg.bird.x = 80;
 dbg.bird.y = 200;
@@ -1714,6 +1970,8 @@ for (let i = 0; i < 1400 && dbg.bossKey; i++) {
 }
 assert(!dbg.bossKey && !dbg.bossKeyholes.length,
   'keyholes drifting off screen make the held key vanish');
+assert(Math.abs(dbg.bossKeyWait - 14) < 0.5,
+  'missing the keyholes retries sooner than a full key cycle');
 dbg.setInvincible(1e9);
 // Fly the loop until the boss is out of HP, then the shatter leads to the outro.
 let guard = 0;
@@ -1856,5 +2114,130 @@ dbg.setStoryLevel(19);
 dbg.migrateStoryEnd();
 assert(!dbg.storyEnded, 'a Part 1 completion reopens the extended story');
 assert(dbg.storyLevelIdx === 20, 'the migration unlocks the first Part 2 level');
+
+// --- MP3 keys voice, lethal hazards, stun gift and narrow-screen HUD ---
+// (a) Endless intro rush plays keys_alert.mp3.
+dbg.setMode('endless');
+dbg.setStoryDiff('normal');
+dbg.startGame();
+frame();
+dbg.setInvincible(1e9);
+audioCalls.length = 0;
+for (let i = 0; i < 400 && !dbg.introDone && dbg.state === 'play'; i++) {
+  if (dbg.bird.y > 300) tap();
+  frame();
+}
+assert(dbg.introDone && dbg.keysEntered === true, 'endless intro finishes and the keys arrive');
+assert(dbg.lastKeysAlertTag === 'rush', 'keys arrival uses the rush tag');
+assert(audioCalls.some(c => c.op === 'play' && c.src === 'keys_alert.mp3'), 'keys arrival plays keys_alert.mp3');
+
+// (b) Levels without keys never play the keys MP3.
+dbg.setMode('story');
+dbg.setStoryDiff('normal');
+dbg.setStoryLevel(0);
+dbg.startGame();
+frame();
+dbg.setInvincible(1e9);
+audioCalls.length = 0;
+const beforeNoKeys = dbg.keysAlertCount;
+for (let i = 0; i < 400 && !dbg.introDone && dbg.state === 'play'; i++) {
+  if (dbg.bird.y > 300) tap();
+  frame();
+}
+assert(dbg.introDone, 'story level 1 intro finishes');
+assert(dbg.keysAlertCount === beforeNoKeys, 'levels without keys play no keys_alert.mp3');
+
+// (c) Being caught plays the caught cue after stopping the previous voice.
+dbg.setMode('endless');
+dbg.startGame();
+frame();
+dbg.setInvincible(0);
+dbg.setStun(0);
+audioCalls.length = 0;
+const beforeCaught = dbg.keysAlertCount;
+dbg.die('caught');
+const playAt = audioCalls.findIndex(c => c.op === 'play' && c.src === 'keys_alert.mp3');
+const pauseAt = audioCalls.findIndex(c => c.op === 'pause');
+assert(dbg.keysAlertCount === beforeCaught + 1 && dbg.lastKeysAlertTag === 'caught', 'caught plays one keys_alert.mp3 cue');
+assert(playAt !== -1 && pauseAt !== -1 && pauseAt < playAt, 'the old voice is stopped before the new one plays');
+
+// (d) Volume 0 suppresses playback.
+dbg.startGame();
+frame();
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.setVolume(0);
+audioCalls.length = 0;
+dbg.die('caught');
+assert(!audioCalls.some(c => c.op === 'play'), 'volume 0 suppresses keys_alert.mp3');
+dbg.setVolume(0.7);
+
+// Retry / startGame stops a playing cue.
+dbg.startGame();
+dbg.die('caught');
+audioCalls.length = 0;
+dbg.startGame();
+assert(audioCalls.length > 0 && audioCalls[audioCalls.length - 1].op === 'pause', 'starting a retry stops the previous cue');
+
+// (e) Steel ring rim kills with lethal and never plays the caught tag.
+dbg.setSkin('default');
+dbg.setMode('story');
+dbg.setStoryDiff('normal');
+dbg.setStoryLevel(26);
+dbg.startGame();
+frame();
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.setShield(false);
+dbg.hazards.length = 0;
+audioCalls.length = 0;
+const beforeRing = dbg.keysAlertCount;
+dbg.hazards.push({ type: 'ring', x: dbg.bird.x, y: dbg.bird.y - 40, r: 40, rx: 18, spin: 0, t: 0 });
+frame();
+assert(dbg.state === 'dead' && dbg.deathReason === 'lethal', 'a steel ring rim kills with the lethal reason');
+assert(dbg.keysAlertCount === beforeRing && !audioCalls.some(c => c.op === 'play'), 'a steel ring never plays the caught voice');
+
+// (f) Boss 30 intro + shatter use the 0.62 deep-voice variant.
+dbg.setMode('story');
+dbg.setStoryDiff('normal');
+dbg.setStoryLevel(29);
+audioCalls.length = 0;
+dbg.startGame();
+frame();
+assert(dbg.lastKeysAlertTag === 'boss_intro' && dbg.lastKeysPlaybackRate === 0.62, 'the final boss intro uses the 0.62 boss voice');
+assert(audioCalls.some(c => c.op === 'play' && c.rate === 0.62 && c.pitch === false), 'boss intro plays slowed down with pitch dropped');
+const beforeRoar = dbg.bossRoarCount;
+audioCalls.length = 0;
+dbg.bossShatter();
+assert(dbg.lastKeysAlertTag === 'boss_shatter' && dbg.bossRoarCount === beforeRoar + 1, 'boss shatter roars once');
+assert(dbg.lastKeysPlaybackRate === 0.62 && audioCalls.some(c => c.op === 'play' && c.rate === 0.62 && c.pitch === false), 'boss shatter uses the slowed boss voice');
+
+// Galileo lens makes the stun gift last 25% longer (12.5s).
+dbg.setMode('endless');
+dbg.startGame();
+frame();
+dbg.setSkin('galileo');
+dbg.grantPower('stun');
+assert(Math.abs(dbg.monsters[0].stunUntil - dbg.stunPowerUntil) < 1e-6, 'galileo stun sets monster stunUntil to the boosted end');
+assert(dbg.stunPowerUntil - dbg.time > 12, 'galileo stun lasts longer than the 10s base');
+dbg.setSkin('default');
+
+// Narrow screen (320px) renders the endless dead panel with a medal.
+win.innerWidth = 320;
+listeners.resize();
+frame();
+dbg.startGame();
+frame();
+dbg.setInvincible(0);
+dbg.setStun(0);
+dbg.die('caught');
+for (let i = 0; i < 130; i++) frame();
+drawn.length = 0;
+frame();
+assert(dbg.W > 200 && drawn.some(s => s.indexOf('SCORE') !== -1), 'endless dead panel draws on a 320px screen');
+win.innerWidth = 360;
+listeners.resize();
+frame();
+dbg.stopKeysAlert();
 
 console.log('PASS: start, score ' + dbg.best + ', death, retry, pause, volume, hazards, coins, skins, settings, menu, story, journal, daily, auto-pause');

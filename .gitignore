@@ -1,1 +1,7 @@
-build/classes/**/*.class
+build/
+__pycache__/
+*.pyc
+graphify-out/
+.rebuild.lock
+*.idsig
+*.tmp
