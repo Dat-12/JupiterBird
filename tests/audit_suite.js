@@ -217,7 +217,7 @@ window.__dbg = {
   const env = boot({ 'flappy.skin.v1': 'default' });
   for (let i = 0; i < 10; i++) env.frame();
   const d = env.dbg;
-  assert(d.SKIN_ORDER.length === 16, '16 skins in SKIN_ORDER');
+  assert(d.SKIN_ORDER.length === 32, '32 skins in SKIN_ORDER');
   for (const key of d.SKIN_ORDER) {
     assert(d.skinsData[key], 'skins palette for ' + key);
     assert(d.SKIN_NAMES[key], 'SKIN_NAMES entry for ' + key);

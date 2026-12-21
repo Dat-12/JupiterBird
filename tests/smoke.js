@@ -425,7 +425,7 @@ tap((skinEntries[2].x + skinEntries[2].w / 2) * dbg.S, (skinEntries[2].y + skinE
 frame();
 assert(dbg.panel === 'skins' && dbg.confirmSkin === skinEntries[2].key, 'tapping an unowned skin opens the confirm popup');
 assert(dbg.coins === 500, 'opening the confirm popup does not charge coins');
-assert(drawn.indexOf('XÁC NHẬN MUA') !== -1 && drawn.indexOf('462') !== -1, 'confirm popup shows the price and resulting balance');
+assert(drawn.indexOf('XÁC NHẬN MUA') !== -1 && drawn.indexOf('410') !== -1, 'confirm popup shows the price and resulting balance');
 tapRect(dbg.skinConfirmLayout.cancel);
 frame();
 assert(dbg.confirmSkin === null && dbg.panel === 'skins', 'cancel closes the confirm popup');
@@ -436,7 +436,7 @@ tapRect(dbg.skinConfirmLayout.buy);
 frame();
 assert(dbg.confirmSkin === null, 'buy closes the confirm popup');
 assert(dbg.skin === skinEntries[2].key, 'buying a skin applies it');
-assert(dbg.coins === 462, 'skin price is deducted');
+assert(dbg.coins === 410, 'skin price is deducted');
 assert(store['flappy.skin.v1'] === skinEntries[2].key, 'skin choice is saved');
 assert(JSON.parse(store['flappy.owned.v1']).indexOf(skinEntries[2].key) !== -1, 'bought skin is owned');
 assert(dbg.panel === 'skins', 'shop stays open after buying so the player can pick more skins');
@@ -959,7 +959,7 @@ dbg.powerups.length = 0;
 assert(dbg.state === 'play', 'every powerup kind renders without crashing');
 
 // All sixteen skins exist with prices and render frames.
-assert(dbg.skinPanelEntries.length === 16, 'sixteen skins in the panel');
+assert(dbg.skinPanelEntries.length === 32, "thirty-two skins in the panel");
 for (const entry of dbg.skinPanelEntries) {
   const price = dbg.skinPrices[entry.key];
   assert(typeof price === 'number' && price >= 0,

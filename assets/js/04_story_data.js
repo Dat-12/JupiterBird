@@ -25,37 +25,84 @@
     return SKIN_TIERS[SKIN_TIER[key] || 'common'] || SKIN_TIERS.common;
   }
 
-  var SKIN_ORDER = ['default', 'retro', 'pink', 'blackbird', 'vest', 'neon', 'nonla', 'redeyes', 'banhmi', 'ufo', 'ring', 'whale', 'galileo', 'robot', 'jupiter', 'phoenix'];
+  var SKIN_ORDER = [
+    // XÁM — Thường (6)
+    'default', 'retro', 'pink', 'blackbird', 'vest', 'paperplane',
+    // XANH LÁ — Ít gặp (6)
+    'neon', 'nonla', 'redeyes', 'moss', 'jade', 'scout',
+    // XANH DƯƠNG — Hiếm (6)
+    'banhmi', 'ufo', 'ring', 'glacier', 'cobalt', 'diver',
+    // VÀNG — Sử thi (5)
+    'whale', 'galileo', 'solar', 'clockwork', 'valkyrie',
+    // ĐỎ — Huyền thoại (5)
+    'robot', 'jupiter', 'magma', 'crimson', 'supernova',
+    // TÍM — Thần thoại (4)
+    'phoenix', 'voidwalker', 'nebula', 'celestial'
+  ];
+
   var SKIN_NAMES = {
     'default': 'Mặc định',
     retro: 'Cổ điển',
-    neon: 'Neon',
-    vest: 'Vest',
-    nonla: 'Nón lá',
     pink: 'Hồng',
     blackbird: 'Chim đen',
+    vest: 'Vest',
+    paperplane: 'Chim Giấy',
+    neon: 'Neon',
+    nonla: 'Nón lá',
     redeyes: 'Mắt đỏ',
+    moss: 'Rêu Europa',
+    jade: 'Ngọc Bích',
+    scout: 'Trinh Sát',
     banhmi: 'Bánh Mì',
     ufo: 'Đĩa Bay',
     ring: 'Vành Đai',
+    glacier: 'Băng Hà',
+    cobalt: 'Tia Chớp Lam',
+    diver: 'Thợ Lặn',
     whale: 'Cá Voi Trời',
     galileo: 'Galileo',
+    solar: 'Mặt Trời Nhỏ',
+    clockwork: 'Đồng Hồ Cát',
+    valkyrie: 'Chim Sắt Vàng',
     robot: 'Robot 2011',
     jupiter: 'Sao Mộc',
-    phoenix: 'Phượng Hoàng'
+    magma: 'Dung Nham',
+    crimson: 'Huyết Ưng',
+    supernova: 'Siêu Tân Tinh',
+    phoenix: 'Phượng Hoàng',
+    voidwalker: 'Kẻ Dạo Hư Không',
+    nebula: 'Tinh Vân Odyssey',
+    celestial: 'Thần Mộc Tinh'
   };
 
   // Perk copy for the "?" card in the skin picker.
   var SKIN_INFO = {
-    banhmi: ['Vụn bánh che chở:', 'sau choáng thêm 0.6s bất tử.'],
-    ufo: ['Ra-đa đĩa bay:', 'cảnh báo mối nguy trong 150px.'],
-    ring: ['Vành đai hút xu:', 'kéo xu gần trong 90px.'],
-    whale: ['Phun nước:', 'diệt thiên thạch/đá vụn, hồi 8.5s.'],
-    nonla: ['Nón lá bền bỉ:', 'hồi phục choáng nhanh gấp đôi.'],
-    galileo: ['Thấu kính:', 'mọi power-up kéo dài +25%.'],
-    robot: ['Khiên sắt:', 'miễn 1 va chạm + sét/plasma.'],
-    jupiter: ['Vết đỏ lớn:', 'giảm 50% lực hút vortex.'],
-    phoenix: ['Hồi sinh lửa:', 'sống lại 1 lần mỗi ván.']
+    neon:       ['Phát quang:', 'combo luồn vòng +10% xu.'],
+    nonla:      ['Nón lá bền bỉ:', 'hồi phục choáng nhanh gấp đôi.'],
+    redeyes:    ['Mắt săn mồi:', 'tăng 10% tầm nhặt power-up.'],
+    moss:       ['Lá mầm nhẹ:', 'giảm 15% lực rơi khi lượn.'],
+    jade:       ['Lộc ngọc:', 'mỗi 10 cột tặng thêm 3 xu.'],
+    scout:      ['Thân gọn:', 'hitbox chim nhỏ hơn 8%.'],
+    banhmi:     ['Vụn bánh che chở:', 'sau choáng thêm 0.6s bất tử.'],
+    ufo:        ['Ra-đa đĩa bay:', 'cảnh báo mối nguy trong 180px.'],
+    ring:       ['Vành đai hút xu:', 'kéo xu gần trong 115px.'],
+    glacier:    ['Áo băng:', 'giảm 25% thời gian choáng/chậm.'],
+    cobalt:     ['Sạc điện:', 'nhặt buff +0.4s và hồi 20% phanh.'],
+    diver:      ['Giáp áp suất:', 'giảm 35% lực đẩy bão gió.'],
+    whale:      ['Phun nước:', 'diệt thiên thạch/đá vụn, hồi 7.5s.'],
+    galileo:    ['Thấu kính:', 'mọi power-up kéo dài +25%.'],
+    solar:      ['Hào quang vàng:', 'tăng 15% xu nhặt được.'],
+    clockwork:  ['Chậm thời gian:', 'mỗi 15s làm chậm nguy hiểm 1.5s.'],
+    valkyrie:   ['Hồi sức bền:', '12 xu hồi 1 HP (tối đa 2/ván).'],
+    robot:      ['Khiên sắt:', 'miễn 1 va chạm + sét/plasma.'],
+    jupiter:    ['Vết đỏ lớn:', 'giảm 50% hút vortex + miễn 1 đá.'],
+    magma:      ['Vỏ dung nham:', 'đốt ember/meteor gần, hồi 10s.'],
+    crimson:    ['Cánh huyết ưng:', 'phanh -35% hao, +20% xu màn.'],
+    supernova:  ['Sóng xung kích:', 'bị đánh nổ đẩy khoá 110px, hồi 18s.'],
+    phoenix:    ['Hồi sinh lửa:', 'sống lại 1 lần cả khi cạn HP.'],
+    voidwalker: ['Bước hư không:', 'hitbox -18%, né 1 sét/boss mỗi 20s.'],
+    nebula:     ['Từ trường sao:', 'hút xu 150px, +25% xu, +30% buff.'],
+    celestial:  ['Vương miện Mộc:', '1 khiên vũ trụ + giảm 40% vortex.']
   };
 
   // Story mode: the bird of Odyssey 9, following the Jupiter 2011 incident.

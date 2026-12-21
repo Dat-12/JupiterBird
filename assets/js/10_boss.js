@@ -836,6 +836,7 @@
       var prevD = DIFF_ORDER[prevStars - 1];
       reward = Math.max(5, d.coinBonus - (DIFFICULTIES[prevD] || DIFFICULTIES.easy).coinBonus);
     }
+    if (skin === 'crimson') reward = Math.ceil(reward * 1.2); // Cánh huyết ưng: +20% clear coins
     if (reward > 0) {
       coins += reward;
       runCoins += reward;

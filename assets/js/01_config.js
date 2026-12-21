@@ -209,6 +209,70 @@ var skins = {
     gray: '#8a96a8',
     darkgray: '#3a4456',
     red: '#ffe066'
+  },
+  paperplane: {
+    ink: '#34495e', yellow: '#f4f7fb', belly: '#dfe8f2', bellyLo: '#c5d4e6',
+    orange: '#e67e22', orangeLo: '#c06113', gray: '#b8c9dc', darkgray: '#7b92ad', red: '#e74c3c'
+  },
+  moss: {
+    ink: '#1d3321', yellow: '#6ab04c', belly: '#dff2d8', bellyLo: '#bde0b4',
+    orange: '#b7950b', orangeLo: '#8c7007', gray: '#557d4d', darkgray: '#2f4d29', red: '#eb4d4b'
+  },
+  jade: {
+    ink: '#0d362d', yellow: '#26c29d', belly: '#d8fff4', bellyLo: '#aef2e1',
+    orange: '#f0b23a', orangeLo: '#bf851d', gray: '#4ea894', darkgray: '#1e6e5d', red: '#ff6b6b'
+  },
+  scout: {
+    ink: '#1a2b1f', yellow: '#7ea650', belly: '#dce8cf', bellyLo: '#b8cca6',
+    orange: '#e69a2e', orangeLo: '#b57116', gray: '#5a6e4f', darkgray: '#314229', red: '#4dff9c'
+  },
+  glacier: {
+    ink: '#16354d', yellow: '#9be4ff', belly: '#eefaff', bellyLo: '#c8ecfa',
+    orange: '#5bb4e5', orangeLo: '#3282b8', gray: '#73b8d9', darkgray: '#366f8f', red: '#6cf0ff'
+  },
+  cobalt: {
+    ink: '#0c1f4a', yellow: '#2f7bff', belly: '#d8e8ff', bellyLo: '#a9ccff',
+    orange: '#ffd34e', orangeLo: '#d19a1b', gray: '#4f86d6', darkgray: '#1d4485', red: '#5ce1ff'
+  },
+  diver: {
+    ink: '#241b12', yellow: '#d49a4c', belly: '#a8d8e6', bellyLo: '#6faec4',
+    orange: '#e8762c', orangeLo: '#b04e10', gray: '#8a6842', darkgray: '#4d3720', red: '#ff6f3c'
+  },
+  solar: {
+    ink: '#4d2200', yellow: '#ffd447', belly: '#fff6c2', bellyLo: '#ffe07d',
+    orange: '#ff8c24', orangeLo: '#d95800', gray: '#ffb84d', darkgray: '#c96f0a', red: '#ff4e1a'
+  },
+  clockwork: {
+    ink: '#2b1b0e', yellow: '#cfa052', belly: '#f5e6c4', bellyLo: '#dec695',
+    orange: '#a86b2d', orangeLo: '#704215', gray: '#997a4f', darkgray: '#5c4326', red: '#e0a93a'
+  },
+  valkyrie: {
+    ink: '#2e2108', yellow: '#ffe07a', belly: '#ffffff', bellyLo: '#e6ecf5',
+    orange: '#f2a629', orangeLo: '#b8740c', gray: '#c9b37e', darkgray: '#7d6838', red: '#ffdf6b'
+  },
+  magma: {
+    ink: '#1a0a06', yellow: '#402621', belly: '#ff7b29', bellyLo: '#c93814',
+    orange: '#ffaa33', orangeLo: '#d95300', gray: '#5e352c', darkgray: '#29120e', red: '#ff3b14'
+  },
+  crimson: {
+    ink: '#24050a', yellow: '#d62839', belly: '#ffd6da', bellyLo: '#f59fa8',
+    orange: '#ff5d47', orangeLo: '#b81d18', gray: '#8f2534', darkgray: '#4d0d17', red: '#ff1f40'
+  },
+  supernova: {
+    ink: '#1f0b2e', yellow: '#fff1a8', belly: '#ff9654', bellyLo: '#d6457d',
+    orange: '#ff4f9a', orangeLo: '#a11b63', gray: '#ffcb70', darkgray: '#70204d', red: '#ff365e'
+  },
+  voidwalker: {
+    ink: '#090314', yellow: '#2b144d', belly: '#6a3ca8', bellyLo: '#3a1b66',
+    orange: '#a366ff', orangeLo: '#6329b8', gray: '#492a75', darkgray: '#1a0b30', red: '#e0b3ff'
+  },
+  nebula: {
+    ink: '#180833', yellow: '#9d5cff', belly: '#4de8ff', bellyLo: '#ff69d9',
+    orange: '#ff78c8', orangeLo: '#a82b88', gray: '#7a63c4', darkgray: '#351f75', red: '#ff5ec4'
+  },
+  celestial: {
+    ink: '#210e3d', yellow: '#ffe680', belly: '#f5e8ff', bellyLo: '#d3a8ff',
+    orange: '#ff9b42', orangeLo: '#c95a9e', gray: '#b38cff', darkgray: '#5629a3', red: '#ff6bff'
   }
 };
 
@@ -230,7 +294,24 @@ var skins = {
     robot: { wingFill: '#6a7480', wingLine: 'rgba(190,230,255,0.4)', cool: true },
     phoenix: { wingFill: '#ff6a1a', wingLine: 'rgba(255,230,150,0.65)', cool: false },
     banhmi: { wingFill: '#d99a3a', wingLine: 'rgba(120,70,20,0.42)', cool: false },
-    ufo: { wingFill: '#9aa4ae', wingLine: 'rgba(190,230,255,0.45)', cool: true }
+    ufo: { wingFill: '#9aa4ae', wingLine: 'rgba(190,230,255,0.45)', cool: true },
+    // v3.0: 16 new skins (warm = cool:false, cool = cool:true).
+    paperplane: { wingFill: '#c5d4e6', wingLine: 'rgba(110,150,200,0.55)', cool: true },
+    moss: { wingFill: '#557d4d', wingLine: 'rgba(189,224,180,0.5)', cool: true },
+    jade: { wingFill: '#4ea894', wingLine: 'rgba(174,242,225,0.55)', cool: true },
+    scout: { wingFill: '#5a6e4f', wingLine: 'rgba(220,232,207,0.45)', cool: true },
+    glacier: { wingFill: '#73b8d9', wingLine: 'rgba(232,250,255,0.6)', cool: true },
+    cobalt: { wingFill: '#4f86d6', wingLine: 'rgba(92,225,255,0.6)', cool: true },
+    diver: { wingFill: '#8a6842', wingLine: 'rgba(168,216,230,0.5)', cool: true },
+    solar: { wingFill: '#ffb84d', wingLine: 'rgba(255,246,194,0.65)', cool: false },
+    clockwork: { wingFill: '#997a4f', wingLine: 'rgba(245,230,196,0.5)', cool: false },
+    valkyrie: { wingFill: '#c9b37e', wingLine: 'rgba(255,255,255,0.65)', cool: false },
+    magma: { wingFill: '#5e352c', wingLine: 'rgba(255,123,41,0.7)', cool: false },
+    crimson: { wingFill: '#8f2534', wingLine: 'rgba(255,150,160,0.55)', cool: true },
+    supernova: { wingFill: '#ffcb70', wingLine: 'rgba(214,69,125,0.6)', cool: false },
+    voidwalker: { wingFill: '#492a75', wingLine: 'rgba(224,179,255,0.6)', cool: true },
+    nebula: { wingFill: '#7a63c4', wingLine: 'rgba(77,232,255,0.6)', cool: true },
+    celestial: { wingFill: '#b38cff', wingLine: 'rgba(255,230,128,0.65)', cool: true }
   };
 
   function skinAccent() {

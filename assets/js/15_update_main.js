@@ -46,7 +46,7 @@
       }
 
       if ((deathReason === 'ground' || deathReason === 'faint') && bird.y < FLOOR - BIRD_R) {
-        bird.vy += GRAVITY * dt;
+        bird.vy += GRAVITY * (skin === 'moss' && bird.vy > 0 ? 0.85 : 1) * dt;
         bird.y += bird.vy * dt;
         if (bird.y > FLOOR - BIRD_R) {
           bird.y = FLOOR - BIRD_R;
@@ -78,7 +78,7 @@
     if (brakeOverheat > 0) brakeOverheat = Math.max(0, brakeOverheat - dt);
     if (level && level.boss === 'jaw') {
       if (wantBrake) {
-        brakeEnergy = Math.max(0, brakeEnergy - dt * BRAKE_DRAIN);
+        brakeEnergy = Math.max(0, brakeEnergy - dt * BRAKE_DRAIN * (skin === 'crimson' ? 0.65 : 1));
         if (brakeEnergy <= 0) {
           brakeOverheat = BRAKE_OVERHEAT_CD;
           brakeNeedsCharge = true;
@@ -226,7 +226,7 @@
         bird.vy = 0;
         bird.rot += (0 - bird.rot) * Math.min(1, dt * 10);
       } else {
-        bird.vy = Math.min(bird.vy + GRAVITY * (pulling ? bossPullGrav : 1) * (inStorm() ? 1.3 : 1) * dt, 950);
+        bird.vy = Math.min(bird.vy + GRAVITY * (pulling ? bossPullGrav : 1) * (inStorm() ? (skin === 'diver' ? 1.195 : 1.3) : 1) * dt, 950);
         bird.y += bird.vy * dt;
       }
       if (bird.y < BIRD_R) {
@@ -249,6 +249,18 @@
         p.scored = true;
         score++;
         bossTick();
+        // Lộc ngọc (Ngọc Bích): every 10 pipes grants +3 coins.
+        if (skin === 'jade') {
+          jadePipeCount++;
+          if (jadePipeCount >= 10) {
+            jadePipeCount = 0;
+            coins += 3;
+            runCoins += 3;
+            markCoinsDirty();
+            spawnBurst(bird.x + 4, bird.y, '#aef2e1', '+3');
+            showToast('+3 XU', '#aef2e1');
+          }
+        }
         if (mode !== 'story') spawnBurst(bird.x + 4, bird.y, '#ffe08a', '+1');
         sfxScore();
       }

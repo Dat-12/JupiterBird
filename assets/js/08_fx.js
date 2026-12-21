@@ -62,7 +62,20 @@
     robot: { aura: '#9fd8ff', flap: ['#ffe066', '#9fd8ff', '#ffffff'], trail: ['#9fd8ff', '#ffe066'], shape: 'circle' },
     jupiter: { aura: '#e8a05a', flap: ['#e8a05a', '#f3d9b0'], trail: ['#e8a05a', '#fdf3dc'], shape: 'circle' },
     phoenix: { aura: '#ff7a4a', flap: ['#ff7a4a', '#ffd36b', '#ff4a2a'], shape: 'diamond' },
-    neon: { flap: ['#3df2ff', '#ff4fd8'], trail: ['#3df2ff', '#ff4fd8'], shape: 'circle' }
+    neon: { flap: ['#3df2ff', '#ff4fd8'], trail: ['#3df2ff', '#ff4fd8'], shape: 'circle' },
+    // v3.0: rare+ get flap particles, epic+ also get a ribbon trail (P7.4).
+    glacier: { aura: '#9be4ff', flap: ['#9be4ff', '#eefaff', '#5bb4e5'], shape: 'diamond' },
+    cobalt: { aura: '#2f7bff', flap: ['#2f7bff', '#ffd34e', '#5ce1ff'], shape: 'circle' },
+    diver: { aura: '#a8d8e6', flap: ['#a8d8e6', '#d49a4c'], shape: 'circle' },
+    solar: { aura: '#ffd447', flap: ['#ffd447', '#ff8c24', '#fff6c2'], trail: ['#ffd447', '#ff8c24'], shape: 'circle' },
+    clockwork: { aura: '#cfa052', flap: ['#cfa052', '#f5e6c4'], trail: ['#cfa052', '#f5e6c4'], shape: 'diamond' },
+    valkyrie: { aura: '#ffe07a', flap: ['#ffe07a', '#ffffff'], trail: ['#ffe07a', '#ffffff'], shape: 'diamond' },
+    magma: { aura: '#ff7b29', flap: ['#ff7b29', '#ff3b14', '#402621'], trail: ['#ff7b29', '#ff3b14'], shape: 'circle' },
+    crimson: { aura: '#d62839', flap: ['#d62839', '#ff5d47'], trail: ['#d62839', '#ff5d47'], shape: 'diamond' },
+    supernova: { aura: '#fff1a8', flap: ['#fff1a8', '#ff9654', '#d6457d'], trail: ['#fff1a8', '#ff9654'], shape: 'circle' },
+    voidwalker: { aura: '#a366ff', flap: ['#a366ff', '#e0b3ff'], trail: ['#6a3ca8', '#e0b3ff'], shape: 'circle' },
+    nebula: { aura: '#ff69d9', flap: ['#9d5cff', '#4de8ff', '#ff69d9'], trail: ['#9d5cff', '#4de8ff'], shape: 'circle' },
+    celestial: { aura: '#ffe680', flap: ['#ffe680', '#b38cff', '#ffffff'], trail: ['#ffe680', '#b38cff'], shape: 'diamond' }
   };
   var fxTimer = 0;
 
@@ -83,7 +96,8 @@
 
   // Ribbon trails: skins priced >= banhmi leave a continuous path instead of
   // loose particles. One ring buffer of past positions, redrawn each frame.
-  var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1, jupiter: 1, neon: 1, robot: 1, nonla: 1, banhmi: 1 };
+  var TRAIL_SKINS = { phoenix: 1, galileo: 1, ring: 1, whale: 1, ufo: 1, jupiter: 1, neon: 1, robot: 1, nonla: 1, banhmi: 1,
+    solar: 1, clockwork: 1, valkyrie: 1, magma: 1, crimson: 1, supernova: 1, voidwalker: 1, nebula: 1, celestial: 1 };
   var TRAIL_LEN = 10;
   var trailPts = [];
   var trailPool = [];
@@ -96,7 +110,17 @@
     robot: [['#7ab8ff', 4.5], ['#c8e0ff', 2]],
     nonla: [['#7ec46a', 4], ['#d8e8a8', 1.8]],
     ring: [['#b9a8ff', 5]],
-    banhmi: [['#e8b872', 4.5], ['#b87832', 2]]
+    banhmi: [['#e8b872', 4.5], ['#b87832', 2]],
+    // v3.0 epic+ ribbons (P7.4).
+    solar: [['#ffd447', 6], ['#ff8c24', 2.5]],
+    clockwork: [['#cfa052', 5], ['#f5e6c4', 2]],
+    valkyrie: [['#ffe07a', 6], ['#ffffff', 2.4]],
+    magma: [['#ff7b29', 6], ['#5e352c', 2.6]],
+    crimson: [['#d62839', 6], ['#ff9aa5', 2.4]],
+    supernova: [['#fff1a8', 6], ['#ff9654', 3], ['#d6457d', 1.8]],
+    voidwalker: [['#6a3ca8', 5], ['#e0b3ff', 2]],
+    nebula: [['#9d5cff', 5], ['#4de8ff', 2.8], ['#ff69d9', 1.8]],
+    celestial: [['#ffe680', 5.5], ['#b38cff', 3], ['#4de8ff', 1.8]]
   };
 
   function updateTrailPts(dt, worldSpeed) {
@@ -574,7 +598,7 @@
     if (h.x < -20 || h.x > W + 40) return false;
     var dx = h.x - bird.x;
     var dy = h.y - bird.y;
-    return dx * dx + dy * dy < 150 * 150;
+    return dx * dx + dy * dy < 180 * 180; // v3.0: radar 150 → 180
   }
 
   function drawUfoWarnings() {

@@ -2686,6 +2686,356 @@
       }
     }
 
+    if (skin === 'paperplane') {
+      // Origami fold: paper-white facets with pressed crease lines.
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.05, r * 0.96, r * 0.79, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.9, -r * 0.1);
+      ctx.lineTo(r * 0.2, -r * 0.72);
+      ctx.lineTo(r * 0.5, r * 0.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(150,175,205,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.9, -r * 0.1);
+      ctx.lineTo(r * 0.2, -r * 0.72);
+      ctx.lineTo(-r * 0.2, r * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(110,150,200,0.8)';
+      ctx.lineWidth = lw * 0.35;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.88, -r * 0.08);
+      ctx.lineTo(r * 0.2, -r * 0.72);
+      ctx.moveTo(-r * 0.1, r * 0.62);
+      ctx.lineTo(r * 0.2, -r * 0.72);
+      ctx.stroke();
+    }
+
+    if (skin === 'moss') {
+      // Glowing moss patches hugging the lower body + a sprout on the head.
+      ctx.fillStyle = 'rgba(106,176,76,0.55)';
+      var mps = [[-0.5, 0.34, 0.16], [-0.12, 0.52, 0.13], [0.3, 0.4, 0.11], [-0.34, 0.16, 0.09]];
+      for (var mp = 0; mp < mps.length; mp++) {
+        ctx.beginPath();
+        ctx.ellipse(mps[mp][0] * r, mps[mp][1] * r, mps[mp][2] * r, mps[mp][2] * r * 0.62, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#bde0b4';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.14, -r * 0.86, r * 0.16, r * 0.08, -0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(r * 0.06, -r * 0.92, r * 0.14, r * 0.07, 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (skin === 'jade') {
+      // Polished jade sheen sweeping the shell + a tiny gold coin charm.
+      var jg = ctx.createLinearGradient(-r * 0.6, -r * 0.6, r * 0.4, r * 0.5);
+      jg.addColorStop(0, 'rgba(255,255,255,0)');
+      jg.addColorStop(0.5, 'rgba(230,255,248,0.4)');
+      jg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.05, r * 0.96, r * 0.79, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = jg;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+      ctx.fillStyle = '#f0b23a';
+      ctx.beginPath();
+      ctx.arc(-r * 0.72, -r * 0.1, r * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#bf851d';
+      ctx.beginPath();
+      ctx.arc(-r * 0.72, -r * 0.1, r * 0.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (skin === 'scout') {
+      // Recon cap with a short antenna and stitched brim.
+      ctx.fillStyle = '#314229';
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.62, r * 0.6, r * 0.34, 0, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#7ea650';
+      ctx.fillRect(-r * 0.66, -r * 0.62, r * 1.32, r * 0.1);
+      ctx.strokeStyle = '#314229';
+      ctx.lineWidth = lw * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.2, -r * 0.9);
+      ctx.lineTo(r * 0.42, -r * 1.22);
+      ctx.stroke();
+      ctx.fillStyle = '#e69a2e';
+      ctx.beginPath();
+      ctx.arc(r * 0.44, -r * 1.24, r * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (skin === 'glacier') {
+      // Ice shards cresting the back + a frost rim along the belly.
+      ctx.fillStyle = 'rgba(155,228,255,0.85)';
+      var gsh = [[-0.42, -0.5, 0.3], [-0.12, -0.66, 0.42], [0.2, -0.52, 0.26]];
+      for (var gs = 0; gs < gsh.length; gs++) {
+        var ggx = gsh[gs][0] * r, ggy = gsh[gs][1] * r, ggl = gsh[gs][2] * r;
+        ctx.beginPath();
+        ctx.moveTo(ggx - ggl * 0.3, ggy);
+        ctx.lineTo(ggx, ggy - ggl);
+        ctx.lineTo(ggx + ggl * 0.3, ggy);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(220,248,255,0.75)';
+      ctx.lineWidth = lw * 0.4;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.42, r * 0.78, r * 0.3, 0, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    }
+
+    if (skin === 'cobalt') {
+      // Charged lightning bolt emblem across the chest.
+      ctx.fillStyle = '#ffd34e';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.06, -r * 0.52);
+      ctx.lineTo(-r * 0.4, -r * 0.04);
+      ctx.lineTo(-r * 0.1, -r * 0.04);
+      ctx.lineTo(-r * 0.3, r * 0.56);
+      ctx.lineTo(r * 0.18, -r * 0.1);
+      ctx.lineTo(-r * 0.08, -r * 0.1);
+      ctx.lineTo(r * 0.2, -r * 0.52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = lw * 0.3;
+      ctx.stroke();
+    }
+
+    if (skin === 'diver') {
+      // Diving suit: leather strap with a brass buckle.
+      ctx.strokeStyle = '#4d3720';
+      ctx.lineWidth = lw * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.8, -r * 0.3);
+      ctx.quadraticCurveTo(0, r * 0.12, r * 0.8, -r * 0.3);
+      ctx.stroke();
+      ctx.fillStyle = '#d49a4c';
+      ctx.beginPath();
+      ctx.rect(-r * 0.14, -r * 0.06, r * 0.3, r * 0.24);
+      ctx.fill();
+      ctx.strokeStyle = '#8a6842';
+      ctx.lineWidth = lw * 0.35;
+      ctx.strokeRect(-r * 0.14, -r * 0.06, r * 0.3, r * 0.24);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.06);
+      ctx.lineTo(0, r * 0.18);
+      ctx.stroke();
+    }
+
+    if (skin === 'solar') {
+      // Mini sun: soft halo breathing off the shell (static corona).
+      var solG = ctx.createRadialGradient(0, 0, r * 0.55, 0, 0, r * 1.35);
+      solG.addColorStop(0, 'rgba(255,212,71,0)');
+      solG.addColorStop(0.55, 'rgba(255,180,60,0.28)');
+      solG.addColorStop(1, 'rgba(255,140,36,0)');
+      ctx.fillStyle = solG;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,228,120,0.7)';
+      ctx.lineWidth = lw * 0.5;
+      for (var sr2 = 0; sr2 < 8; sr2++) {
+        var sa2 = sr2 * Math.PI / 4 + 0.35;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(sa2) * r * 1.02, Math.sin(sa2) * r * 0.9);
+        ctx.lineTo(Math.cos(sa2) * r * 1.22, Math.sin(sa2) * r * 1.08);
+        ctx.stroke();
+      }
+    }
+
+    if (skin === 'clockwork') {
+      // Wind-up key on the back + gear ticks around the belly.
+      ctx.strokeStyle = '#5c4326';
+      ctx.lineWidth = lw * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.72, r * 0.12);
+      ctx.lineTo(-r * 1.18, r * 0.12);
+      ctx.stroke();
+      ctx.strokeStyle = '#cfa052';
+      ctx.lineWidth = lw * 0.8;
+      ctx.beginPath();
+      ctx.arc(-r * 1.24, r * 0.12, r * 0.16, 0, Math.PI * 2);
+      ctx.moveTo(-r * 1.24, r * 0.12 - r * 0.16);
+      ctx.lineTo(-r * 1.24, r * 0.12 + r * 0.16);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(92,67,38,0.75)';
+      for (var ct2 = 0; ct2 < 6; ct2++) {
+        var ca2 = ct2 * Math.PI / 3 + 0.5;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ca2) * r * 0.34, r * 0.3 + Math.sin(ca2) * r * 0.2, r * 0.045, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (skin === 'valkyrie') {
+      // Golden breastplate sheen + a steel crest on the head.
+      ctx.fillStyle = 'rgba(255,224,122,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.1, r * 0.22, r * 0.5, r * 0.3, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(125,104,56,0.8)';
+      ctx.lineWidth = lw * 0.4;
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.1, r * 0.22, r * 0.5, r * 0.3, -0.3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe07a';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, -r * 0.72);
+      ctx.quadraticCurveTo(0, -r * 1.14, r * 0.3, -r * 0.72);
+      ctx.quadraticCurveTo(0, -r * 0.86, -r * 0.3, -r * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#b8740c';
+      ctx.lineWidth = lw * 0.35;
+      ctx.stroke();
+    }
+
+    if (skin === 'magma') {
+      // Cooling crust split by glowing lava cracks.
+      ctx.strokeStyle = 'rgba(255,123,41,0.9)';
+      ctx.lineWidth = lw * 0.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.6, -r * 0.2);
+      ctx.lineTo(-r * 0.3, r * 0.05);
+      ctx.lineTo(-r * 0.42, r * 0.36);
+      ctx.moveTo(r * 0.14, -r * 0.56);
+      ctx.lineTo(r * 0.06, -r * 0.16);
+      ctx.lineTo(r * 0.4, r * 0.14);
+      ctx.moveTo(-r * 0.05, r * 0.4);
+      ctx.lineTo(r * 0.16, r * 0.62);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,170,51,0.5)';
+      ctx.beginPath();
+      ctx.arc(-r * 0.3, r * 0.05, r * 0.07, 0, Math.PI * 2);
+      ctx.arc(r * 0.06, -r * 0.16, r * 0.06, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (skin === 'crimson') {
+      // Blood-hawk markings: dark brow streak + tail feather tips.
+      ctx.strokeStyle = 'rgba(77,13,23,0.9)';
+      ctx.lineWidth = lw * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.1, -r * 0.72);
+      ctx.lineTo(r * 0.3, -r * 0.5);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(214,40,57,0.85)';
+      for (var cw2 = 0; cw2 < 3; cw2++) {
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.66 - cw2 * r * 0.08, r * 0.3 + cw2 * r * 0.1, r * 0.2, r * 0.07, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,31,64,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.44, r * 0.3, r * 0.14, r * 0.09, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (skin === 'supernova') {
+      // Bursting star emblem with radiating shock spokes.
+      ctx.fillStyle = '#fff1a8';
+      ctx.beginPath();
+      for (var np2 = 0; np2 < 10; np2++) {
+        var na2 = np2 * Math.PI / 5 - Math.PI / 2;
+        var nr2 = np2 % 2 ? r * 0.12 : r * 0.3;
+        var nx2 = r * 0.28 + Math.cos(na2) * nr2;
+        var ny2 = -r * 0.18 + Math.sin(na2) * nr2;
+        if (np2 === 0) ctx.moveTo(nx2, ny2); else ctx.lineTo(nx2, ny2);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,79,154,0.55)';
+      ctx.lineWidth = lw * 0.4;
+      for (var ns2 = 0; ns2 < 5; ns2++) {
+        var na3 = ns2 * Math.PI * 2 / 5 + 0.4;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.28 + Math.cos(na3) * r * 0.4, -r * 0.18 + Math.sin(na3) * r * 0.34);
+        ctx.lineTo(r * 0.28 + Math.cos(na3) * r * 0.62, -r * 0.18 + Math.sin(na3) * r * 0.52);
+        ctx.stroke();
+      }
+    }
+
+    if (skin === 'voidwalker') {
+      // Void aura: dark mist ring + drifting white star specks.
+      var vwG = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 1.25);
+      vwG.addColorStop(0, 'rgba(9,3,20,0)');
+      vwG.addColorStop(0.7, 'rgba(9,3,20,0.35)');
+      vwG.addColorStop(1, 'rgba(163,102,255,0.12)');
+      ctx.fillStyle = vwG;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(224,179,255,0.9)';
+      var vws = [[-0.62, -0.42], [0.5, -0.6], [-0.4, 0.5], [0.66, 0.16]];
+      for (var vs2 = 0; vs2 < vws.length; vs2++) {
+        ctx.beginPath();
+        ctx.arc(vws[vs2][0] * r, vws[vs2][1] * r, r * 0.045, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (skin === 'nebula') {
+      // Pastel nebula blotches with baby stars.
+      ctx.fillStyle = 'rgba(255,105,217,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.3, r * 0.1, r * 0.42, r * 0.26, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(77,232,255,0.3)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.26, -r * 0.24, r * 0.34, r * 0.22, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath();
+      ctx.arc(-r * 0.24, r * 0.06, r * 0.05, 0, Math.PI * 2);
+      ctx.arc(r * 0.34, -r * 0.2, r * 0.04, 0, Math.PI * 2);
+      ctx.arc(r * 0.02, -r * 0.44, r * 0.035, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (skin === 'celestial') {
+      // Jupiter crown: gold band with three points + a halo ring.
+      ctx.fillStyle = '#ffe680';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.5, -r * 0.56);
+      ctx.lineTo(-r * 0.34, -r * 0.92);
+      ctx.lineTo(-r * 0.14, -r * 0.66);
+      ctx.lineTo(0, -r * 1.0);
+      ctx.lineTo(r * 0.14, -r * 0.66);
+      ctx.lineTo(r * 0.34, -r * 0.92);
+      ctx.lineTo(r * 0.5, -r * 0.56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#c95a9e';
+      ctx.lineWidth = lw * 0.3;
+      ctx.stroke();
+      ctx.fillStyle = '#b38cff';
+      ctx.beginPath();
+      ctx.arc(0, -r * 1.0, r * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,230,128,0.65)';
+      ctx.lineWidth = lw * 0.4;
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 1.16, r * 0.34, r * 0.1, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     if (skin === 'ufo') {
       // Glass dome: translucent blue radial gradient.
       var domeG = ctx.createRadialGradient(-r * 0.22, -r * 0.48, r * 0.05, 0, -r * 0.2, r * 0.74);

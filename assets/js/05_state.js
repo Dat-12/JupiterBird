@@ -83,6 +83,14 @@
   var ufoWarnCount = 0; // Đĩa Bay: hazards currently inside the scan ring
   var whaleCdUntil = 0; // Cá Voi: water spout cooldown
   var whaleJet = null; // Cá Voi: live water jet {x0,y0,x1,y1,until}
+  var magmaCdUntil = 0; // Dung Nham: flare burn cooldown
+  var novaCdUntil = 0; // Siêu Tân Tinh: shockwave cooldown
+  var voidCdUntil = 0; // Kẻ Dạo Hư Không: phase dodge cooldown
+  var celestialShieldUsed = false; // Thần Mộc Tinh: one cosmic shield per run
+  var clockCdUntil = 0; // Đồng Hồ Cát: time-warp cooldown
+  var valkyrieHeals = 0; var valkyrieCoinStreak = 0; // Chim Sắt Vàng: coin heals
+  var jadePipeCount = 0; // Ngọc Bích: bonus every 10 pipes
+  var jupiterShardUsed = false; // Sao Mộc: absorbs the first shard hit
   var mode = 'endless'; // 'endless' | 'story'
   var storyLevelIdx = 0; // highest story level unlocked (0-based)
   var storyPlayIdx = 0; // level currently picked for the next run

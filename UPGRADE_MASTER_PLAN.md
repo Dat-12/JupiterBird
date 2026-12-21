@@ -131,12 +131,12 @@ Bước 6 — TICK:   Đổi `[ ]` thành `[x]` ở bảng 0.4 bên dưới. H�
 - [x] `P6.4` Cập nhật `drawSkinConfirm()` & popup `?` `SKIN_INFO` hiển thị đầy đủ bậc màu, mô tả nội tại và preview bóng mờ bí ẩn
 
 #### PHASE 7 — Thêm 16 Skin Mới (Tổng 32 Skin) & Tái Cân Bằng Giá Chống Lạm Phát
-- [ ] `P7.1` Cập nhật bảng màu `skins` trong `01_config.js` (thêm 16 palette mới, giữ nguyên 16 palette cũ)
-- [ ] `P7.2` Cập nhật `SKIN_ORDER` (32), `SKIN_NAMES` (32), `SKIN_INFO` (32), `SKIN_TIER` (32), `SKIN_PRICES` (32 — thang giá vừa phải `0–3,200 xu`)
-- [ ] `P7.3` Vẽ phụ kiện Canvas2D đặc trưng cho **16 skin mới** trong `drawBirdBody()` (`11_render_world.js`) + tối ưu hóa cache `buildSkinPreviews()`
-- [ ] `P7.4` Thêm hiệu ứng vỗ cánh / aura / ribbon trail cho các skin mới trong `08_fx.js` (`SKIN_FX`, `TRAIL_SKINS`, `TRAIL_COLORS`)
-- [ ] `P7.5` Lập trình nội tại thực chiến cho toàn bộ skin có nội tại (mới + nâng cấp nhẹ `neon`, `redeyes`, `ufo`, `ring`, `whale`, `jupiter`, `phoenix`) trong `05_state.js`, `09_world.js`, `10_boss.js`, `15_update_main.js`
-- [ ] `P7.6` Thêm toàn bộ bản dịch `STRINGS.en` trong `02_i18n.js` + chạy script kiểm tra đối chiếu **32/32 skin đồng bộ** giữa 6 bảng
+- [x] `P7.1` Cập nhật bảng màu `skins` trong `01_config.js` (thêm 16 palette mới, giữ nguyên 16 palette cũ)
+- [x] `P7.2` Cập nhật `SKIN_ORDER` (32), `SKIN_NAMES` (32), `SKIN_INFO` (32), `SKIN_TIER` (32), `SKIN_PRICES` (32 — thang giá vừa phải `0–3,200 xu`)
+- [x] `P7.3` Vẽ phụ kiện Canvas2D đặc trưng cho **16 skin mới** trong `drawBirdBody()` (`11_render_world.js`) + tối ưu hóa cache `buildSkinPreviews()`
+- [x] `P7.4` Thêm hiệu ứng vỗ cánh / aura / ribbon trail cho các skin mới trong `08_fx.js` (`SKIN_FX`, `TRAIL_SKINS`, `TRAIL_COLORS`)
+- [x] `P7.5` Lập trình nội tại thực chiến cho toàn bộ skin có nội tại (mới + nâng cấp nhẹ `neon`, `redeyes`, `ufo`, `ring`, `whale`, `jupiter`, `phoenix`) trong `05_state.js`, `09_world.js`, `10_boss.js`, `15_update_main.js`
+- [x] `P7.6` Thêm toàn bộ bản dịch `STRINGS.en` trong `02_i18n.js` + chạy script kiểm tra đối chiếu **32/32 skin đồng bộ** giữa 6 bảng
 
 #### PHASE 8 — Kiểm thử, Tối ưu FPS, Bump v3.0 & Build APK
 - [ ] `P8.1` Cập nhật chính xác các assertion cũ trong `tests/smoke.js`, `tests/audit_suite.js`, `tests/i18n.js` (và viết thêm assert cho: `hd.label` không phải số, nút `SKIN` ẩn khi mở modal, `drawMysteryPreview`, 32 skins, 6 tiers, Boss 30 ember gap & HP sync!)
