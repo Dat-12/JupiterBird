@@ -2234,7 +2234,7 @@ dbg.die('caught');
 for (let i = 0; i < 130; i++) frame();
 drawn.length = 0;
 frame();
-assert(dbg.W > 200 && drawn.some(s => s.indexOf('SCORE') !== -1), 'endless dead panel draws on a 320px screen');
+assert(dbg.W > 200 && drawn.some(s => s.indexOf('ĐIỂM') !== -1), 'endless dead panel draws on a 320px screen');
 win.innerWidth = 360;
 listeners.resize();
 frame();

@@ -97,7 +97,7 @@ Mỗi khi thực hiện một task có mã `Px.y`, AI **PHẢI** làm đủ 6 b�
 ### 0.4. Bảng theo dõi tiến độ tổng thể (AI cập nhật sau mỗi task)
 
 - [x] **PHASE 0:** [x] `P0.1` · [x] `P0.2` · [x] `P0.3` · [x] `P0.4`
-- [ ] **PHASE 1:** `P1.1` · `P1.2` · `P1.3` · `P1.4` · `P1.5` · `P1.6` · `P1.7`
+- [ ] **PHASE 1:** [x] `P1.1` · [x] `P1.2` · [x] `P1.3` · [x] `P1.4` · [x] `P1.5` · `P1.3` · `P1.4` · `P1.5` · `P1.6` · `P1.7`
 - [ ] **PHASE 2:** `P2.1` · `P2.2` · `P2.3` · `P2.4` · `P2.5`
 - [ ] **PHASE 3:** `P3.1` · `P3.2` · `P3.3` · `P3.4` · `P3.5`
 - [ ] **PHASE 4:** `P4.1` · `P4.2` · `P4.3` · `P4.4` · `P4.5`
@@ -456,7 +456,7 @@ flappy/assets/
   (Nếu chưa muốn đổi chữ `8.5` lên `9` ở Phase 1, dùng `9` luôn để tuân chuẩn ≥9px!)
 - **Bẫy:** Không thêm `drawActivePowerIcons` gọi sai số tham số ở chỗ nào khác. Dùng grep `drawActivePowerIcons(` xác nhận đủ cả 2 nơi.
 - **Kiểm chứng:** `node tests/smoke.js && node tests/i18n.js` + snippet node kiểm `ay` hữu hạn khi `shield=true` và `drawChaseMeter()`/`drawStaminaBar()` chạy.
-- **Checklist:** `[ ]` Đã sửa chữ ký hàm `drawActivePowerIcons(x, startY)` · `[ ]` `ay` không bao giờ `NaN` · `[ ]` Tests PASS
+- **Checklist:** `[x]` Đã sửa chữ ký hàm `drawActivePowerIcons(x, startY)` · `[x]` `ay` không bao giờ `NaN` · `[x]` Tests PASS
 
 #### Task P1.2 — Tách đồng hồ thực `uiTime` cho xác nhận 2 chạm & Toast (`P0`)
 - **File:** `flappy/assets/index.html`
@@ -485,7 +485,7 @@ flappy/assets/
      - Trong `resetChase()` giữ `toast = null;`, nhưng mở `settings`/`skins`/`levels` không xoá `toast` đột ngột (hoặc chỉ xoá khi `resetToReady()`).
 - **Bẫy AI yếu:** Nếu dùng `Date.now()` trực tiếp thì trong `smoke.js` (nơi 180 frame diễn ra trong 5ms thật!), toast và confirm 2.5s sẽ sai thời gian! Dùng `uiTime += dt` trong `frame()` TRƯỚC nhánh `if (panel)` giữ deterministic 100% cho cả browser lẫn test Node!
 - **Kiểm chứng:** `smoke.js` (kiểm test 2-tap exit/reset trong Settings!) + `i18n.js` + test node xác nhận mở `settings`, tap `reset` 1 lần, chạy 200 frame (3.3s), tap `reset` lần 2 → **KHÔNG xoá save** (chỉ arm lại)!
-- **Checklist:** `[ ]` `uiTime` chạy kể cả khi `panel` mở · `[ ]` `exitArmedAt`/`resetArmedAt` tự hết hạn sau 2.5s · `[ ]` `toast` tự mờ trong panel
+- **Checklist:** `[x]` `uiTime` chạy kể cả khi `panel` mở · `[x]` `exitArmedAt`/`resetArmedAt` tự hết hạn sau 2.5s · `[x]` `toast` tự mờ trong panel
 
 #### Task P1.3 — Gia cố `loadStores()` chống JSON hỏng từng key độc lập (`P0`)
 - **File:** `flappy/assets/index.html` (~dòng 473–545).
@@ -514,7 +514,7 @@ flappy/assets/
   - `best`, `coins`, `volume`, `storyLevelIdx`: mỗi dòng dùng `safeGet(...)` riêng, check `isFinite(...)` & `clamp(...)`.
   - Bổ sung check `typeof saveBest === 'function'` — không đổi hành vi bình thường (chỉ đảm bảo dữ liệu lỗi tự fallback sạch thay vì crash!).
 - **Kiểm chứng:** `smoke.js` + `i18n.js` + test node nhồi `store['flappy.owned.v1'] = 'null'`, `store['flappy.mixer.v1'] = '{bad'`, `store['flappy.storystars.v1'] = '42'`, xác nhận `best`, `coins`, `LANG`, `daily` vẫn load bình thường!
-- **Checklist:** `[ ]` Mỗi key parse độc lập · `[ ]` Check `Array.isArray` & `typeof === 'object'` · `[ ]` Corrupt test PASS
+- **Checklist:** `[x]` Mỗi key parse độc lập · `[x]` Check `Array.isArray` & `typeof === 'object'` · `[x]` Corrupt test PASS
 
 #### Task P1.4 — Vá XSS, Crash, Dead Code & i18n trong `showUpdateBanner()` / `checkUpdate()` / `compareVer()` (`P0`)
 - **File:** `flappy/assets/index.html` (~dòng 11399–11460).
@@ -581,7 +581,7 @@ flappy/assets/
   - `"Cập nhật mới:": "New update:"`
   - `"Chạm để tải": "Tap to download"`
 - **Kiểm chứng:** `node tests/smoke.js && node tests/i18n.js` (phải **không còn** dòng `[Update] Exception: XMLHttpRequest is not defined` nữa!).
-- **Checklist:** `[ ]` Không còn `innerHTML` · `[ ]` Validate HTTPS URL · `[ ]` `REPO` được dùng · `[ ]` `STRINGS.en` đủ 3 key
+- **Checklist:** `[x]` Không còn `innerHTML` · `[x]` Validate HTTPS URL · `[x]` `REPO` được dùng · `[x]` `STRINGS.en` đủ 3 key
 
 #### Task P1.5 — Bọc `try/finally` cho `makeLayer()` và `buildSkinPreviews()` (`P1`)
 - **File:** `flappy/assets/index.html` (~dòng 746–760 và 806–819).
@@ -608,7 +608,7 @@ flappy/assets/
   ```
   Và trong `buildSkinPreviews()`: bọc vòng lặp `for` trong `try { ... } finally { skin = saved; }`.
 - **Kiểm chứng:** `smoke.js` + `i18n.js` PASS.
-- **Checklist:** `[ ]` `makeLayer` có `try/finally` · `[ ]` `buildSkinPreviews` có `try/finally`
+- **Checklist:** `[x]` `makeLayer` có `try/finally` · `[x]` `buildSkinPreviews` có `try/finally`
 
 #### Task P1.6 — Sửa bug DST ở `yesterdayKey()` & bỏ gọi `syncDaily()` mỗi frame (`P2`)
 - **File:** `flappy/assets/index.html` (~dòng 585, 8098, 9387).
@@ -623,7 +623,7 @@ flappy/assets/
   Và cache `var lastDailyCheckDay = '';` — chỉ chạy full `syncDaily()` khi mở `daily` panel, `startDaily()`, `loadStores()`, hoặc khi `uiTime` qua 10s (thay vì gọi `new Date()` mỗi frame trong `drawModeButtons()` dòng 8098!). Trong `drawModeButtons()` **xoá** dòng `syncDaily();` (vì `loadStores()`, `visibilitychange` khi quay lại app, và tap nút `daily` đều đã gọi `syncDaily()`!).
 - **Bẫy:** Giữ hàm `syncDaily()` tồn tại và hoạt động giống hệt (vì `smoke.js` gọi `dbg.syncDaily()` trực tiếp!). Cũng gọi `syncDaily()` trong `visibilitychange` khi `!document.hidden`.
 - **Kiểm chứng:** `smoke.js` + `i18n.js` PASS.
-- **Checklist:** `[ ]` `yesterdayKey` dùng `setDate(getDate() - 1)` · `[ ]` `drawModeButtons()` không tạo `Date` mỗi frame
+- **Checklist:** `[x]` `yesterdayKey` dùng `setDate(getDate() - 1)` · `[x]` `drawModeButtons()` không tạo `Date` mỗi frame
 
 #### Task P1.7 — Dọn lỗi chính tả & thống nhất ngôn ngữ tiếng Việt / `STRINGS.en` (`P2`)
 - **File:** `flappy/assets/index.html` (~dòng 334, 1218, 8550, 8597, 9268, 9720, 9890, 9899, 9901, 9914) + **`tests/i18n.js`** + **`tests/smoke.js`**.

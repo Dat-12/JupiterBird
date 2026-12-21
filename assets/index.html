@@ -331,7 +331,7 @@ var skins = {
   var MIXER_WAVES = ['auto', 'sine', 'triangle', 'square', 'sawtooth'];
   var MIXER_VOL_MAX = 1.5;
   var MIXER_GROUPS = [
-    { key: 'flap', label: 'VỐT CÁNH', wave: 'square', vol: 1 },
+    { key: 'flap', label: 'VỖ CÁNH', wave: 'square', vol: 1 },
     { key: 'reward', label: 'THƯỞNG', wave: 'triangle', vol: 1.5 },
     { key: 'power', label: 'POWER + KHIÊN', wave: 'sine', vol: 1.5 },
     { key: 'hazard', label: 'HIỂM HOẠ', wave: 'sine', vol: 1.5 },
@@ -341,6 +341,7 @@ var skins = {
 
   var state = 'ready';
   var time = 0;
+  var uiTime = 0;
   var paused = false;
   var last = 0;
   var score = 0;
@@ -470,78 +471,85 @@ var skins = {
     return a + Math.random() * (b - a);
   }
 
-  function loadStores() {
+  function safeGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function safeJson(key, fallback) {
+    var raw = safeGet(key);
+    if (!raw) return fallback;
     try {
-      var b = parseInt(localStorage.getItem(BEST_KEY), 10);
-      if (isFinite(b) && b > 0) best = b;
+      var parsed = JSON.parse(raw);
+      return parsed !== null && parsed !== undefined ? parsed : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
 
-      var c = parseInt(localStorage.getItem(COIN_KEY), 10);
-      if (isFinite(c) && c >= 0) coins = c;
+  function loadStores() {
+    var b = parseInt(safeGet(BEST_KEY), 10);
+    if (isFinite(b) && b > 0) best = b;
 
-      owned = { 'default': true };
-      var rawOwned = localStorage.getItem(OWNED_KEY);
-      if (rawOwned) {
-        var arr = JSON.parse(rawOwned);
-        for (var i = 0; i < arr.length; i++) {
-          if (skins[arr[i]]) owned[arr[i]] = true;
-        }
+    var c = parseInt(safeGet(COIN_KEY), 10);
+    if (isFinite(c) && c >= 0) coins = c;
+
+    owned = { 'default': true };
+    var arr = safeJson(OWNED_KEY, null);
+    if (Array.isArray(arr)) {
+      for (var i = 0; i < arr.length; i++) {
+        if (skins[arr[i]]) owned[arr[i]] = true;
       }
+    }
 
-      var v = parseFloat(localStorage.getItem(VOLUME_KEY));
-      if (isFinite(v)) volume = clamp(v, 0, 1);
+    var v = parseFloat(safeGet(VOLUME_KEY));
+    if (isFinite(v)) volume = clamp(v, 0, 1);
 
-      var rawMixer = localStorage.getItem(MIXER_KEY);
-      if (rawMixer) {
-        var mv = JSON.parse(rawMixer);
-        for (var mi = 0; mi < MIXER_GROUPS.length; mi++) {
-          var mg = MIXER_GROUPS[mi].key;
-          var ms = mv[mg];
-          if (!ms) continue;
-          var mvv = parseFloat(ms.vol);
-          if (isFinite(mvv)) mixer[mg].vol = clamp(mvv, 0, MIXER_VOL_MAX);
-          if (MIXER_WAVES.indexOf(ms.wave) >= 0) mixer[mg].wave = ms.wave;
-        }
+    var mv = safeJson(MIXER_KEY, null);
+    if (mv && typeof mv === 'object' && !Array.isArray(mv)) {
+      for (var mi = 0; mi < MIXER_GROUPS.length; mi++) {
+        var mg = MIXER_GROUPS[mi].key;
+        var ms = mv[mg];
+        if (!ms || typeof ms !== 'object') continue;
+        var mvv = parseFloat(ms.vol);
+        if (isFinite(mvv)) mixer[mg].vol = clamp(mvv, 0, MIXER_VOL_MAX);
+        if (MIXER_WAVES.indexOf(ms.wave) >= 0) mixer[mg].wave = ms.wave;
       }
+    }
 
-      var s = localStorage.getItem(SKIN_KEY);
-      if (s && skins[s] && owned[s]) {
-        skin = s;
-      } else if (s) {
-        // Saved skin is no longer owned: fall back to the free default.
-        skin = 'default';
-        saveSkin();
+    var s = safeGet(SKIN_KEY);
+    if (s && skins[s] && owned[s]) {
+      skin = s;
+    } else if (s) {
+      // Saved skin is no longer owned: fall back to the free default.
+      skin = 'default';
+      saveSkin();
+    }
+
+    var sl = parseInt(safeGet(STORY_KEY), 10);
+    if (isFinite(sl)) storyLevelIdx = clamp(sl, 0, STORY_LEVELS.length - 1);
+    storyEnded = safeGet(STORY_END_KEY) === '1';
+    var st = safeJson(STORY_STARS_KEY, null);
+    if (st && typeof st === 'object') {
+      for (var si = 0; si < STORY_LEVELS.length; si++) {
+        var n = parseInt(st[si], 10);
+        if (isFinite(n) && n > 0) storyStars[si] = clamp(n, 1, 3);
       }
+    }
+    migrateStoryEnd();
 
-      var sl = parseInt(localStorage.getItem(STORY_KEY), 10);
-      if (isFinite(sl)) storyLevelIdx = clamp(sl, 0, STORY_LEVELS.length - 1);
-      storyEnded = localStorage.getItem(STORY_END_KEY) === '1';
-      var rawStars = localStorage.getItem(STORY_STARS_KEY);
-      if (rawStars) {
-        var st = JSON.parse(rawStars);
-        for (var si = 0; si < STORY_LEVELS.length; si++) {
-          var n = parseInt(st[si], 10);
-          if (isFinite(n) && n > 0) storyStars[si] = clamp(n, 1, 3);
-        }
-      }
-      migrateStoryEnd();
+    var lg = safeGet(LANG_KEY);
+    if (lg === 'vi' || lg === 'en') LANG = lg;
+    try { document.documentElement.lang = LANG; } catch (e) {}
 
-      var lg = localStorage.getItem(LANG_KEY);
-      if (lg === 'vi' || lg === 'en') LANG = lg;
-      try { document.documentElement.lang = LANG; } catch (e) {}
-
-      var rawDaily = localStorage.getItem(DAILY_KEY);
-      if (rawDaily) {
-        var dv = JSON.parse(rawDaily);
-        if (dv && typeof dv === 'object') {
-          daily.date = typeof dv.date === 'string' ? dv.date : '';
-          daily.last = typeof dv.last === 'string' ? dv.last : '';
-          daily.best = Math.max(0, parseInt(dv.best, 10) || 0);
-          daily.plays = clamp(parseInt(dv.plays, 10) || 0, 0, DAILY_PLAYS);
-          daily.streak = Math.max(0, parseInt(dv.streak, 10) || 0);
-        }
-      }
-      syncDaily();
-    } catch (e) {}
+    var dv = safeJson(DAILY_KEY, null);
+    if (dv && typeof dv === 'object' && !Array.isArray(dv)) {
+      daily.date = typeof dv.date === 'string' ? dv.date : '';
+      daily.last = typeof dv.last === 'string' ? dv.last : '';
+      daily.best = Math.max(0, parseInt(dv.best, 10) || 0);
+      daily.plays = clamp(parseInt(dv.plays, 10) || 0, 0, DAILY_PLAYS);
+      daily.streak = Math.max(0, parseInt(dv.streak, 10) || 0);
+    }
+    syncDaily();
   }
 
   function saveBest() {
@@ -582,7 +590,11 @@ var skins = {
 
   function todayKey() { return dayKey(new Date()); }
 
-  function yesterdayKey() { return dayKey(new Date(Date.now() - 86400000)); }
+  function yesterdayKey() {
+    var d = new Date();
+    d.setDate(d.getDate() - 1);
+    return dayKey(d);
+  }
 
   function saveDaily() {
     try { localStorage.setItem(DAILY_KEY, JSON.stringify(daily)); } catch (e) {}
@@ -665,7 +677,7 @@ var skins = {
   }
 
   function showToast(text, color) {
-    toast = { text: text, color: color || '#ffffff', until: time + 1.15 };
+    toast = { text: text, color: color || '#ffffff', until: uiTime + 1.15 };
   }
 
   function resetChase() {
@@ -753,9 +765,12 @@ var skins = {
     g.imageSmoothingEnabled = true;
     var real = ctx;
     ctx = g;
-    if (ox || oy) ctx.translate(ox || 0, oy || 0);
-    draw();
-    ctx = real;
+    try {
+      if (ox || oy) ctx.translate(ox || 0, oy || 0);
+      draw();
+    } finally {
+      ctx = real;
+    }
     return c;
   }
 
@@ -806,16 +821,19 @@ var skins = {
   function buildSkinPreviews() {
     var saved = skin;
     skinPreviewLayers = {};
-    for (var i = 0; i < SKIN_ORDER.length; i++) {
-      var key = SKIN_ORDER[i];
-      skin = key;
-      var isNonla = key === 'nonla';
-      skinPreviewLayers[key] = makeLayer(72, 72, function () {
-        drawBirdBody(false);
-        if (isNonla) drawNonlaFlag();
-      }, 36, 36);
+    try {
+      for (var i = 0; i < SKIN_ORDER.length; i++) {
+        var key = SKIN_ORDER[i];
+        skin = key;
+        var isNonla = key === 'nonla';
+        skinPreviewLayers[key] = makeLayer(72, 72, function () {
+          drawBirdBody(false);
+          if (isNonla) drawNonlaFlag();
+        }, 36, 36);
+      }
+    } finally {
+      skin = saved;
     }
-    skin = saved;
   }
 
   function rebuildBirdLayers() {
@@ -1215,7 +1233,7 @@ var skins = {
         monsters[i].stunned = true;
         monsters[i].stunUntil = time + STUN_POWER_TIME * pw;
       }
-      showToast('SÚT ĐỘNG!', '#ffb066');
+      showToast('CHẤN ĐỘNG!', '#ffb066');
       sfxStun();
     } else if (kind === 'magnet') {
       magnetUntil = time + 6 * pw;
@@ -6584,7 +6602,7 @@ var skins = {
     }
   }
 
-  function drawActivePowerIcons(x, y, startY) {
+  function drawActivePowerIcons(x, startY) {
     // Shared strip of active power-up icons (used by chase meter and stamina bar).
     var list = [];
     if (shield && !shieldBlinkHidden()) list.push({ kind: 'shield', until: shieldUntil, dur: SHIELD_TIME });
@@ -6616,6 +6634,9 @@ var skins = {
         ctx.arc(ax, ay, 10.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
         ctx.stroke();
         ctx.restore();
+      }
+      if (it.kind === 'rocket' && rocketShots > 0) {
+        drawText(String(rocketShots), ax + 6, ay + 6, 9, '#fff3d2', '#7a2a12');
       }
     }
   }
@@ -6662,8 +6683,8 @@ var skins = {
   }
 
   function drawToast() {
-    if (!toast || time > toast.until) return;
-    var left = toast.until - time;
+    if (!toast || uiTime > toast.until) return;
+    var left = toast.until - uiTime;
     var alpha = left < 0.35 ? left / 0.35 : 1;
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -8095,7 +8116,6 @@ var skins = {
     ctx.fill();
     drawText('NHẬT KÝ ODYSSEY', j.x + j.w / 2, j.y + j.h / 2, 10, '#fff3d2', 'rgba(80,36,24,0.7)');
 
-    syncDaily();
     var dl = R.daily;
     ctx.fillStyle = '#5a86b8';
     ctx.strokeStyle = '#2f4f72';
@@ -8594,7 +8614,7 @@ var skins = {
       "MÀN ĐÃ KHOÁ": "LEVEL LOCKED",
       "CHÌA KHOÁ": "KEYS",
       "SỨC BỀN": "STAMINA",
-      "VỐT CÁNH": "FLAP",
+      "VỖ CÁNH": "FLAP",
       "THƯỞNG": "REWARD",
       "POWER + KHIÊN": "POWER + SHIELD",
       "VA CHẠM": "COLLISION",
@@ -8602,7 +8622,7 @@ var skins = {
       "TỪ TRƯỜNG +": "SHIELD +",
       "TỪ TRƯỜNG!": "SHIELD!",
       "PHẢN LỰC!": "BOOST!",
-      "SÚT ĐỘNG!": "STUN BLAST!",
+      "CHẤN ĐỘNG!": "SHOCKWAVE!",
       "NAM CHÂM XU!": "COIN MAGNET!",
       "XU x2!": "COINS x2!",
       "THU NHỎ!": "SHRINK!",
@@ -8993,7 +9013,13 @@ var skins = {
       "Joe đã mở cánh cửa.": "Joe opened the door.",
       "Chìa khóa đỏ vỡ vụn,": "The red key shattered,",
       "nhưng tiếng thở vẫn còn.": "but the breathing remains.",
-      "O Algo vẫn ở dưới,": "O Algo is still below,"
+      "O Algo vẫn ở dưới,": "O Algo is still below,",
+      "mới": "new",
+      "Cập nhật mới:": "New update:",
+      "Chạm để tải": "Tap to download",
+      "ĐIỂM": "SCORE",
+      "KỶ LỤC": "BEST",
+      "CHẠM ĐỂ CHƠI LẠI": "TAP TO RETRY"
     }
 };
 
@@ -9265,7 +9291,7 @@ var skins = {
       ? (tr('MÀN') + ' ' + (storyPlayIdx + 1) + ' • ' +
         (level.time ? (Math.max(0, Math.ceil(levelTimer)) + 's / ' + level.time + 's')
           : (Math.min(score, level.goal || 0) + '/' + (level.goal || 0))))
-      : ('SCORE ' + score + ' • BEST ' + best);
+      : (tr('ĐIỂM') + ' ' + score + ' • ' + tr('KỶ LỤC') + ' ' + best);
     drawText(subLine, W / 2, L.py + 62, 10, '#8a6a2f');
     drawSlider(L.slider);
     drawLangButton(L.lang, '#5a86b8', '#2f4f72');
@@ -9283,9 +9309,9 @@ var skins = {
 
     drawLangButton(L.lang, '#5a86b8', '#2f4f72');
     drawPanelButton(L.sounds, 'MIXER ÂM THANH', '#f6a13a', '#7a4a12', 12);
-    var exitLabel = exitArmedAt > 0 && time - exitArmedAt < 2.5 ? 'BẤM LẠI ĐỂ THOÁT' : 'THOÁT GAME';
+    var exitLabel = exitArmedAt > 0 && uiTime - exitArmedAt < 2.5 ? 'BẤM LẠI ĐỂ THOÁT' : 'THOÁT GAME';
     drawPanelButton(L.exit, exitLabel, '#d64545', '#7a1f1f');
-    var resetLabel = resetArmedAt > 0 && time - resetArmedAt < 2.5 ? 'BẤM LẠI ĐỂ XOÁ' : 'XOÁ TIẾN TRÌNH';
+    var resetLabel = resetArmedAt > 0 && uiTime - resetArmedAt < 2.5 ? 'BẤM LẠI ĐỂ XOÁ' : 'XOÁ TIẾN TRÌNH';
     drawPanelButton(L.reset, resetLabel, '#8a6a3a', '#5a3f1a', 12);
     drawText('v' + CURRENT_VERSION, W / 2, L.py + L.ph - 16, 9, '#a08a5a');
   }
@@ -9717,7 +9743,7 @@ var skins = {
     drawText('BIRD 2011', W / 2, 186, titleSize, '#ffe9b0', '#5a2518');
 
     if (best > 0) {
-      drawText('BEST ' + best, W / 2, 232, 14, '#fff3d2', 'rgba(80,36,24,0.75)');
+      drawText(tr('KỶ LỤC') + ' ' + best, W / 2, 232, 14, '#fff3d2', 'rgba(80,36,24,0.75)');
     }
 
     ctx.fillStyle = 'rgba(20,10,20,0.30)';
@@ -9887,7 +9913,7 @@ var skins = {
       drawMedal(mcx, mcy, mr, score);
 
       var dx2 = px + pw - 76;
-      drawText('SCORE', dx2, py + 100, 12, '#9a7a3f');
+      drawText(tr('ĐIỂM'), dx2, py + 100, 12, '#9a7a3f');
       drawText(String(score), dx2, py + 128, 30, '#ffffff', '#5a4a2a');
       drawText(tr('KỶ LỤC NGÀY'), dx2, py + 170, 10, '#9a7a3f');
       drawText(String(daily.best), dx2, py + 198, 24, '#ffffff', '#5a4a2a');
@@ -9896,9 +9922,9 @@ var skins = {
       drawMedal(mcx, mcy, mr, score);
 
       var rx = px + pw - 76;
-      drawText('SCORE', rx, py + 100, 12, '#9a7a3f');
+      drawText(tr('ĐIỂM'), rx, py + 100, 12, '#9a7a3f');
       drawText(String(score), rx, py + 128, 30, '#ffffff', '#5a4a2a');
-      drawText('BEST', rx, py + 170, 12, '#9a7a3f');
+      drawText(tr('KỶ LỤC'), rx, py + 170, 12, '#9a7a3f');
       drawText(String(best), rx, py + 198, 24, '#ffffff', '#5a4a2a');
     }
 
@@ -9911,7 +9937,7 @@ var skins = {
     } else {
       ctx.globalAlpha = k * a;
       var retryText = mode === 'story' ? 'THỬ LẠI MÀN NÀY'
-        : (mode === 'daily' ? 'CHƠI LẠI' : 'TAP TO RETRY');
+        : (mode === 'daily' ? 'CHƠI LẠI' : tr('CHẠM ĐỂ CHƠI LẠI'));
       ctx.fillStyle = 'rgba(40,24,16,0.55)';
       rr(W / 2 - 92, py + ph - 39, 184, 26, 13);
       ctx.fill();
@@ -11017,13 +11043,13 @@ var skins = {
       if (inRect(lx, ly, SL.lang)) { langReturn = 'settings'; langScroll = 0; panel = 'language'; return; }
       if (inRect(lx, ly, SL.sounds)) { prePausePanel = false; panel = 'mixer'; return; }
       if (inRect(lx, ly, SL.exit)) {
-        if (time - exitArmedAt < 2.5) { exitGame(); return; }
-        exitArmedAt = time;
+        if (exitArmedAt > 0 && uiTime - exitArmedAt < 2.5) { exitGame(); return; }
+        exitArmedAt = uiTime;
         return;
       }
       if (inRect(lx, ly, SL.reset)) {
-        if (time - resetArmedAt < 2.5) { resetProgress(); return; }
-        resetArmedAt = time;
+        if (resetArmedAt > 0 && uiTime - resetArmedAt < 2.5) { resetProgress(); return; }
+        resetArmedAt = uiTime;
         return;
       }
       return;
@@ -11366,6 +11392,7 @@ var skins = {
       sliderActive = false;
     }
     if (document.hidden) stopKeysAlert();
+    else syncDaily();
   });
 
   window.addEventListener('resize', resize);
@@ -11378,6 +11405,7 @@ var skins = {
     if (paused) return;
     if (dt > 0.1) dt = 0.1;
     if (dt < 0) dt = 0;
+    uiTime += dt;
 
     if (panel === 'pause' || panel === 'levels' || panel === 'story' || panel === 'journal' || panel === 'language' || panel === 'daily' || panel === 'skins' || panel === 'settings' || panel === 'mixer') {
       render();
@@ -11398,10 +11426,23 @@ var skins = {
 
   var CURRENT_VERSION = '1.2';
   var REPO = 'Dat-12/JupiterBird';
+  var UPDATE_URL = 'https://raw.githubusercontent.com/' + REPO + '/main/version.json';
+  var updateBannerTimer = null;
+
+  function isSafeHttpsUrl(u) {
+    return typeof u === 'string' && /^https:\/\/[A-Za-z0-9.\-]+\//.test(u);
+  }
 
   function compareVer(a, b) {
-    var pa = a.split('.').map(function(x){return parseInt(x,10);});
-    var pb = b.split('.').map(function(x){return parseInt(x,10);});
+    if (typeof a !== 'string' || typeof b !== 'string') return 0;
+    var pa = a.replace(/^v/i, '').split('.').map(function (x) {
+      var n = parseInt(x, 10);
+      return isFinite(n) ? n : 0;
+    });
+    var pb = b.replace(/^v/i, '').split('.').map(function (x) {
+      var n = parseInt(x, 10);
+      return isFinite(n) ? n : 0;
+    });
     for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
       var da = pa[i] || 0, db = pb[i] || 0;
       if (da !== db) return da - db;
@@ -11410,51 +11451,55 @@ var skins = {
   }
 
   function showUpdateBanner(url, body) {
+    if (!isSafeHttpsUrl(url) || !document || !document.body || !document.createElement) return;
+    var verPart = url.split('/tag/')[1];
+    var ver = verPart ? verPart.replace(/[^0-9A-Za-z.\-_]/g, '').replace(/^v/i, '') : '';
     var el = document.createElement('div');
-    el.style = 'position:fixed;bottom:16px;right:16px;max-width:300px;background:linear-gradient(135deg,#f6a13a,#ff8c00);color:#fff;padding:12px 16px;border-radius:12px;font:13px sans-serif;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,0.3);cursor:pointer;';
-    var ver = url.split('/tag/')[1];
-    if (ver) ver = ver.replace('v',''); else ver = 'moi';
-    if (LANG === 'en') {
-      el.innerHTML = String.fromCharCode(0xD83D,0xDCE6) + ' New update: <b>v' + ver + '</b><br><span style="font-size:11px;">tap to download</span>';
-    } else {
-      el.innerHTML = String.fromCharCode(0xD83D,0xDCE6) + ' C\u1EADp nh\u1EADt m\u1EDBi: <b>v' + ver + '</b><br><span style="font-size:11px;">click \u0111\u1EC3 t\u1EA3i</span>';
+    if (el.style) {
+      el.style.cssText = 'position:fixed;bottom:16px;right:16px;max-width:280px;background:linear-gradient(135deg,#f6a13a,#ff8c00);color:#fff;padding:12px 16px;border-radius:12px;font:700 13px sans-serif;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,0.35);cursor:pointer;';
     }
-    el.onclick = function() {
-      if (window.Android && typeof window.Android.openUrl === 'function') {
-        window.Android.openUrl(url);
-      } else if (typeof window.open === 'function') {
-        window.open(url, '_blank');
-      } else {
-        window.location.href = url;
-      }
+    var titleEl = document.createElement('div');
+    var labelVer = ver ? ('v' + ver) : tr('mới');
+    titleEl.textContent = tr('Cập nhật mới:') + ' ' + labelVer;
+    var subEl = document.createElement('div');
+    if (subEl.style) subEl.style.cssText = 'font-size:11px;font-weight:400;margin-top:2px;opacity:0.92;';
+    subEl.textContent = tr('Chạm để tải');
+    el.appendChild(titleEl);
+    el.appendChild(subEl);
+    el.onclick = function () {
+      try {
+        if (window.Android && typeof window.Android.openUrl === 'function') window.Android.openUrl(url);
+        else if (typeof window.open === 'function') window.open(url, '_blank', 'noopener,noreferrer');
+      } catch (e) {}
     };
     document.body.appendChild(el);
-    setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 30000);
+    if (updateBannerTimer) clearTimeout(updateBannerTimer);
+    updateBannerTimer = setTimeout(function () {
+      updateBannerTimer = null;
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 30000);
   }
 
   function checkUpdate() {
-    console.log('[Update] Checking for updates...');
-    setTimeout(function() {
+    if (typeof XMLHttpRequest !== 'function') return;
+    setTimeout(function () {
       try {
         var xhr = new XMLHttpRequest();
-        xhr.open('GET', 'https://raw.githubusercontent.com/Dat-12/JupiterBird/main/version.json', true);
+        xhr.open('GET', UPDATE_URL, true);
+        xhr.timeout = 6000;
         xhr.onreadystatechange = function() {
           if (xhr.readyState === 4 && xhr.status === 200) {
             try {
               var data = JSON.parse(xhr.responseText);
               var latest = (data.version || '').replace('v','');
-              console.log('[Update] Version:', latest);
               if (latest && compareVer(latest, CURRENT_VERSION) > 0) {
-                console.log('[Update] New version found:', latest);
                 showUpdateBanner(data.url || data.html_url, data.note);
               }
-            } catch(e) { console.log('[Update] Parse error:', e); }
-          } else if (xhr.readyState === 4) {
-            console.log('[Update] XHR error:', xhr.status);
+            } catch(e) {}
           }
         };
         xhr.send();
-      } catch(e) { console.log('[Update] Exception:', e.message); }
+      } catch(e) {}
     }, 2000);
   }
 
