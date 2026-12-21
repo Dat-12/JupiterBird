@@ -190,6 +190,24 @@
     } finally {
       skin = saved;
     }
+    skinSilhouetteLayers = {};
+    for (var si = 0; si < SKIN_ORDER.length; si++) {
+      var sk = SKIN_ORDER[si];
+      var src = skinPreviewLayers[sk];
+      if (!src) continue;
+      skinSilhouetteLayers[sk] = makeLayer(72, 72, function () {
+        // Draw shape mask only — zero internal details revealed.
+        ctx.drawImage(src, -36, -36, 72, 72);
+        ctx.globalCompositeOperation = 'source-in';
+        var sg = ctx.createLinearGradient(0, -28, 0, 28);
+        sg.addColorStop(0, '#1e1938');
+        sg.addColorStop(0.55, '#0b0816');
+        sg.addColorStop(1, '#1a1230');
+        ctx.fillStyle = sg;
+        ctx.fillRect(-36, -36, 72, 72);
+        ctx.globalCompositeOperation = 'source-over';
+      }, 36, 36);
+    }
     skinPreviewsReady = true;
   }
 

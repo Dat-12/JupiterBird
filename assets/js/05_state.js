@@ -154,6 +154,7 @@
   var coinPickups = [];
   var hazards = [];
   var skinPreviewLayers = {};
+  var skinSilhouetteLayers = {};
   var audio = null;
   var skyLayer = null;
   var pipeLayers = {};

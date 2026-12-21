@@ -550,6 +550,89 @@
     return { x: e.x + e.w - 26, y: e.y + 2, w: 24, h: 24 };
   }
 
+  function drawMysteryPreview(key, cx, cy, r) {
+    ensureSkinPreviews();
+    var tier = (typeof skinTierInfo === 'function') ? skinTierInfo(key) : { color: '#a3aec2', edge: '#4f5869', glow: 'rgba(163,174,194,0.4)' };
+    var t = uiTime || time || 0;
+    var pulse = 0.65 + 0.35 * Math.sin(t * 3.4);
+
+    // 1. Nền tròn sâu + aura theo bậc màu
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    var bg = ctx.createRadialGradient(cx, cy - r * 0.25, 2, cx, cy, r * 1.15);
+    bg.addColorStop(0, '#1c1630');
+    bg.addColorStop(0.65, '#0c0916');
+    bg.addColorStop(1, '#06040b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    // 2. Vòng hào quang bậc màu thở nhịp sau lưng dáng chim
+    var aura = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 0.95);
+    aura.addColorStop(0, tier.glow || 'rgba(192,108,255,0.45)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.55 + 0.35 * pulse;
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // 3. Rim silhouette (vẽ lệch 4 hướng nhẹ màu tier để tạo viền bí ẩn mơ hồ)
+    var sil = skinSilhouetteLayers[key];
+    var sz = r * 1.95;
+    if (sil) {
+      ctx.globalAlpha = 0.42 + 0.22 * pulse;
+      for (var d = 0; d < 4; d++) {
+        var ang = d * Math.PI / 2 + t * 0.45;
+        ctx.drawImage(sil, cx - sz / 2 + Math.cos(ang) * 1.8, cy - sz / 2 + Math.sin(ang) * 1.8, sz, sz);
+      }
+      ctx.globalAlpha = 0.94;
+      ctx.drawImage(sil, cx - sz / 2, cy - sz / 2, sz, sz);
+    }
+
+    // 4. Lớp sương mù xoáy nhẹ phía trước (thấy dáng mờ, không rõ chi tiết)
+    for (var fi = 0; fi < 3; fi++) {
+      var fx = cx + Math.sin(t * (0.9 + fi * 0.35) + fi * 2.1) * r * 0.42;
+      var fy = cy + Math.cos(t * (0.7 + fi * 0.3) + fi * 1.7) * r * 0.28 + r * 0.12;
+      var fog = ctx.createRadialGradient(fx, fy, 1, fx, fy, r * 0.65);
+      fog.addColorStop(0, 'rgba(210,205,235,0.16)');
+      fog.addColorStop(1, 'rgba(10,8,20,0)');
+      ctx.fillStyle = fog;
+      ctx.beginPath();
+      ctx.arc(fx, fy, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. Vệt sáng chéo quét qua + dấu "?" bán trong suốt
+    var sweepX = cx - r * 1.6 + ((t * 0.55) % 1) * (r * 3.2);
+    var sweep = ctx.createLinearGradient(sweepX - 10, cy - r, sweepX + 10, cy + r);
+    sweep.addColorStop(0, 'rgba(255,255,255,0)');
+    sweep.addColorStop(0.5, 'rgba(255,255,255,0.14)');
+    sweep.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sweep;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    ctx.globalAlpha = 0.42 + 0.18 * pulse;
+    drawText('?', cx, cy + 2, Math.round(r * 0.92), tier.color, 'rgba(0,0,0,0.75)');
+    ctx.restore();
+
+    // 6. Viền kép ngoài theo bậc màu
+    ctx.save();
+    ctx.strokeStyle = tier.color;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 3.5, t * 0.6, t * 0.6 + Math.PI * 1.3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawSkinConfirm(L) {
     var P = uiPalette();
     ensureSkinPreviews();
@@ -559,15 +642,19 @@
 
     var pvx = W / 2;
     var pvy = L.py + 72;
-    ctx.fillStyle = '#0d0a08';
-    ctx.beginPath();
-    ctx.arc(pvx, pvy, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = P.panelBorder;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    if (skinPreviewLayers[key]) {
-      ctx.drawImage(skinPreviewLayers[key], pvx - 24, pvy - 24, 48, 48);
+    if (owned[key]) {
+      ctx.fillStyle = '#0d0a08';
+      ctx.beginPath();
+      ctx.arc(pvx, pvy, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = P.panelBorder;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      if (skinPreviewLayers[key]) {
+        ctx.drawImage(skinPreviewLayers[key], pvx - 26, pvy - 26, 52, 52);
+      }
+    } else {
+      drawMysteryPreview(key, pvx, pvy, 28);
     }
 
     var name = SKIN_NAMES[key] || key;
@@ -647,17 +734,13 @@
 
       var pvx = e.x + 30;
       var pvy = e.y + e.h / 2;
-      var layer = unlocked ? skinPreviewLayers[key] : null;
-      if (layer) {
-        ctx.drawImage(layer, pvx - 21, pvy - 21, 42, 42);
-      }
-
-      if (!unlocked) {
-        ctx.fillStyle = 'rgba(13,10,8,0.55)';
-        ctx.beginPath();
-        ctx.arc(pvx, pvy, 20, 0, Math.PI * 2);
-        ctx.fill();
-        drawText('?', pvx, pvy + 1, 20, '#ffe9a8', 'rgba(0,0,0,0.6)');
+      if (unlocked) {
+        var layer = skinPreviewLayers[key];
+        if (layer) {
+          ctx.drawImage(layer, pvx - 21, pvy - 21, 42, 42);
+        }
+      } else {
+        drawMysteryPreview(key, pvx, pvy, 21);
       }
 
       var tx = e.x + 56;

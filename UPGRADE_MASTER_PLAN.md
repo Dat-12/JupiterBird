@@ -93,10 +93,10 @@ Bước 6 — TICK:   Đổi `[ ]` thành `[x]` ở bảng 0.4 bên dưới. H�
 - [x] `P1.5` Audit toàn bộ chỗ gọi `fitFontSize(` trên mọi file JS để đảm bảo 0 lỗi truyền nhầm tham số tương tự
 
 #### PHASE 2 — Modal `XÁC NHẬN MUA` bí ẩn (Silhouette Glow + Fog)
-- [ ] `P2.1` Xây dựng cache `skinSilhouetteLayers[key]` bằng offscreen canvas (giữ nguyên dáng chim, tô tối sâu + rim highlight mờ)
-- [ ] `P2.2` Viết hàm `drawMysteryPreview(key, cx, cy, r, tierKey)` (bóng mờ bí ẩn + vòng aura nhấp nháy theo bậc màu + sương mù xoáy nhẹ + dấu `?` bán trong suốt)
-- [ ] `P2.3` Cập nhật `drawSkinConfirm(L)` gọi `drawMysteryPreview` + badge bậc màu rarity + khung viền màu tier
-- [ ] `P2.4` Nâng cấp ô skin chưa mở trong `drawSkinPanel()` cũng hiện dáng bóng mờ bí ẩn nhẹ (đồng bộ phong cách với modal xác nhận)
+- [x] `P2.1` Xây dựng cache `skinSilhouetteLayers[key]` bằng offscreen canvas (giữ nguyên dáng chim, tô tối sâu + rim highlight mờ)
+- [x] `P2.2` Viết hàm `drawMysteryPreview(key, cx, cy, r, tierKey)` (bóng mờ bí ẩn + vòng aura nhấp nháy theo bậc màu + sương mù xoáy nhẹ + dấu `?` bán trong suốt)
+- [x] `P2.3` Cập nhật `drawSkinConfirm(L)` gọi `drawMysteryPreview` + badge bậc màu rarity + khung viền màu tier
+- [x] `P2.4` Nâng cấp ô skin chưa mở trong `drawSkinPanel()` cũng hiện dáng bóng mờ bí ẩn nhẹ (đồng bộ phong cách với modal xác nhận)
 
 #### PHASE 3 — Đại tu đồ hoạ "Ồ WOW": Toàn bộ 9 Hazard thoát mác "nhựa"
 - [ ] `P3.1` Thêm bộ helper đồ hoạ điện ảnh dùng chung `fxNoise`, `drawVolumetricGlow`, `drawElectricArc`, `drawDebrisRing`, `hazardTexCache` trong `assets/js/08_fx.js`
