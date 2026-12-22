@@ -380,6 +380,7 @@ var skins = {
   var SKIN_KEY = 'flappy.skin.v1';
   var VOLUME_KEY = 'flappy.volume.v1';
   var BGM_KEY = 'flappy.bgm.v1';
+  var BGM_VOL_KEY = 'flappy.bgmvol.v1';
   var MIXER_KEY = 'flappy.mixer.v1';
   var COIN_KEY = 'flappy.coins.v1';
   var OWNED_KEY = 'flappy.owned.v1';

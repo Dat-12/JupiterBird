@@ -199,7 +199,17 @@ window.__dbg = {
   isSafeHttpsUrl: isSafeHttpsUrl,
   bgmTrackKey: bgmTrackKey,
   applyHazardEffects: applyHazardEffects,
-  setBraking: function(v){braking = v;}
+  setBraking: function(v){braking = v;},
+  get bgmVol(){return bgmVol;},
+  get keysDucking(){return keysDucking;},
+  get keysAudio(){return keysAudio;},
+  playKeysAlert: playKeysAlert,
+  updateKeysAudioTimers: updateKeysAudioTimers,
+  mixerPanelLayout: mixerPanelLayout,
+  mixerSliderHit: mixerSliderHit,
+  setMixerVolFromX: setMixerVolFromX,
+  resetMixer: resetMixer,
+  clearAllHolds: clearAllHolds
 };`, sandbox);
   return {
     dbg: sandbox.window.__dbg,
@@ -728,6 +738,54 @@ window.__dbg = {
   assert(Math.abs(jup.kick - near.kick * 0.35) < 0.01, 'jupiter keeps its 35% vortex resistance near the core');
   assert(Math.abs(cel.kick - near.kick * 0.50) < 0.01, 'celestial keeps its 50% vortex resistance near the core');
   d.setSkin('default');
+
+  // 13) Regression: BGM volume slider (0-150%) persists/clamps, and the keys
+  // voice duck is timer-driven (never held by HTMLAudioElement.paused).
+  for (const [raw, want] of [['1.4', 1.4], ['9', 1.5], ['-1', 0], ['{oops', 1]]) {
+    const e = boot({ 'flappy.bgmvol.v1': raw });
+    for (let i = 0; i < 3; i++) e.frame();
+    assert(Math.abs(e.dbg.bgmVol - want) < 1e-9,
+      'bgmvol "' + raw + '" loads as ' + want + ' (got ' + e.dbg.bgmVol + ')');
+  }
+  {
+    const store = { 'flappy.bgmvol.v1': '1.2' };
+    const e = boot(store);
+    for (let i = 0; i < 3; i++) e.frame();
+    const m = e.dbg;
+    const ML = m.mixerPanelLayout();
+    const bs = ML.bgmRow.slider, rl = ML.reset;
+    assert(bs.x >= ML.px && bs.x + bs.w <= ML.px + ML.pw, 'bgm slider fits inside mixer panel');
+    assert(ML.bgmRow.labelY > ML.rows[ML.rows.length - 1].labelY, 'bgm slider row follows the mixer group rows');
+    assert(ML.ph <= m.H && rl.y + rl.h <= ML.py + ML.ph + 1, 'mixer panel with bgm row fits on screen');
+    assert(m.mixerSliderHit(bs.x + bs.w, bs.y + 8) === true, 'bgm slider row is hittable');
+    assert(Math.abs(m.bgmVol - 1.5) < 1e-9, 'dragging bgm slider to the end reaches 150%');
+    assert(store['flappy.bgmvol.v1'] === '1.5', 'bgm volume saves to localStorage');
+    m.setMixerVolFromX(bs.x);
+    assert(m.bgmVol === 0, 'dragging bgm slider to the start reaches 0%');
+    m.resetMixer();
+    assert(m.bgmVol === 1, 'MẶC ĐỊNH resets bgm volume to 100%');
+    m.clearAllHolds();
+  }
+  {
+    const e = boot({ 'flappy.skin.v1': 'default' });
+    for (let i = 0; i < 3; i++) e.frame();
+    const d = e.dbg;
+    d.playKeysAlert('caught');
+    assert(d.keysDucking === true, 'keys voice ducks BGM on play');
+    assert(d.keysAudio && d.keysAudio.paused === false, 'keys audio element playing');
+    // Simulate Android WebView leaving paused=false after the clip ends.
+    d.updateKeysAudioTimers(3100);
+    assert(d.keysDucking === false, 'duck releases after the 3s cap even if paused stays false');
+    assert(d.keysAudio.paused === true, 'stopKeysAlert force-pauses a stuck audio element');
+    d.playKeysAlert('rush', { maxMs: 2600, fadeMs: 450 });
+    assert(d.keysDucking === true, 'rush ducks BGM');
+    d.updateKeysAudioTimers(2599);
+    assert(d.keysDucking === true, 'rush still ducking before its cap');
+    d.updateKeysAudioTimers(2);
+    assert(d.keysDucking === false, 'rush duck ends at its cap');
+    const src = fs.readFileSync(root + '/assets/js/06_audio.js', 'utf8');
+    assert(!src.includes('keysAudio && !keysAudio.paused'), 'BGM duck must not depend on HTMLAudioElement.paused');
+  }
 }
 
 console.log('PASS: audit suite (' + passed + ' checks: data, storage, reset, gfx, hitboxes, boss P2, phoenix, responsive, back, update, rev2-p6, rev2-hotfix)');

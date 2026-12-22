@@ -5,6 +5,7 @@
   var masterComp = null;
   var bgmGain = null;   // BGM bus (feeds masterGain so the volume slider applies)
   var bgmOn = true;
+  var bgmVol = 1;       // BGM volume multiplier 0..1.5 (0-150%)
   var bgmState = '';
   var bgmTrack = '';    // current track key ('' = none scheduled)
   var bgmStep = 0;      // 16th-note step counter
@@ -118,6 +119,8 @@
   var keysStopTimer = null;
   var keysFadeLeft = 0;   // ms remaining until the scheduled fade starts
   var keysFadeLen = 0;    // fade duration in ms
+  var keysDucking = false; // BGM duck flag (explicit: HTMLAudioElement.paused is unreliable on WebView)
+  var keysDuckLeft = 0;   // ms until duck must release and audio must stop
   var keysFadeSeq = 0;
   var keysPlaySeq = 0;
   var keysAlertCount = 0;
@@ -132,6 +135,10 @@
       var a = new Audio(KEYS_MP3_SRC);
       a.preload = 'auto';
       a.loop = false;
+      if (typeof a.addEventListener === 'function') {
+        a.addEventListener('ended', function () { stopKeysAlert(); });
+        a.addEventListener('error', function () { stopKeysAlert(); });
+      }
       keysAudio = a;
     } catch (e) {
       keysAudio = null;
@@ -155,6 +162,8 @@
   function stopKeysAlert() {
     keysPlaySeq++;
     keysFadeLeft = 0;
+    keysDucking = false;
+    keysDuckLeft = 0;
     if (keysFadeTimer) { clearInterval(keysFadeTimer); keysFadeTimer = null; }
     if (keysStopTimer) { clearTimeout(keysStopTimer); keysStopTimer = null; }
     if (!keysAudio) return;
@@ -254,7 +263,7 @@
   function updateBgm() {
     if (!audio || !bgmGain) return;
     var want = bgmOn && volume > 0 && !paused && !document.hidden && audio.state === 'running';
-    var duck = want && keysAudio && !keysAudio.paused;
+    var duck = want && keysDucking;
     var st = (want ? '1' : '0') + (duck ? 'd' : '');
     var trk = want ? bgmTrackKey() : '';
     var full = st + ':' + trk;
@@ -264,18 +273,29 @@
     }
     try {
       // 0.20 (~+21 dB vs the old near-silent drone); ducks to 0.38x under keys alerts.
-      bgmGain.gain.setTargetAtTime(want ? 0.20 * (duck ? 0.38 : 1) : 0.0001, audio.currentTime, 0.25);
+      bgmGain.gain.setTargetAtTime(want ? 0.20 * bgmVol * (duck ? 0.38 : 1) : 0.0001, audio.currentTime, 0.25);
       if (want && bgmTrack) scheduleBgm();
     } catch (e) {}
   }
 
   // Driven from frame() so fades stop with the game clock instead of wall time.
   function updateKeysAudioTimers(dtMs) {
-    if (keysFadeLeft <= 0) return;
-    keysFadeLeft -= dtMs;
-    if (keysFadeLeft > 0) return;
-    keysFadeLeft = 0;
-    fadeOutKeysAlert(keysFadeLen, keysFadeSeq);
+    if (keysFadeLeft > 0) {
+      keysFadeLeft -= dtMs;
+      if (keysFadeLeft <= 0) {
+        keysFadeLeft = 0;
+        fadeOutKeysAlert(keysFadeLen, keysFadeSeq);
+      }
+    }
+    if (keysDuckLeft > 0) {
+      keysDuckLeft -= dtMs;
+      if (keysDuckLeft <= 0) {
+        keysDucking = false;
+        keysDuckLeft = 0;
+        // Force-halt the element: WebView may keep .paused=false past the window.
+        stopKeysAlert();
+      }
+    }
   }
 
   function syncKeysAudioVolume() {
@@ -299,6 +319,11 @@
     if (!a) return false;
     stopKeysAlert();
     var seq = keysPlaySeq;
+    if (!opts) opts = {};
+    // 'caught' passes no maxMs: cap it so the mp3 tail can never hold the duck.
+    if (!(opts.maxMs > 0)) { opts.maxMs = 3000; opts.fadeMs = 350; }
+    keysDucking = true;
+    keysDuckLeft = opts.maxMs;
     try {
       var rate = isBoss ? 0.62 : 1.0;
       lastKeysPlaybackRate = rate;
@@ -309,15 +334,23 @@
       a.volume = vol;
       a.currentTime = 0;
       var p = a.play();
-      if (p && typeof p.catch === 'function') p.catch(function () {});
-      if (opts && opts.maxMs > 0) {
-        var fadeMs = opts.fadeMs || 450;
-        keysFadeLen = fadeMs;
-        keysFadeSeq = seq;
-        keysFadeLeft = Math.max(0, opts.maxMs - fadeMs);
+      if (p && typeof p.catch === 'function') {
+        p.catch(function () {
+          if (seq !== keysPlaySeq) return;
+          keysDucking = false;
+          keysDuckLeft = 0;
+          keysFadeLeft = 0;
+        });
       }
+      var fadeMs = opts.fadeMs || 450;
+      keysFadeLen = fadeMs;
+      keysFadeSeq = seq;
+      keysFadeLeft = Math.max(0, opts.maxMs - fadeMs);
       return true;
     } catch (e) {
+      keysDucking = false;
+      keysDuckLeft = 0;
+      keysFadeLeft = 0;
       return false;
     }
   }

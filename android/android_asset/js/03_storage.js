@@ -35,6 +35,8 @@
     if (isFinite(v)) volume = clamp(v, 0, 1);
 
     if (safeGet(BGM_KEY) === '0') bgmOn = false;
+    var bv = parseFloat(safeGet(BGM_VOL_KEY));
+    if (isFinite(bv)) bgmVol = clamp(bv, 0, MIXER_VOL_MAX);
 
     var mv = safeJson(MIXER_KEY, null);
     if (mv && typeof mv === 'object' && !Array.isArray(mv)) {
@@ -119,6 +121,7 @@
 
   function saveBgm() {
     try { localStorage.setItem(BGM_KEY, bgmOn ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem(BGM_VOL_KEY, String(bgmVol)); } catch (e) {}
   }
 
   function saveLang() {

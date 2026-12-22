@@ -361,7 +361,7 @@ tapRect(dbg.settingsLayout.sounds);
 frame();
 assert(dbg.panel === 'mixer', 'mixer opens');
 for (const s of ['SOUND MIXER', 'FLAP', 'REWARD', 'POWER + SHIELD', 'HAZARDS',
-  'COLLISION', 'DEATH/CAUGHT', 'DEFAULT']) {
+  'COLLISION', 'DEATH/CAUGHT', 'AMBIENT', 'DEFAULT']) {
   assert(contains(s), 'mixer shows ' + s);
 }
 assertNoVietnamese('mixer');

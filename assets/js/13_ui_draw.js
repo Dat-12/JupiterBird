@@ -395,7 +395,8 @@
     var pw = Math.min(W - 36, 320);
     var rowH = 56;
     var rowsTop = 64;
-    var ph = rowsTop + MIXER_GROUPS.length * rowH + 104;
+    var totalRows = MIXER_GROUPS.length + 1; // + BGM volume row
+    var ph = rowsTop + totalRows * rowH + 104;
     var px = (W - pw) / 2;
     var py = (H - ph) / 2;
     var rows = [];
@@ -408,10 +409,15 @@
         slider: { x: px + 26, y: y + 30, w: pw - 52, h: 16 }
       });
     }
+    var by = py + rowsTop + MIXER_GROUPS.length * rowH;
+    var bgmRow = {
+      labelY: by + 16,
+      slider: { x: px + 26, y: by + 30, w: pw - 52, h: 16 }
+    };
     return {
-      px: px, py: py, pw: pw, ph: ph, rows: rows,
-      reset: { x: px + 30, y: py + rowsTop + MIXER_GROUPS.length * rowH + 6, w: pw - 60, h: 40 },
-      bgm: { x: px + 30, y: py + rowsTop + MIXER_GROUPS.length * rowH + 56, w: pw - 60, h: 40 },
+      px: px, py: py, pw: pw, ph: ph, rows: rows, bgmRow: bgmRow,
+      reset: { x: px + 30, y: py + rowsTop + totalRows * rowH + 6, w: pw - 60, h: 40 },
+      bgm: { x: px + 30, y: py + rowsTop + totalRows * rowH + 56, w: pw - 60, h: 40 },
       close: { x: px + pw - 40, y: py + 10, w: 30, h: 30 }
     };
   }
@@ -495,11 +501,22 @@
       drawText(wl, row.wave.x + row.wave.w / 2, row.wave.y + row.wave.h / 2, 10, P.textPrimary, null);
       drawMixerSlider(row.slider, m.vol);
     }
+    var br = L.bgmRow;
+    drawText('NHẠC NỀN', L.px + 26, br.labelY, 11, P.textPrimary, null, 'left');
+    drawText(Math.round(bgmVol * 100) + '%', L.px + L.pw - 26, br.labelY, 10, P.textSecondary, null, 'right');
+    drawMixerSlider(br.slider, bgmVol);
     drawPanelButton(L.reset, 'MẶC ĐỊNH', P.muted, P.mutedEdge, 12);
   }
 
   function setMixerVolFromX(lx) {
     var L = mixerPanelLayout();
+    if (mixerSliderRow === MIXER_GROUPS.length) {
+      var bs = L.bgmRow.slider;
+      bgmVol = clamp((lx - bs.x) / bs.w, 0, 1) * MIXER_VOL_MAX;
+      saveBgm();
+      updateBgm();
+      return;
+    }
     var s = L.rows[mixerSliderRow].slider;
     mixer[MIXER_GROUPS[mixerSliderRow].key].vol = clamp((lx - s.x) / s.w, 0, 1) * MIXER_VOL_MAX;
     saveMixer();
@@ -517,6 +534,13 @@
         return true;
       }
     }
+    var bs = L.bgmRow.slider;
+    if (lx >= bs.x - 16 && lx <= bs.x + bs.w + 16 && ly >= bs.y - 12 && ly <= bs.y + 28) {
+      mixerSliderRow = MIXER_GROUPS.length;
+      sliderActive = true;
+      setMixerVolFromX(lx);
+      return true;
+    }
     return false;
   }
 
@@ -529,7 +553,8 @@
 
   function sliderReleaseTone() {
     if (panel === 'mixer' && mixerSliderRow >= 0) {
-      playMixerPreview(MIXER_GROUPS[mixerSliderRow].key);
+      if (mixerSliderRow < MIXER_GROUPS.length) playMixerPreview(MIXER_GROUPS[mixerSliderRow].key);
+      else ensureAudio(); // BGM slider: volume is heard live, no group preview to play
     } else {
       ensureAudio();
       tone(660, 0.1, 'square', 0.05);
@@ -546,7 +571,10 @@
 
   function resetMixer() {
     mixer = defaultMixer();
+    bgmVol = 1;
     saveMixer();
+    saveBgm();
+    updateBgm();
   }
 
   function skinInfoRect(e) {
