@@ -376,12 +376,12 @@
           }
         }
         if (mode !== 'story') spawnBurst(bird.x + 4, bird.y, '#ffe08a', '+1');
+        // Siêu Tân Tinh: chỉ đếm khi thực sự vượt qua 1 cột (p.scored chuyển false -> true).
+        if (skin === 'supernova') {
+          novaPipeCount++;
+          if (novaPipeCount >= 8) triggerSupernovaBurst();
+        }
         sfxScore();
-      }
-      // Siêu Tân Tinh: every 8 pipes passed detonates the offensive pulse.
-      if (skin === 'supernova') {
-        novaPipeCount++;
-        if (novaPipeCount >= 8) triggerSupernovaBurst();
       }
     }
 
@@ -397,9 +397,10 @@
         startOutro();
         return;
       }
-      // Thần Mộc Tinh: nạp lại khiên khi vượt 50% mục tiêu màn Story.
-      if (skin === 'celestial' && level.boss !== 'key' && level.goal > 0 &&
-          (score >= Math.ceil(level.goal * 0.5) || levelTimer <= level.time * 0.5)) {
+      // Thần Mộc Tinh: nạp lại khiên khi vượt 50% mục tiêu (màn goal) hoặc 50% thời gian (màn time).
+      if (skin === 'celestial' && level.boss !== 'key' &&
+          ((level.time > 0 && levelTimer <= level.time * 0.5) ||
+           (!level.time && level.goal > 0 && score >= Math.ceil(level.goal * 0.5)))) {
         rechargeCelestialShield();
       }
     }
@@ -423,7 +424,7 @@
       powerups[j].x -= worldSpeed * dt;
       if (powerups[j].x < -40) powerups.splice(j, 1);
     }
-    collectPowerups();
+    collectPowerups(dt);
     updateCoins(dt, worldSpeed);
     updateHazards(dt, worldSpeed);
     updateMonsters(dt, bird.y);

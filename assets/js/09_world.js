@@ -26,14 +26,12 @@
     whaleCdUntil = 0;
     whaleJet = null;
     magmaCdUntil = 0;
-    novaCdUntil = 0;
     novaPipeCount = 0;
     novaTimer = 0;
     novaFlashUntil = 0;
     nebulaAuraUntil = 0;
     jupiterShardsLeft = 2;
     celestialRecharged = false;
-    glacierSlowUntil = 0;
     voidCdUntil = 0;
     celestialShieldUsed = false;
     clockCdUntil = 0;
@@ -539,8 +537,9 @@
     }
     shakeScreen(0.45);
     spawnCrumbs(12, ['#fff1a8', '#ff4f9a', '#4de8ff'], { shape: 'diamond', vx0: -250, vx1: 250, vy0: -220, vy1: 220, life: 0.7 });
-    spawnBurst(bird.x, bird.y, '#fff1a8', tr('SIÊU TÂN TINH!'));
-    showToast(cleared > 0 ? tr('SIÊU TÂN TINH!') : tr('XUNG NHỊP!'), '#fff1a8');
+    var novaLabel = cleared > 0 ? tr('SIÊU TÂN TINH!') : tr('XUNG NHỊP!');
+    spawnBurst(bird.x, bird.y, '#fff1a8', novaLabel);
+    showToast(novaLabel, '#fff1a8');
     sfxStun();
   }
 
@@ -558,8 +557,8 @@
     // Galileo Thấu Kính: every powerup lasts 30% longer — unique to Galileo.
     var pw = (skin === 'galileo' ? 1.3 : 1);
     if (skin === 'cobalt') { brakeEnergy = Math.min(1, brakeEnergy + 0.3); chaseGap = Math.min(CHASE_MAX, chaseGap + 14); }
-    if (skin === 'glacier') { slowUntil = Math.max(slowUntil, time + 1.2); showToast(tr('ĐÓNG BĂNG!'), '#9be4ff'); }
-    if (skin === 'nebula') { nebulaAuraUntil = time + 5.0; showToast(tr('TÂM TINH VÂN!'), '#ff69d9'); }
+    if (skin === 'glacier') { slowUntil = Math.max(slowUntil, time + 1.2); spawnBurst(bird.x, bird.y - 12, '#9be4ff', tr('ĐÓNG BĂNG!')); }
+    if (skin === 'nebula') { nebulaAuraUntil = time + 5.0; spawnBurst(bird.x, bird.y - 12, '#ff69d9', tr('TÂM TINH VÂN!')); }
     if (kind === 'shield') {
       if (shield) {
         shieldUntil = time + SHIELD_TIME * pw;
@@ -610,7 +609,7 @@
     sfxPower();
   }
 
-  function collectPowerups() {
+  function collectPowerups(dt) {
     var pwR = skin === 'redeyes' ? 31.2 : 26; // Mắt săn mồi: +20% pickup range
     for (var i = powerups.length - 1; i >= 0; i--) {
       var pu = powerups[i];
@@ -620,7 +619,7 @@
       if (skin === 'nebula' && nebulaAuraUntil > time) {
         var ad = Math.sqrt(dx * dx + dy * dy);
         if (ad < 180 && ad > 1) {
-          var apull = Math.min(1, 0.05) * (1 - ad / 180) * 4;
+          var apull = Math.min(1, (dt || 1 / 60) * 5) * (1 - ad / 180) * 1.8;
           pu.x -= dx * apull;
           pu.y -= dy * apull;
         }
@@ -810,9 +809,8 @@
       if (h.x < -120 || (h.type === 'diagbolt' && h.x + Math.max(0, h.slantX || 0) < -120) ||
           (h.type === 'plasma' && h.y > FLOOR + 40)) hazards.splice(i, 1);
     }
-    // Siêu Tân Tinh: on no-pipe/Boss stages charge 20s then detonate.
-    if (skin === 'supernova' && state === 'play' && introDone() &&
-        ((level && level.noPipes) || state === 'play')) {
+    // Siêu Tân Tinh: chỉ đếm 20s ở màn không có cột (gồm cả màn Boss vì có noPipes: true).
+    if (skin === 'supernova' && state === 'play' && introDone() && level && level.noPipes) {
       novaTimer += dt;
       if (novaTimer >= 20) triggerSupernovaBurst();
     }

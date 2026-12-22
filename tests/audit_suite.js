@@ -142,6 +142,14 @@ window.__dbg = {
   supernovaBurst: triggerSupernovaBurst,
   spawnHazard: maybeSpawnHazard,
   get hazards(){return hazards;},
+  get pipes(){return pipes;},
+  get celestialShieldUsed(){return celestialShieldUsed;},
+  setCelestialShieldUsed: function(v){celestialShieldUsed = v;},
+  get levelTimer(){return levelTimer;},
+  setLevelTimer: function(v){levelTimer = v;},
+  levelTime: function(i){return STORY_LEVELS[i].time || 0;},
+  SKIN_TIER_ORDER: SKIN_TIER_ORDER,
+  SKIN_TIERS: SKIN_TIERS,
   levelNoPipes: function(i){return !!STORY_LEVELS[i].noPipes;},
   setBest: function(v){best = v; saveBest();},
   setCoins: function(v){coins = v; saveCoins();},
@@ -613,6 +621,63 @@ window.__dbg = {
     assert(d.state === 'play' || d.state === 'dead', 'theme "' + t + '" renders 2 frames');
     d.resetToReady(); env.frame();
   }
+  // 7) Regression: unscored pipes must NOT increment novaPipeCount (per-frame count bug).
+  d.setSkin('supernova');
+  d.startEndless();
+  d.setInvincible(1e9);
+  guard = 0;
+  while (d.pipes.length < 2 && guard++ < 600) {
+    if (d.bird.y > 320) env.tap(d.W * 0.42 * d.S, d.bird.y * d.S);
+    env.frame();
+  }
+  assert(d.pipes.length >= 2, 'endless spawned pipes for supernova regression test');
+  for (let pi = 0; pi < d.pipes.length; pi++) d.pipes[pi].x = d.bird.x + 220 + pi * 200;
+  d.setNovaPipeCount(0);
+  d.setNovaTimer(0);
+  for (let f = 0; f < 5; f++) env.frame();
+  assert(d.novaPipeCount === 0, 'unscored pipes must NOT increment novaPipeCount (got ' + d.novaPipeCount + ')');
+  assert(d.novaTimer === 0, 'pipe stage must NOT advance novaTimer (got ' + d.novaTimer + ')');
+  d.pipes.push({ x: d.bird.x - 120, gapY: 300, gap: 150, scored: false });
+  env.frame();
+  assert(d.novaPipeCount === 1, 'passing 1 pipe increments novaPipeCount to exactly 1 (got ' + d.novaPipeCount + ')');
+  d.setNovaPipeCount(7);
+  d.pipes.push({ x: d.bird.x - 120, gapY: 300, gap: 150, scored: false });
+  env.frame();
+  assert(d.novaPipeCount === 0, '8th scored pipe triggers burst and resets counter');
+  d.resetToReady(); env.frame();
+
+  // 8) Regression: empty burst shows XUNG NHỊP! toast, not SIÊU TÂN TINH!.
+  d.setSkin('supernova');
+  d.hazards.length = 0;
+  d.supernovaBurst();
+  assert(d.toast && String(d.toast.text).indexOf('XUNG NHỊP') !== -1,
+    'empty supernova burst shows XUNG NHỊP! toast');
+  d.resetToReady(); env.frame();
+
+  // 9) Regression: 6 tier filter tabs have 6 distinct colors (not all grey common).
+  const tierColors = new Set(d.SKIN_TIER_ORDER.map(k => d.SKIN_TIERS[k].color));
+  assert(tierColors.size === 6, 'all 6 SKIN_TIERS have distinct colors (got ' + tierColors.size + ')');
+  const uiSrc = fs.readFileSync(root + '/assets/js/13_ui_draw.js', 'utf8');
+  assert(!uiSrc.includes('skinTierInfo(t.key)'),
+    'drawSkinPanel must look up SKIN_TIERS[t.key], not skinTierInfo(t.key)');
+
+  // 10) Regression: celestial shield recharges at 50% on a timed story level.
+  let timedIdx = -1;
+  for (let i = 0; i < d.storyLevelCount; i++) if (d.levelTime(i) > 0) { timedIdx = i; break; }
+  if (timedIdx >= 0) {
+    d.setSkin('celestial');
+    env.storyFresh(timedIdx);
+    d.setInvincible(1e9);
+    guard = 0; while (!d.introDone && guard++ < 500) {
+      if (d.bird.y > 320) env.tap(d.W * 0.42 * d.S, d.bird.y * d.S);
+      env.frame();
+    }
+    d.setCelestialShieldUsed(true);
+    d.setLevelTimer(d.levelTime(timedIdx) * 0.49);
+    env.frame();
+    assert(d.celestialShieldUsed === false, 'celestial shield recharges past 50% of a timed level');
+    d.resetToReady(); env.frame();
+  }
 }
 
-console.log('PASS: audit suite (' + passed + ' checks: data, storage, reset, gfx, hitboxes, boss P2, phoenix, responsive, back, update, rev2-p6)');
+console.log('PASS: audit suite (' + passed + ' checks: data, storage, reset, gfx, hitboxes, boss P2, phoenix, responsive, back, update, rev2-p6, rev2-hotfix)');

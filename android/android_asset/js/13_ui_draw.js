@@ -2,6 +2,7 @@
 'use strict';
 
   function drawPauseButton() {
+    var P = uiPalette();
     var pr = pauseRect();
     var cx = pr.x + pr.w / 2;
     var cy = pr.y + pr.h / 2;
@@ -11,7 +12,7 @@
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#36512e';
+    ctx.strokeStyle = gfx.visualTheme === 'classic' ? '#36512e' : P.accentEdge;
     ctx.lineWidth = 2;
     rr(cx - 9, cy - 10, 6, 20, 2);
     ctx.fill();
@@ -22,6 +23,7 @@
   }
 
   function drawSettingsButton() {
+    var P = uiPalette();
     var pr = settingsRect();
     var cx = pr.x + pr.w / 2;
     var cy = pr.y + pr.h / 2;
@@ -32,7 +34,7 @@
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.strokeStyle = '#36512e';
+    ctx.strokeStyle = gfx.visualTheme === 'classic' ? '#36512e' : P.accentEdge;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, 9, 0, Math.PI * 2);
@@ -49,10 +51,10 @@
     ctx.beginPath();
     ctx.arc(0, 0, 8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#36512e';
+    ctx.strokeStyle = gfx.visualTheme === 'classic' ? '#36512e' : P.accentEdge;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = '#36512e';
+    ctx.fillStyle = gfx.visualTheme === 'classic' ? '#36512e' : P.accentEdge;
     ctx.beginPath();
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fill();
@@ -60,6 +62,7 @@
   }
 
   function drawSkinButton() {
+    var P = uiPalette();
     var sr = skinRect();
     var cx = sr.x + sr.w / 2;
     var cy = sr.y + sr.h / 2;
@@ -74,7 +77,7 @@
     ctx.save();
     ctx.translate(sr.x + 22, cy + 2);
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#36512e';
+    ctx.strokeStyle = gfx.visualTheme === 'classic' ? '#36512e' : P.accentEdge;
     ctx.lineWidth = 2.4;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -727,7 +730,7 @@
       var t = L.tabs[tb];
       var tActive = skinFilter === t.key;
       ctx.fillStyle = tActive ? (classic ? '#ffe9a8' : 'rgba(255,159,67,0.25)') : 'rgba(255,255,255,0.07)';
-      ctx.strokeStyle = tActive && t.key !== 'all' ? skinTierInfo(t.key).color : (tActive ? P.accent : P.panelInner);
+      ctx.strokeStyle = tActive && t.key !== 'all' ? (SKIN_TIERS[t.key] || SKIN_TIERS.common).color : (tActive ? P.accent : P.panelInner);
       ctx.lineWidth = tActive ? 2 : 1.2;
       rr(t.x, t.y, t.w, t.h, 12);
       ctx.fill();
@@ -735,7 +738,7 @@
       if (t.key === 'all') {
         drawText(tr('TẤT CẢ'), t.x + t.w / 2, t.y + t.h / 2 + 1, 8, tActive ? P.textPrimary : P.textSecondary);
       } else {
-        ctx.fillStyle = skinTierInfo(t.key).color;
+        ctx.fillStyle = (SKIN_TIERS[t.key] || SKIN_TIERS.common).color;
         ctx.beginPath();
         ctx.arc(t.x + t.w / 2, t.y + t.h / 2, 5.5, 0, Math.PI * 2);
         ctx.fill();
@@ -961,18 +964,19 @@
   }
 
   function drawPlayingHUD() {
+    var P = uiPalette();
     var topOff = SAFE_TOP * 0.65;
     if (mode === 'story' && level) {
       var d = DIFFICULTIES[level.diff] || DIFFICULTIES.normal;
       drawText(level.chapter, W / 2, 46 + topOff, 9, 'rgba(255,233,176,0.8)', 'rgba(60,30,20,0.6)');
       drawText(tr('MÀN') + ' ' + (storyPlayIdx + 1) + '/' + STORY_LEVELS.length + '  •  ' + tr(d.label),
-        W / 2, 68 + topOff, 14, '#ffe9b0', '#4c6b3a');
+        W / 2, 68 + topOff, 14, '#ffe9b0', gfx.visualTheme === 'classic' ? '#4c6b3a' : P.accentEdge);
       if (level.time) {
         var secs = Math.max(0, Math.ceil(levelTimer));
         drawText('00:' + (secs < 10 ? '0' : '') + secs, W / 2, 106 + topOff, 34, '#ffffff', '#7a2a1a');
       } else if (level.boss !== 'key') {
         drawText(Math.min(score, level.goal) + '/' + level.goal + (level.noPipes ? '  ' + tr('HIỂM HỌA') : ' ' + tr('ỐNG')),
-          W / 2, 106 + topOff, 26, '#ffffff', '#4c6b3a');
+          W / 2, 106 + topOff, 26, '#ffffff', gfx.visualTheme === 'classic' ? '#4c6b3a' : P.accentEdge);
       }
       if (level.boss === 'rings' || level.boss === 'jaw') {
         drawBossMiniBar(level.boss === 'rings' ? 'VÒNG THÉP' : 'HÀM RĂNG');
@@ -1042,7 +1046,7 @@
       drawCoinPill(12, ppy, coins, 28);
       return;
     }
-    drawText(String(score), W / 2, 82 + topOff, 46, '#ffffff', '#4c6b3a');
+    drawText(String(score), W / 2, 82 + topOff, 46, '#ffffff', gfx.visualTheme === 'classic' ? '#4c6b3a' : P.accentEdge);
     drawChaseMeter();
     var eppy = Math.max(10, SAFE_TOP + 6);
     drawCoinPill(12, eppy, coins, 28);

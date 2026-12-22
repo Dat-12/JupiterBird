@@ -308,7 +308,7 @@ var skins = {
     valkyrie: { wingFill: '#c9b37e', wingLine: 'rgba(255,255,255,0.65)', cool: false },
     magma: { wingFill: '#5e352c', wingLine: 'rgba(255,123,41,0.7)', cool: false },
     crimson: { wingFill: '#8f2534', wingLine: 'rgba(255,150,160,0.55)', cool: true },
-    supernova: { wingFill: '#ffcb70', wingLine: 'rgba(214,69,125,0.6)', cool: false },
+    supernova: { wingFill: '#ff7aa8', wingLine: 'rgba(214,69,125,0.6)', cool: false },
     voidwalker: { wingFill: '#492a75', wingLine: 'rgba(224,179,255,0.6)', cool: true },
     nebula: { wingFill: '#7a63c4', wingLine: 'rgba(77,232,255,0.6)', cool: true },
     celestial: { wingFill: '#b38cff', wingLine: 'rgba(255,230,128,0.65)', cool: true }

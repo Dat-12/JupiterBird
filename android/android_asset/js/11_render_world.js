@@ -350,9 +350,12 @@
     // Warm storm halo (P1.3).
     drawGlow('amber', 0, 0, grx * 1.45, 0.34);
 
-    ctx.fillStyle = 'rgba(250,206,150,0.22)';
+    var outerH = ctx.createRadialGradient(0, 0, grx * 0.45, 0, 0, grx * 1.32);
+    outerH.addColorStop(0, 'rgba(250,190,136,0.22)');
+    outerH.addColorStop(1, 'rgba(250,190,136,0)');
+    ctx.fillStyle = outerH;
     ctx.beginPath();
-    ctx.ellipse(0, 0, grx * 1.22, gry * 1.25, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, grx * 1.32, gry * 1.3, 0, 0, Math.PI * 2);
     ctx.fill();
 
     var g = ctx.createRadialGradient(-grx * 0.2, -gry * 0.2, 2, 0, 0, grx);
@@ -368,13 +371,14 @@
     for (var i = 1; i <= 4; i++) {
       var swirlOff = Math.sin(time * 0.35 + i * 1.8) * 3;
       var sc2 = ctx.createLinearGradient(0, -gry, 0, gry);
-      sc2.addColorStop(0, i === 4 ? 'rgba(190,66,54,0.6)' : 'rgba(232,120,90,0.5)');
-      sc2.addColorStop(0.55, i === 4 ? 'rgba(255,150,96,0.5)' : 'rgba(255,180,130,0.42)');
-      sc2.addColorStop(1, i === 4 ? 'rgba(255,226,182,0.4)' : 'rgba(250,220,180,0.34)');
+      sc2.addColorStop(0, i === 4 ? 'rgba(190,66,54,0.38)' : 'rgba(232,120,90,0.32)');
+      sc2.addColorStop(0.55, i === 4 ? 'rgba(255,150,96,0.3)' : 'rgba(255,180,130,0.26)');
+      sc2.addColorStop(1, i === 4 ? 'rgba(255,226,182,0.24)' : 'rgba(250,220,180,0.2)');
       ctx.strokeStyle = sc2;
       ctx.lineWidth = 2.6 - i * 0.4;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.ellipse(swirlOff, swirlOff * 0.4, grx * (0.2 + i * 0.2), gry * (0.2 + i * 0.2), 0.25 + i * 0.06, 0.3, Math.PI * 1.6);
+      ctx.ellipse(swirlOff, swirlOff * 0.4, grx * (0.22 + i * 0.19), gry * (0.22 + i * 0.19), 0.2 + i * 0.08, i * 1.1, i * 1.1 + Math.PI * (1.05 + (i % 2) * 0.35));
       ctx.stroke();
     }
     // Inner-storm ember flicker.
@@ -396,9 +400,9 @@
     ctx.scale(c.s, c.s);
     // Bóng đáy mây (tím lạnh tạo chiều sâu khí quyển)
     var under = ctx.createLinearGradient(0, -16, 0, 16);
-    under.addColorStop(0, 'rgba(255,228,186,0.34)');
+    under.addColorStop(0, 'rgba(255,228,186,0.24)');
     under.addColorStop(0.45, 'rgba(186,118,124,0.22)');
-    under.addColorStop(1, 'rgba(42,20,54,0.32)');
+    under.addColorStop(1, 'rgba(42,20,54,0.22)');
     ctx.fillStyle = under;
     ctx.beginPath();
     ctx.ellipse(-6, 3, 24, 9, 0, 0, Math.PI * 2);
@@ -409,7 +413,7 @@
     ctx.fill();
     // Khối sáng trên cùng đón nắng chân trời
     var crest = ctx.createLinearGradient(0, -16, 0, 4);
-    crest.addColorStop(0, 'rgba(255,244,216,0.44)');
+    crest.addColorStop(0, 'rgba(255,244,216,0.22)');
     crest.addColorStop(1, 'rgba(255,212,158,0)');
     ctx.fillStyle = crest;
     ctx.beginPath();
@@ -417,8 +421,8 @@
     ctx.ellipse(8, -10, 13, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     // Rim light sắc nét phía trên
-    ctx.strokeStyle = 'rgba(255,242,206,0.58)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(255,242,206,0.18)';
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
     ctx.ellipse(22, -5, 31, 12, 0, Math.PI * 1.12, Math.PI * 1.88);
     ctx.stroke();
@@ -2268,8 +2272,8 @@
       ctx.stroke();
     }
 
-    // Jetpack + tail feathers (paperplane replaces both with origami fins).
-    if (skin !== 'paperplane') {
+    // Jetpack + tail feathers (paperplane has origami fins; supernova has plasma horns).
+    if (skin !== 'paperplane' && skin !== 'supernova') {
     ctx.fillStyle = ink;
     ctx.beginPath();
     ctx.ellipse(-r * 0.98, -r * 0.14, r * 0.29, r * 0.48, 0, 0, Math.PI * 2);
@@ -2339,16 +2343,17 @@
       }
     }
 
-    // Supernova: back half of the tilted accretion disc, under the body (P4.1).
+    // Supernova: back (upper) half of the tilted accretion disc, behind head/body.
     if (skin === 'supernova') {
       ctx.save();
-      ctx.rotate(-0.35);
-      var dsk = [['#4de8ff', 1.28, 0.30], ['#fff1a8', 1.16, 0.22], ['#ff4f9a', 1.02, 0.15]];
+      ctx.translate(0, r * 0.22);
+      ctx.rotate(-0.22);
+      var dsk = [['#4de8ff', 1.32, 0.28], ['#fff1a8', 1.18, 0.20], ['#ff4f9a', 1.04, 0.13]];
       for (var db = 0; db < 3; db++) {
         ctx.strokeStyle = dsk[db][0];
-        ctx.lineWidth = lw * (1.5 - db * 0.3);
+        ctx.lineWidth = lw * (1.35 - db * 0.28);
         ctx.beginPath();
-        ctx.ellipse(0, r * 0.05, r * dsk[db][1], r * dsk[db][2], 0, Math.PI * 0.06, Math.PI * 0.94);
+        ctx.ellipse(0, 0, r * dsk[db][1], r * dsk[db][2], 0, Math.PI, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
@@ -3629,18 +3634,6 @@
           Math.cos(pha + 0.24) * phL, r * 0.05 + Math.sin(pha - 0.1) * phL * 0.92);
         ctx.stroke();
       }
-      // Front half of the accretion disc, over the body.
-      ctx.save();
-      ctx.rotate(-0.35);
-      var dsf = [['#ff4f9a', 1.02, 0.15], ['#fff1a8', 1.16, 0.22], ['#4de8ff', 1.28, 0.30]];
-      for (var df = 0; df < 3; df++) {
-        ctx.strokeStyle = dsf[df][0];
-        ctx.lineWidth = lw * (1.5 - df * 0.3);
-        ctx.beginPath();
-        ctx.ellipse(0, r * 0.05, r * dsf[df][1], r * dsf[df][2], 0, -Math.PI * 0.06, Math.PI * 0.94);
-        ctx.stroke();
-      }
-      ctx.restore();
       // Small sharp 4-point spark at the chest core.
       ctx.fillStyle = '#fffcf0';
       starPath(r * 0.16, r * 0.1, r * 0.2, r * 0.06, 4);
@@ -4016,7 +4009,23 @@
     ctx.stroke();
     }
 
-    if (skin !== 'nonla' && skin !== 'paperplane') {
+    // Supernova: front (lower) half of the tilted accretion disc, wrapping over belly below beak.
+    if (skin === 'supernova') {
+      ctx.save();
+      ctx.translate(0, r * 0.22);
+      ctx.rotate(-0.22);
+      var dsf = [['#ff4f9a', 1.04, 0.13], ['#fff1a8', 1.18, 0.20], ['#4de8ff', 1.32, 0.28]];
+      for (var df = 0; df < 3; df++) {
+        ctx.strokeStyle = dsf[df][0];
+        ctx.lineWidth = lw * (1.35 - df * 0.28);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * dsf[df][1], r * dsf[df][2], 0, 0, Math.PI);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (skin !== 'nonla' && skin !== 'paperplane' && skin !== 'supernova') {
       // Glass dome over the whole bird
       ctx.fillStyle = 'rgba(168,224,255,0.04)';
       ctx.beginPath();
@@ -4303,9 +4312,9 @@
     // Premium-skin aura: single stroked circle, no gradient or blur.
     var fx = SKIN_FX[skin];
     if (fx && fx.aura) {
-      ctx.globalAlpha *= 0.22 + 0.08 * Math.sin(time * 5);
+      ctx.globalAlpha *= 0.15 + 0.06 * Math.sin(time * 5);
       ctx.strokeStyle = fx.aura;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2);
       ctx.stroke();

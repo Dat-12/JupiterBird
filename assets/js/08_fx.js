@@ -468,14 +468,15 @@
         ctx.arc(0, 0, r * 1.6, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
         ctx.stroke();
       }
-      // Vòng sóng nổ giãn 0 → 160px mờ dần.
+      // Vòng sóng nổ giãn 0 → 160px mờ dần (bù lại scale mini 0.62).
       if (novaFlashUntil > time) {
         var nf = 1 - (novaFlashUntil - time) / 0.55; // 0 → 1
+        var nfInv = miniUntil > time ? 1 / 0.62 : 1;
         ctx.globalAlpha = baseA * (1 - nf) * 0.8;
         ctx.strokeStyle = '#ff4f9a';
-        ctx.lineWidth = 3 - 2 * nf;
+        ctx.lineWidth = (3 - 2 * nf) * nfInv;
         ctx.beginPath();
-        ctx.arc(0, 0, 8 + nf * 152, 0, Math.PI * 2);
+        ctx.arc(0, 0, (8 + nf * 152) * nfInv, 0, Math.PI * 2);
         ctx.stroke();
       }
     } else if (skin === 'voidwalker') {
@@ -530,15 +531,16 @@
       ctx.beginPath();
       ctx.arc(0, -r * 0.4, r * 1.35, time * 1.4, time * 1.4 + 2.1);
       ctx.stroke();
-      ctx.fillStyle = '#ffe680';
-      // Khiên còn: 3 điểm sáng thánh quay quanh vành ngoài (P5.5).
-      var dotN = celestialShieldUsed ? 2 : 3;
-      for (var cd = 0; cd < dotN; cd++) {
-        var cda = time * 1.1 + cd * Math.PI * 2 / dotN;
-        ctx.globalAlpha = baseA * (0.4 + 0.4 * Math.sin(time * 4 + cd * 2));
-        ctx.beginPath();
-        ctx.arc(Math.cos(cda) * r * 1.5, r * 0.16 + Math.sin(cda) * r * 0.35, 1.3, 0, Math.PI * 2);
-        ctx.fill();
+      // Khiên còn: 3 điểm sáng thánh quay quanh vành ngoài. Đã vỡ: 0 điểm.
+      if (!celestialShieldUsed) {
+        ctx.fillStyle = '#ffe680';
+        for (var cd = 0; cd < 3; cd++) {
+          var cda = time * 1.1 + cd * Math.PI * 2 / 3;
+          ctx.globalAlpha = baseA * (0.4 + 0.4 * Math.sin(time * 4 + cd * 2));
+          ctx.beginPath();
+          ctx.arc(Math.cos(cda) * r * 1.5, r * 0.16 + Math.sin(cda) * r * 0.35, 1.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       if (typeof drawGlow === 'function') { ctx.globalAlpha = baseA; drawGlow('gold', 0, -r * 0.4, r * 2.1, 0.22); }
     }
