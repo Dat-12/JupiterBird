@@ -492,7 +492,6 @@
 
     uiTime += dt;
     if (hitstopTimer > 0) hitstopTimer = Math.max(0, hitstopTimer - dt);
-    updateKeysAudioTimers(dt * 1000);
     updateBgm();
 
     // Track rolling FPS during active gameplay (used by Auto-FPS Guard in Phase 4).

@@ -65,7 +65,7 @@ function FakeAudio(src) {
 }
 
 // One boot of the game in a fresh sandbox. store seeds localStorage.
-function boot(store) {
+function boot(store, extras) {
   const raf = [];
   const win = {
     innerWidth: 360,
@@ -78,9 +78,11 @@ function boot(store) {
     AudioContext: undefined,
     webkitAudioContext: undefined
   };
+  if (extras) for (const k of Object.keys(extras)) win[k] = extras[k];
   const sandbox = {
     window: win,
-    Audio: FakeAudio,
+    Audio: (extras && extras.Audio) || FakeAudio,
+    atob: (b64) => Buffer.from(b64, 'base64').toString('binary'),
     setInterval, clearInterval, clearTimeout,
     document: {
       hidden: false,
@@ -201,10 +203,12 @@ window.__dbg = {
   applyHazardEffects: applyHazardEffects,
   setBraking: function(v){braking = v;},
   get bgmVol(){return bgmVol;},
-  get keysDucking(){return keysDucking;},
-  get keysAudio(){return keysAudio;},
+  get keysVoiceBuf(){return keysVoiceBuf;},
+  get keysVoiceSrc(){return keysVoiceSrc;},
+  get keysVoiceGain(){return keysVoiceGain;},
+  get bgmGain(){return bgmGain;},
   playKeysAlert: playKeysAlert,
-  updateKeysAudioTimers: updateKeysAudioTimers,
+  stopKeysAlert: stopKeysAlert,
   mixerPanelLayout: mixerPanelLayout,
   mixerSliderHit: mixerSliderHit,
   setMixerVolFromX: setMixerVolFromX,
@@ -739,8 +743,8 @@ window.__dbg = {
   assert(Math.abs(cel.kick - near.kick * 0.50) < 0.01, 'celestial keeps its 50% vortex resistance near the core');
   d.setSkin('default');
 
-  // 13) Regression: BGM volume slider (0-150%) persists/clamps, and the keys
-  // voice duck is timer-driven (never held by HTMLAudioElement.paused).
+  // 13) Regression: BGM volume slider (0-150%) persists/clamps, and keys voice
+  // runs through the shared AudioContext (no HTMLAudioElement, no BGM duck).
   for (const [raw, want] of [['1.4', 1.4], ['9', 1.5], ['-1', 0], ['{oops', 1]]) {
     const e = boot({ 'flappy.bgmvol.v1': raw });
     for (let i = 0; i < 3; i++) e.frame();
@@ -766,25 +770,99 @@ window.__dbg = {
     assert(m.bgmVol === 1, 'MẶC ĐỊNH resets bgm volume to 100%');
     m.clearAllHolds();
   }
+  // Embedded mp3 integrity + Web Audio voice path (fake AudioContext).
+  const rawMp3 = fs.readFileSync(root + '/assets/keys_alert.mp3');
+  const dataSrc = fs.readFileSync(root + '/assets/js/06_keys_data.js', 'utf8');
+  const b64 = (/KEYS_MP3_B64 = '([^']*)'/.exec(dataSrc) || [])[1];
+  assert(!!b64 && Buffer.from(b64, 'base64').equals(rawMp3),
+    '06_keys_data.js embeds assets/keys_alert.mp3 byte-for-byte');
+  const htmlSrc = fs.readFileSync(root + '/assets/index.html', 'utf8');
+  assert(htmlSrc.indexOf('06_keys_data.js') > 0 &&
+    htmlSrc.indexOf('06_keys_data.js') < htmlSrc.indexOf('06_audio.js'),
+    'index.html loads keys data before 06_audio.js');
+  const voiceSrcText = fs.readFileSync(root + '/assets/js/06_audio.js', 'utf8');
+  assert(!voiceSrcText.includes('new Audio(') && !voiceSrcText.includes('keysAudio') &&
+    !voiceSrcText.includes('keysDucking') && !voiceSrcText.includes('duck ?'),
+    'keys voice no longer uses HTMLAudioElement and BGM has no duck factor');
   {
-    const e = boot({ 'flappy.skin.v1': 'default' });
+    const srcs = [], gains = [], decoded = { bytes: 0, head: [] };
+    class FakeParam {
+      constructor() { this.value = 0; this.events = []; }
+      setValueAtTime(v, t) { this.value = v; this.events.push(['set', v, t]); }
+      exponentialRampToValueAtTime(v, t) { this.value = v; this.events.push(['exp', v, t]); }
+      linearRampToValueAtTime(v, t) { this.value = v; this.events.push(['lin', v, t]); }
+      setTargetAtTime(v, t) { this.value = v; this.lastTarget = v; this.events.push(['target', v, t]); }
+      cancelScheduledValues(t) { this.events.push(['cancel', t]); }
+    }
+    function fakeNode() {
+      return { connect() {}, disconnect() { this.disconnected = true; } };
+    }
+    function FakeAC() {
+      this.state = 'running';
+      this.currentTime = 1.5;
+      this.destination = fakeNode();
+      this.createDynamicsCompressor = () => ({
+        threshold: {}, knee: {}, ratio: {}, attack: {}, release: {},
+        connect() {}
+      });
+      this.createGain = () => {
+        const n = fakeNode(); n.gain = new FakeParam(); gains.push(n); return n;
+      };
+      this.createOscillator = () => {
+        const n = fakeNode(); n.frequency = new FakeParam();
+        n.type = 'sine'; n.start = () => {}; n.stop = () => {}; return n;
+      };
+      this.createBufferSource = () => {
+        const n = fakeNode();
+        n.playbackRate = new FakeParam(); n.buffer = null;
+        n.starts = []; n.stops = [];
+        n.start = (t) => n.starts.push(t); n.stop = (t) => n.stops.push(t);
+        srcs.push(n); return n;
+      };
+      this.decodeAudioData = (buf, ok) => {
+        decoded.bytes = buf.byteLength || 0;
+        decoded.head = Array.from(new Uint8Array(buf).slice(0, 3));
+        const b = { duration: 4.73 };
+        if (ok) ok(b);
+        return Promise.resolve(b);
+      };
+      this.resume = () => {};
+    }
+    let htmlAudioNew = 0;
+    function CountingAudio(src) { htmlAudioNew++; return new FakeAudio(src); }
+    const e = boot({ 'flappy.skin.v1': 'default' }, { AudioContext: FakeAC, Audio: CountingAudio });
     for (let i = 0; i < 3; i++) e.frame();
+    e.tap(10, 10); // first gesture builds AudioContext and decodes the embedded mp3
     const d = e.dbg;
-    d.playKeysAlert('caught');
-    assert(d.keysDucking === true, 'keys voice ducks BGM on play');
-    assert(d.keysAudio && d.keysAudio.paused === false, 'keys audio element playing');
-    // Simulate Android WebView leaving paused=false after the clip ends.
-    d.updateKeysAudioTimers(3100);
-    assert(d.keysDucking === false, 'duck releases after the 3s cap even if paused stays false');
-    assert(d.keysAudio.paused === true, 'stopKeysAlert force-pauses a stuck audio element');
-    d.playKeysAlert('rush', { maxMs: 2600, fadeMs: 450 });
-    assert(d.keysDucking === true, 'rush ducks BGM');
-    d.updateKeysAudioTimers(2599);
-    assert(d.keysDucking === true, 'rush still ducking before its cap');
-    d.updateKeysAudioTimers(2);
-    assert(d.keysDucking === false, 'rush duck ends at its cap');
-    const src = fs.readFileSync(root + '/assets/js/06_audio.js', 'utf8');
-    assert(!src.includes('keysAudio && !keysAudio.paused'), 'BGM duck must not depend on HTMLAudioElement.paused');
+    assert(d.keysVoiceBuf && decoded.bytes === rawMp3.length &&
+      decoded.head[0] === 0x49 && decoded.head[1] === 0x44 && decoded.head[2] === 0x33,
+      'first gesture decodes the embedded mp3 (ID3 header, ' + decoded.bytes + ' bytes)');
+    assert(d.playKeysAlert('caught') === true, 'caught voice starts synchronously once decoded');
+    const v1 = d.keysVoiceSrc;
+    assert(v1 && v1.starts.length === 1 && v1.buffer === d.keysVoiceBuf,
+      'caught voice plays via AudioBufferSourceNode');
+    assert(v1.playbackRate.events[0][1] === 1, 'caught voice plays at 1.0x');
+    const g1ev = d.keysVoiceGain.gain.events;
+    assert(g1ev.some(x => x[0] === 'set' && Math.abs(x[1] - 0.7) < 1e-9),
+      'caught voice gain uses master volume 0.7 once (no double scaling)');
+    assert(g1ev.some(x => x[0] === 'lin' && Math.abs(x[2] - 4.5) < 1e-6),
+      'caught voice fades out by its 3s cap');
+    assert(Math.abs(v1.stops[0] - 4.55) < 1e-6, 'caught source stops at cap + tail');
+    e.frame();
+    assert(Math.abs(d.bgmGain.gain.lastTarget - 0.20) < 1e-9,
+      'BGM gain stays at 0.20 (no duck) while the keys voice plays');
+    assert(d.playKeysAlert('boss_shatter', { bossMode: true, maxMs: 3200, fadeMs: 850 }) === true,
+      'boss shatter voice starts');
+    assert(v1.disconnected === true && v1.stops.indexOf(0) >= 0,
+      'old voice is stopped and disconnected before the new one starts');
+    const v2 = d.keysVoiceSrc;
+    assert(v2 && v2 !== v1 && v2.playbackRate.events[0][1] === 0.62,
+      'boss voice plays at the slowed 0.62x rate');
+    assert(v2 && d.keysVoiceGain.gain.events.some(x => x[0] === 'lin' && Math.abs(x[2] - 4.7) < 1e-6),
+      'boss voice fades out by its 3.2s cap');
+    d.stopKeysAlert();
+    assert(v2.stops.indexOf(0) >= 0 && d.keysVoiceSrc === null, 'stopKeysAlert halts the active voice');
+    assert(htmlAudioNew === 0, 'no HTMLAudioElement is ever constructed');
   }
 }
 

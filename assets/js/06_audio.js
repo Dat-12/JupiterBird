@@ -37,6 +37,7 @@
           bgmGain.gain.value = 0;
           bgmGain.connect(masterGain || masterComp || audio.destination);
         }
+        loadKeysBuffer();
       } catch (e) {}
     }
     if (audio && audio.state === 'suspended') {
@@ -112,39 +113,19 @@
     tone(120, 0.5, 'triangle', 0.09, 45, 'death');
   }
 
-  // --- keys_alert.mp3 voice (single shared HTMLAudioElement) ---
-  var KEYS_MP3_SRC = 'keys_alert.mp3';
-  var keysAudio = null;
-  var keysFadeTimer = null;
-  var keysStopTimer = null;
-  var keysFadeLeft = 0;   // ms remaining until the scheduled fade starts
-  var keysFadeLen = 0;    // fade duration in ms
-  var keysDucking = false; // BGM duck flag (explicit: HTMLAudioElement.paused is unreliable on WebView)
-  var keysDuckLeft = 0;   // ms until duck must release and audio must stop
-  var keysFadeSeq = 0;
+  // --- keys_alert.mp3 voice: decoded into the shared AudioContext ---
+  // HTMLAudioElement ducked/fought Web Audio on Android WebView (audio focus
+  // held long after the clip ended). One AudioContext avoids that entirely.
+  var keysVoiceBuf = null;      // decoded AudioBuffer
+  var keysVoiceDecoding = false;
+  var keysVoiceSrc = null;      // active AudioBufferSourceNode
+  var keysVoiceGain = null;     // active voice gain (for live mixer/volume sync)
+  var keysVoicePending = null;  // request waiting on decodeAudioData
   var keysPlaySeq = 0;
   var keysAlertCount = 0;
   var bossRoarCount = 0;
   var lastKeysAlertTag = '';
   var lastKeysPlaybackRate = 1;
-
-  function ensureKeysAudio() {
-    if (keysAudio) return keysAudio;
-    if (typeof Audio !== 'function') return null;
-    try {
-      var a = new Audio(KEYS_MP3_SRC);
-      a.preload = 'auto';
-      a.loop = false;
-      if (typeof a.addEventListener === 'function') {
-        a.addEventListener('ended', function () { stopKeysAlert(); });
-        a.addEventListener('error', function () { stopKeysAlert(); });
-      }
-      keysAudio = a;
-    } catch (e) {
-      keysAudio = null;
-    }
-    return keysAudio;
-  }
 
   function keysAlertTargetVol(tag) {
     if (volume <= 0) return 0;
@@ -159,38 +140,118 @@
     tone(110, (dur || 0.65) * 0.7, 'sawtooth', (vol || 0.14) * 0.35, 52, group || 'hazard');
   }
 
+  function loadKeysBuffer() {
+    if (keysVoiceBuf || keysVoiceDecoding || !audio || typeof audio.decodeAudioData !== 'function') return;
+    if (typeof KEYS_MP3_B64 !== 'string' || typeof atob !== 'function') return;
+    keysVoiceDecoding = true;
+    var settled = false;
+    function finish(buf) {
+      if (settled) return;
+      settled = true;
+      keysVoiceDecoding = false;
+      if (!buf) return;
+      keysVoiceBuf = buf;
+      var req = keysVoicePending;
+      keysVoicePending = null;
+      if (req && req.seq === keysPlaySeq) startKeysVoice(req);
+    }
+    try {
+      var bin = atob(KEYS_MP3_B64);
+      var bytes = new Uint8Array(bin.length);
+      for (var ki = 0; ki < bin.length; ki++) bytes[ki] = bin.charCodeAt(ki);
+      var res = audio.decodeAudioData(bytes.buffer, finish, function () { finish(null); });
+      if (res && typeof res.then === 'function') {
+        res.then(function (buf) { finish(buf); }, function () { finish(null); });
+      }
+    } catch (e) {
+      finish(null);
+    }
+  }
+
+  function startKeysVoice(req) {
+    if (!audio || !keysVoiceBuf || typeof audio.createBufferSource !== 'function') return false;
+    var vol = keysAlertTargetVol(lastKeysAlertTag || 'rush');
+    if (vol <= 0) return false;
+    try {
+      var rate = req.rate || 1;
+      var t0 = audio.currentTime;
+      var endSec = Math.max(0.05, req.maxMs / 1000);
+      var fadeSec = Math.max(0, Math.min(req.fadeMs || 0, req.maxMs) / 1000);
+      var src = audio.createBufferSource();
+      src.buffer = keysVoiceBuf;
+      src.playbackRate.setValueAtTime(rate, t0);
+      var g = audio.createGain();
+      g.gain.setValueAtTime(vol, t0);
+      if (fadeSec > 0 && endSec > fadeSec) {
+        g.gain.setValueAtTime(vol, t0 + endSec - fadeSec);
+        g.gain.linearRampToValueAtTime(0.0001, t0 + endSec);
+      }
+      src.connect(g);
+      // Voice gain already includes master volume/mixer, so bypass masterGain
+      // (but share the same compressor/destination) to avoid double scaling.
+      g.connect(masterComp || audio.destination);
+      src.onended = function () {
+        if (keysVoiceSrc === src) { keysVoiceSrc = null; keysVoiceGain = null; }
+      };
+      keysVoiceSrc = src;
+      keysVoiceGain = g;
+      src.start(t0);
+      src.stop(t0 + endSec + 0.05);
+      return true;
+    } catch (e) {
+      keysVoiceSrc = null;
+      keysVoiceGain = null;
+      return false;
+    }
+  }
+
   function stopKeysAlert() {
     keysPlaySeq++;
-    keysFadeLeft = 0;
-    keysDucking = false;
-    keysDuckLeft = 0;
-    if (keysFadeTimer) { clearInterval(keysFadeTimer); keysFadeTimer = null; }
-    if (keysStopTimer) { clearTimeout(keysStopTimer); keysStopTimer = null; }
-    if (!keysAudio) return;
+    keysVoicePending = null;
+    var src = keysVoiceSrc;
+    keysVoiceSrc = null;
+    keysVoiceGain = null;
+    if (!src) return;
+    try { src.onended = null; } catch (e) {}
+    try { src.stop(0); } catch (e) {}
+    try { src.disconnect(); } catch (e) {}
+  }
+
+  function syncKeysAudioVolume() {
+    if (!keysVoiceGain || !audio) return;
+    var v = keysAlertTargetVol(lastKeysAlertTag || 'rush');
+    if (v <= 0) { stopKeysAlert(); return; }
     try {
-      keysAudio.pause();
-      keysAudio.currentTime = 0;
-      keysAudio.playbackRate = 1;
-      keysAudio.preservesPitch = true;
-      if ('webkitPreservesPitch' in keysAudio) keysAudio.webkitPreservesPitch = true;
-      if ('mozPreservesPitch' in keysAudio) keysAudio.mozPreservesPitch = true;
+      keysVoiceGain.gain.cancelScheduledValues(audio.currentTime);
+      keysVoiceGain.gain.setValueAtTime(v, audio.currentTime);
     } catch (e) {}
   }
 
-  function fadeOutKeysAlert(ms, seq) {
-    if (seq !== undefined && seq !== keysPlaySeq) return;
-    if (!keysAudio || keysAudio.paused) return;
-    if (keysFadeTimer) clearInterval(keysFadeTimer);
-    var steps = Math.max(1, Math.round(ms / 40));
-    var startVol = keysAudio.volume || 0;
-    var n = 0;
-    keysFadeTimer = setInterval(function () {
-      if (seq !== undefined && seq !== keysPlaySeq) { clearInterval(keysFadeTimer); keysFadeTimer = null; return; }
-      n++;
-      var k = Math.max(0, 1 - n / steps);
-      try { keysAudio.volume = startVol * k; } catch (e) {}
-      if (n >= steps) stopKeysAlert();
-    }, 40);
+  function playKeysAlert(tag, opts) {
+    keysAlertCount++;
+    lastKeysAlertTag = tag || '';
+    var isBoss = !!(opts && opts.bossMode);
+    if (isBoss) bossRoarCount++;
+    var rate = isBoss ? 0.62 : 1.0;
+    lastKeysPlaybackRate = rate;
+    var vol = keysAlertTargetVol(tag);
+    if (vol <= 0) return false;
+    if (isBoss) {
+      sfxBossSub(tag === 'boss_shatter' ? 1.15 : 0.8, 0.16, tag === 'boss_shatter' ? 'death' : 'hazard');
+    }
+    stopKeysAlert();
+    var seq = keysPlaySeq;
+    if (!opts) opts = {};
+    // 'caught' passes no maxMs: cap it so a long clip can never linger.
+    if (!(opts.maxMs > 0)) { opts.maxMs = 3000; opts.fadeMs = 350; }
+    var req = { seq: seq, rate: rate, maxMs: opts.maxMs, fadeMs: opts.fadeMs };
+    if (!audio || typeof audio.decodeAudioData !== 'function') return false;
+    if (!keysVoiceBuf) {
+      keysVoicePending = req;
+      loadKeysBuffer();
+      return keysVoiceSrc !== null || keysVoicePending === req;
+    }
+    return startKeysVoice(req);
   }
 
   // Per-stage BGM: 8 Web Audio synth tracks (bass + pad + arp + kick) chosen by
@@ -263,8 +324,7 @@
   function updateBgm() {
     if (!audio || !bgmGain) return;
     var want = bgmOn && volume > 0 && !paused && !document.hidden && audio.state === 'running';
-    var duck = want && keysDucking;
-    var st = (want ? '1' : '0') + (duck ? 'd' : '');
+    var st = want ? '1' : '0';
     var trk = want ? bgmTrackKey() : '';
     var full = st + ':' + trk;
     if (full !== bgmState) {
@@ -272,87 +332,10 @@
       bgmState = full;
     }
     try {
-      // 0.20 (~+21 dB vs the old near-silent drone); ducks to 0.38x under keys alerts.
-      bgmGain.gain.setTargetAtTime(want ? 0.20 * bgmVol * (duck ? 0.38 : 1) : 0.0001, audio.currentTime, 0.25);
+      // 0.20 (~+21 dB vs the old near-silent drone); never ducked by keys voice.
+      bgmGain.gain.setTargetAtTime(want ? 0.20 * bgmVol : 0.0001, audio.currentTime, 0.25);
       if (want && bgmTrack) scheduleBgm();
     } catch (e) {}
-  }
-
-  // Driven from frame() so fades stop with the game clock instead of wall time.
-  function updateKeysAudioTimers(dtMs) {
-    if (keysFadeLeft > 0) {
-      keysFadeLeft -= dtMs;
-      if (keysFadeLeft <= 0) {
-        keysFadeLeft = 0;
-        fadeOutKeysAlert(keysFadeLen, keysFadeSeq);
-      }
-    }
-    if (keysDuckLeft > 0) {
-      keysDuckLeft -= dtMs;
-      if (keysDuckLeft <= 0) {
-        keysDucking = false;
-        keysDuckLeft = 0;
-        // Force-halt the element: WebView may keep .paused=false past the window.
-        stopKeysAlert();
-      }
-    }
-  }
-
-  function syncKeysAudioVolume() {
-    if (!keysAudio || keysAudio.paused) return;
-    var v = keysAlertTargetVol(lastKeysAlertTag || 'rush');
-    if (v <= 0) stopKeysAlert();
-    else try { keysAudio.volume = v; } catch (e) {}
-  }
-
-  function playKeysAlert(tag, opts) {
-    keysAlertCount++;
-    lastKeysAlertTag = tag || '';
-    var isBoss = !!(opts && opts.bossMode);
-    if (isBoss) bossRoarCount++;
-    var vol = keysAlertTargetVol(tag);
-    if (vol <= 0) return false;
-    if (isBoss) {
-      sfxBossSub(tag === 'boss_shatter' ? 1.15 : 0.8, 0.16, tag === 'boss_shatter' ? 'death' : 'hazard');
-    }
-    var a = ensureKeysAudio();
-    if (!a) return false;
-    stopKeysAlert();
-    var seq = keysPlaySeq;
-    if (!opts) opts = {};
-    // 'caught' passes no maxMs: cap it so the mp3 tail can never hold the duck.
-    if (!(opts.maxMs > 0)) { opts.maxMs = 3000; opts.fadeMs = 350; }
-    keysDucking = true;
-    keysDuckLeft = opts.maxMs;
-    try {
-      var rate = isBoss ? 0.62 : 1.0;
-      lastKeysPlaybackRate = rate;
-      a.playbackRate = rate;
-      a.preservesPitch = !isBoss;
-      if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = !isBoss;
-      if ('mozPreservesPitch' in a) a.mozPreservesPitch = !isBoss;
-      a.volume = vol;
-      a.currentTime = 0;
-      var p = a.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(function () {
-          if (seq !== keysPlaySeq) return;
-          keysDucking = false;
-          keysDuckLeft = 0;
-          keysFadeLeft = 0;
-        });
-      }
-      var fadeMs = opts.fadeMs || 450;
-      keysFadeLen = fadeMs;
-      keysFadeSeq = seq;
-      keysFadeLeft = Math.max(0, opts.maxMs - fadeMs);
-      return true;
-    } catch (e) {
-      keysDucking = false;
-      keysDuckLeft = 0;
-      keysFadeLeft = 0;
-      return false;
-    }
   }
 
   function sfxCoin() {

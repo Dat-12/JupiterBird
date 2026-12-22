@@ -176,6 +176,7 @@ js = js + '\nwindow.__dbg = {' +
   ' get bossRoarCount(){return bossRoarCount;},' +
   ' get lastKeysAlertTag(){return lastKeysAlertTag;},' +
   ' get lastKeysPlaybackRate(){return lastKeysPlaybackRate;},' +
+  ' get keysVoiceSrc(){return keysVoiceSrc;},' +
   ' get keysEntered(){return keysEntered;},' +
   ' get ringCombo(){return ringCombo;},' +
   ' get brakeEnergy(){return brakeEnergy;},' +
@@ -2192,20 +2193,21 @@ assert(!dbg.storyEnded, 'a Part 1 completion reopens the extended story');
 assert(dbg.storyLevelIdx === 20, 'the migration unlocks the first Part 2 level');
 
 // --- MP3 keys voice, lethal hazards, stun gift and narrow-screen HUD ---
-// (a) Endless intro rush plays keys_alert.mp3.
+// (a) Endless intro rush cues keys_alert.mp3 through Web Audio (no HTMLAudioElement).
 dbg.setMode('endless');
 dbg.setStoryDiff('normal');
 dbg.startGame();
 frame();
 dbg.setInvincible(1e9);
 audioCalls.length = 0;
+const beforeRush = dbg.keysAlertCount;
 for (let i = 0; i < 400 && !dbg.introDone && dbg.state === 'play'; i++) {
   if (dbg.bird.y > 300) tap();
   frame();
 }
 assert(dbg.introDone && dbg.keysEntered === true, 'endless intro finishes and the keys arrive');
-assert(dbg.lastKeysAlertTag === 'rush', 'keys arrival uses the rush tag');
-assert(audioCalls.some(c => c.op === 'play' && c.src === 'keys_alert.mp3'), 'keys arrival plays keys_alert.mp3');
+assert(dbg.lastKeysAlertTag === 'rush' && dbg.keysAlertCount === beforeRush + 1, 'keys arrival uses the rush tag');
+assert(audioCalls.length === 0, 'keys voice never constructs an HTMLAudioElement');
 
 // (b) Levels without keys never play the keys MP3.
 dbg.setMode('story');
@@ -2223,7 +2225,7 @@ for (let i = 0; i < 400 && !dbg.introDone && dbg.state === 'play'; i++) {
 assert(dbg.introDone, 'story level 1 intro finishes');
 assert(dbg.keysAlertCount === beforeNoKeys, 'levels without keys play no keys_alert.mp3');
 
-// (c) Being caught plays the caught cue after stopping the previous voice.
+// (c) Being caught cues the caught voice once (Web Audio path in audit_suite).
 dbg.setMode('endless');
 dbg.startGame();
 frame();
@@ -2232,10 +2234,8 @@ dbg.setStun(0);
 audioCalls.length = 0;
 const beforeCaught = dbg.keysAlertCount;
 dbg.die('caught');
-const playAt = audioCalls.findIndex(c => c.op === 'play' && c.src === 'keys_alert.mp3');
-const pauseAt = audioCalls.findIndex(c => c.op === 'pause');
 assert(dbg.keysAlertCount === beforeCaught + 1 && dbg.lastKeysAlertTag === 'caught', 'caught plays one keys_alert.mp3 cue');
-assert(playAt !== -1 && pauseAt !== -1 && pauseAt < playAt, 'the old voice is stopped before the new one plays');
+assert(audioCalls.length === 0, 'caught voice never constructs an HTMLAudioElement');
 
 // (d) Volume 0 suppresses playback.
 dbg.startGame();
@@ -2245,15 +2245,14 @@ dbg.setStun(0);
 dbg.setVolume(0);
 audioCalls.length = 0;
 dbg.die('caught');
-assert(!audioCalls.some(c => c.op === 'play'), 'volume 0 suppresses keys_alert.mp3');
+assert(dbg.keysVoiceSrc === null && audioCalls.length === 0, 'volume 0 suppresses keys_alert.mp3');
 dbg.setVolume(0.7);
 
-// Retry / startGame stops a playing cue.
+// Retry / startGame clears any pending or playing cue.
 dbg.startGame();
 dbg.die('caught');
-audioCalls.length = 0;
 dbg.startGame();
-assert(audioCalls.length > 0 && audioCalls[audioCalls.length - 1].op === 'pause', 'starting a retry stops the previous cue');
+assert(dbg.keysVoiceSrc === null, 'starting a retry stops the previous cue');
 
 // (e) Steel ring rim kills with lethal and never plays the caught tag.
 dbg.setSkin('default');
@@ -2271,7 +2270,7 @@ const beforeRing = dbg.keysAlertCount;
 dbg.hazards.push({ type: 'ring', x: dbg.bird.x, y: dbg.bird.y - 40, r: 40, rx: 18, spin: 0, t: 0 });
 frame();
 assert(dbg.state === 'dead' && dbg.deathReason === 'lethal', 'a steel ring rim kills with the lethal reason');
-assert(dbg.keysAlertCount === beforeRing && !audioCalls.some(c => c.op === 'play'), 'a steel ring never plays the caught voice');
+assert(dbg.keysAlertCount === beforeRing && audioCalls.length === 0, 'a steel ring never plays the caught voice');
 
 // (f) Boss 30 intro + shatter use the 0.62 deep-voice variant.
 dbg.setMode('story');
@@ -2281,12 +2280,11 @@ audioCalls.length = 0;
 dbg.startGame();
 frame();
 assert(dbg.lastKeysAlertTag === 'boss_intro' && dbg.lastKeysPlaybackRate === 0.62, 'the final boss intro uses the 0.62 boss voice');
-assert(audioCalls.some(c => c.op === 'play' && c.rate === 0.62 && c.pitch === false), 'boss intro plays slowed down with pitch dropped');
+assert(audioCalls.length === 0, 'boss intro never constructs an HTMLAudioElement');
 const beforeRoar = dbg.bossRoarCount;
-audioCalls.length = 0;
 dbg.bossShatter();
 assert(dbg.lastKeysAlertTag === 'boss_shatter' && dbg.bossRoarCount === beforeRoar + 1, 'boss shatter roars once');
-assert(dbg.lastKeysPlaybackRate === 0.62 && audioCalls.some(c => c.op === 'play' && c.rate === 0.62 && c.pitch === false), 'boss shatter uses the slowed boss voice');
+assert(dbg.lastKeysPlaybackRate === 0.62 && audioCalls.length === 0, 'boss shatter uses the slowed boss voice');
 
 // Galileo lens makes the stun gift last 25% longer (12.5s).
 dbg.setMode('endless');

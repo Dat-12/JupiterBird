@@ -3,7 +3,6 @@
 
   function handleTap(cssX, cssY) {
     ensureAudio();
-    ensureKeysAudio();
     if (panel) sfxUiTap();
 
     var lx = typeof cssX === 'number' ? toLogicalX(cssX) : null;
