@@ -2257,7 +2257,7 @@
     var bodyHi = accent.cool ? 'rgba(190,225,255,0.34)' : 'rgba(255,255,255,0.34)';
 
     // Helmet glass highlight sits behind the bird.
-    if (skin !== 'nonla' && skin !== 'paperplane') {
+    if (skin !== 'nonla' && skin !== 'paperplane' && skin !== 'supernova') {
       ctx.strokeStyle = 'rgba(255,255,255,0.78)';
       ctx.lineWidth = lw * 0.5;
       ctx.beginPath();
@@ -4072,7 +4072,7 @@
       ctx.strokeStyle = ink;
       ctx.lineWidth = lw * 0.32;
       ctx.stroke();
-    } else {
+    } else if (skin === 'nonla') {
       // Nón lá: lit apex fading to a warm dark rim.
       var hatG = ctx.createLinearGradient(0, -r * 1.78, 0, -r * 0.94);
       hatG.addColorStop(0, '#f8e6a8');

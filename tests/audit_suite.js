@@ -661,6 +661,12 @@ window.__dbg = {
   assert(!uiSrc.includes('skinTierInfo(t.key)'),
     'drawSkinPanel must look up SKIN_TIERS[t.key], not skinTierInfo(t.key)');
 
+  // 11) Regression: the nón lá branch must be gated to nonla only (else a bare
+  // `else` re-hats supernova/paperplane whenever the helmet exclusion grows).
+  const worldSrc = fs.readFileSync(root + '/assets/js/11_render_world.js', 'utf8');
+  assert(worldSrc.includes("} else if (skin === 'nonla') {\n      // Nón lá:"),
+    'nón lá branch must be else-if (skin === nonla), not a bare else');
+
   // 10) Regression: celestial shield recharges at 50% on a timed story level.
   let timedIdx = -1;
   for (let i = 0; i < d.storyLevelCount; i++) if (d.levelTime(i) > 0) { timedIdx = i; break; }
