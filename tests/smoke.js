@@ -100,6 +100,7 @@ js = js + '\nwindow.__dbg = {' +
   ' diffHits: function(key){return DIFFICULTIES[key].hits;},' +
   ' get spawnCursor(){return spawnCursor;},' +
   ' get stamina(){return stamina;},' +
+  ' setStamina: function(v){stamina = v;},' +
   ' stepUpdate: function(dt){ update(dt); },' +
   ' setLevelTimer: function(v){levelTimer = v;},' +
   ' get daily(){return daily;},' +
@@ -159,6 +160,10 @@ js = js + '\nwindow.__dbg = {' +
   ' resetProgress: resetProgress,' +
   ' spawnHazard: maybeSpawnHazard,' +
   ' spawnPowerup: maybeSpawnPowerup,' +
+  ' queueHealBoosts: queueHealBoosts,' +
+  ' drainHealQueue: drainHealQueue,' +
+  ' clearHealQueue: clearHealQueue,' +
+  ' get healQueue(){return healQueue;},' +
   ' setChase: function(v){chaseGap = v;},' +
   ' setStun: function(v){stunned = v;},' +
   ' setInvincible: function(v){invincibleUntil = v;},' +
@@ -185,6 +190,7 @@ js = js + '\nwindow.__dbg = {' +
   ' get knockStage(){return knockStage;},' +
   ' get knockShieldUntil(){return knockShieldUntil;},' +
   ' get brakeTouchId(){return brakeTouchId;},' +
+  ' get brakeKeyHeld(){return brakeKeyHeld;},' +
   ' stopKeysAlert: stopKeysAlert,' +
   ' startGame: startGame,' +
   ' bossShatter: bossShatter' +
@@ -1511,8 +1517,8 @@ assert(dbg.level.goal === dbg.storyGoal(16, dbg.storyDiff),
   'the active level uses its difficulty goal');
 dbg.powerups.length = 0;
 for (let i = 0; i < 200; i++) dbg.spawnPowerup(1000, 300);
-assert(!dbg.powerups.some(p => ['stun', 'boost', 'slow', 'rocket'].includes(p.kind)),
-  'pipeless levels cannot roll key or pipe powers');
+assert(!dbg.powerups.some(p => ['stun', 'boost', 'rocket', 'radar'].includes(p.kind)),
+  'pipeless keyless levels cannot roll key or pipe powers');
 dbg.hazards.length = 0;
 const scoreBeforeHazard = dbg.score;
 dbg.hazards.push({ type: 'vortex', x: dbg.bird.x - 20, y: dbg.bird.y, phase: 0, t: 0, spin: 0, r: 46, passed: false });
@@ -1710,6 +1716,31 @@ dbg.hazards.push({ type: 'jaw', x: dbg.bird.x, y: dbg.bird.y, r: 58, spin: 0, t:
 frame();
 assert(dbg.state === 'dead' && dbg.deathReason === 'lethal', 'a big iron jaw kills in one bite');
 recoverDead();
+
+// Goal reached: the PHANH button and its input shut off for the fly-off.
+dbg.setStoryDiff('normal');
+storyFresh(27);
+dbg.setInvincible(1e9);
+for (let i = 0; i < 400 && !dbg.introDone && dbg.state === 'play'; i++) {
+  if (dbg.bird.y > 300) tap();
+  frame();
+}
+assert(dbg.introDone, 'the jaw level intro finishes for the brake outro test');
+const boRect = dbg.brakeRect;
+dbg.setScore(dbg.level.goal);
+frame();
+assert(dbg.outro > 0, 'reaching the jaw level goal starts the outro');
+listeners.touchstart({ preventDefault() {}, changedTouches: [{ clientX: (boRect.x + boRect.w / 2) * dbg.S, clientY: (boRect.y + boRect.h / 2) * dbg.S }] });
+assert(!dbg.brakeHeld && dbg.brakeTouchId === null, 'the brake button ignores taps after the goal');
+listeners.keydown({ key: 'Shift', preventDefault() {} });
+assert(!dbg.brakeKeyHeld, 'the brake key ignores presses after the goal');
+listeners.keyup({ key: 'Shift' });
+listeners.touchend({ preventDefault() {} });
+for (let i = 0; i < 10; i++) frame();
+assert(dbg.brakeFactor === 1, 'the world never brakes during the outro');
+for (let i = 0; i < 600 && dbg.panel === null; i++) frame();
+if (dbg.panel === 'story') { tapRect(dbg.storyCardLayout.menu || dbg.storyCardLayout.close); frame(); }
+assert(dbg.panel === null, 'the brake outro test closes the clear card');
 
 // Level select: 30 levels overflow the panel, so the grid scrolls.
 dbg.setStoryLevel(29);
@@ -1984,7 +2015,7 @@ dbg.setStun(0);
 dbg.bird.y = 240;
 dbg.bird.vy = 0;
 // The final boss only drops powers that work during the fight.
-const allowedBossPowers = ['shield', 'mini', 'ghost', 'boost', 'slow'];
+const allowedBossPowers = ['shield', 'magnet', 'x2', 'mini', 'ghost'];
 let bossPowerDrops = 0;
 for (let i = 0; i < 200; i++) {
   dbg.powerups.length = 0;
@@ -1996,6 +2027,28 @@ for (let i = 0; i < 200; i++) {
   }
 }
 assert(bossPowerDrops > 0, 'powerups still drop on the final boss');
+dbg.powerups.length = 0;
+dbg.queueHealBoosts();
+assert(dbg.healQueue === 3, 'a boss HP loss queues three heal boosts');
+dbg.drainHealQueue(0);
+assert(dbg.powerups.length === 1 && dbg.powerups[0].kind === 'heal' &&
+  dbg.powerups[0].x === dbg.W + 34, 'the first heal boost drops right away off the right edge');
+const healYs = [dbg.powerups[0].y];
+dbg.drainHealQueue(0.7);
+dbg.drainHealQueue(0.7);
+healYs.push(dbg.powerups[1].y, dbg.powerups[2].y);
+assert(dbg.powerups.length === 3 && dbg.powerups.every(p => p.kind === 'heal') &&
+  healYs[0] < healYs[1] && healYs[1] < healYs[2],
+  'three heal boosts drop staggered at three different heights');
+dbg.drainHealQueue(5);
+assert(dbg.healQueue === 0 && dbg.powerups.length === 3, 'the heal queue stops after three boosts');
+dbg.clearHealQueue();
+dbg.setStamina(dbg.staminaMax - 2);
+dbg.grantPower('heal');
+assert(dbg.stamina === dbg.staminaMax - 1, 'a heal boost restores one stamina');
+dbg.grantPower('heal');
+dbg.grantPower('heal');
+assert(dbg.stamina === dbg.staminaMax, 'heal boosts cap at max stamina');
 dbg.powerups.length = 0;
 dbg.bossFx.length = 0;
 dbg.setInvincible(1e9);

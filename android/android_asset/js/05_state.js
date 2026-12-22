@@ -174,6 +174,9 @@
   var RAMP_HOLD = 0.7; // bird hovers in place before the world moves
   var RAMP_TIME = 2.3; // seconds to reach full world speed
   var stamina = 0; // pipe hits left on no-keys story levels (0 = unused)
+  var healQueue = 0; // màn 30: số boost hồi sức chờ nhả sau mỗi lần Boss mất máu
+  var healTimer = 0;
+  var healIdx = 0;
   var journalPage = 0;
   var STORY_KEY = 'flappy.story.v1';
   var STORY_END_KEY = 'flappy.storyend.v1';

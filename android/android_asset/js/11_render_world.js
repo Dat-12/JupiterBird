@@ -965,6 +965,9 @@
     if (kind === 'radar') {
       return { main: '#ffe066', glow: 'rgba(255,224,102,0.34)', ink: '#8a7210' };
     }
+    if (kind === 'heal') {
+      return { main: '#6dffa8', glow: 'rgba(109,255,168,0.36)', ink: '#1f7a45' };
+    }
     return { main: '#ff6b5a', glow: 'rgba(255,107,90,0.32)', ink: '#8a2a22' };
   }
 
@@ -1113,6 +1116,18 @@
       ctx.moveTo(0, 0);
       ctx.lineTo(Math.cos(-Math.PI * 0.4) * r, Math.sin(-Math.PI * 0.4) * r);
       ctx.stroke();
+    } else if (kind === 'heal') {
+      // Dấu cộng phát sáng: boost hồi sức màn 30.
+      ctx.lineWidth = Math.max(2.4, r * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.85);
+      ctx.lineTo(0, r * 0.85);
+      ctx.moveTo(-r * 0.85, 0);
+      ctx.lineTo(r * 0.85, 0);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = Math.max(1, r * 0.1);
+      ctx.stroke();
     } else {
       ctx.lineWidth = Math.max(1.6, r * 0.24);
       ctx.beginPath();
@@ -1134,11 +1149,15 @@
   function drawPowerup(pu) {
     var col = powerColor(pu.kind);
     var y = pu.y + Math.sin(time * 3.2 + pu.phase) * 4;
+    // Boost hồi sức (heal) to và sáng hơn hẳn các boost thường.
+    var heal = pu.kind === 'heal';
+    var core = heal ? 17 : 13;
+    var ringR = heal ? 24 : 19;
     // Octagonal crystal core with lit facets (P2.4).
     var oct = [];
     for (var oi = 0; oi < 8; oi++) {
       var oa = oi * Math.PI / 4 - Math.PI / 8;
-      oct.push([pu.x + Math.cos(oa) * 13, y + Math.sin(oa) * 13]);
+      oct.push([pu.x + Math.cos(oa) * core, y + Math.sin(oa) * core]);
     }
     drawLitPolygon(oct, 'rgba(255,250,236,0.96)', col.main, 'rgba(0,0,0,0.28)',
       'rgba(255,255,255,0.85)', col.ink || col.main);
@@ -1150,16 +1169,17 @@
     ctx.setLineDash([4, 5]);
     ctx.lineDashOffset = -time * 22;
     ctx.beginPath();
-    ctx.arc(pu.x, y, 19, 0, Math.PI * 2);
+    ctx.arc(pu.x, y, ringR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
     // One sparkle orbiting the ring.
     var oa2 = time * 2.6 + pu.phase;
-    drawGlow('gold', pu.x + Math.cos(oa2) * 19, y + Math.sin(oa2) * 19, 5, 0.6);
-    drawGlow('gold', pu.x, y, 22, 0.34);
+    drawGlow('gold', pu.x + Math.cos(oa2) * ringR, y + Math.sin(oa2) * ringR, 5, 0.6);
+    if (heal) drawGlow('green', pu.x, y, 30, 0.5);
+    else drawGlow('gold', pu.x, y, 22, 0.34);
 
-    drawPowerIcon(pu.kind, pu.x, y, 8, col.main);
+    drawPowerIcon(pu.kind, pu.x, y, heal ? 11 : 8, col.main);
   }
 
   function drawCoinIcon(cx, cy, r) {

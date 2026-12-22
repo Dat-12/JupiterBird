@@ -592,11 +592,11 @@ window.__dbg = {
   env.frame();
   assert(d.novaTimer === 0, '20s novaTimer auto-triggers the burst and resets');
   d.resetToReady(); env.frame();
-  // 4) jaw hazard r scales 58/72/87 by difficulty at spawn (L28).
+  // 4) jaw hazard r scales 67/83/100 by difficulty at spawn (L28, +15%).
   d.setSkin('default');
   const jawIdx = 27; // level 28
   d.setStoryLevel(jawIdx);
-  for (const [diff, want] of [['easy', 58], ['normal', 72], ['hard', 87]]) {
+  for (const [diff, want] of [['easy', 67], ['normal', 83], ['hard', 100]]) {
     d.setStoryDiff(diff);
     env.storyFresh(jawIdx);
     guard = 0; while (!d.introDone && guard++ < 500) {

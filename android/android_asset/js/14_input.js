@@ -312,7 +312,7 @@
           stopKeysAlert();
           return;
         }
-        if (level && level.boss === 'jaw' && inRect(lx, ly, brakeRect())) {
+        if (outroT <= 0 && level && level.boss === 'jaw' && inRect(lx, ly, brakeRect())) {
           ensureAudio();
           brakeHeld = true;
           if (brakeOverheat <= 0) brakePulseUntil = uiTime + 0.25;
@@ -410,7 +410,7 @@
       skinDrag = { x: t.clientX, y: t.clientY, start: skinScroll, moved: false };
       return;
     }
-    if (state === 'play' && !panel && level && level.boss === 'jaw' &&
+    if (state === 'play' && !panel && outroT <= 0 && level && level.boss === 'jaw' &&
         inRect(toLogicalX(t.clientX), t.clientY / S, brakeRect())) {
       ensureAudio();
       brakeTouchId = t.identifier;
@@ -632,7 +632,7 @@
 
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Shift' || e.key === 'ArrowDown') {
-      if (state === 'play' && !panel && level && level.boss === 'jaw') {
+      if (state === 'play' && !panel && outroT <= 0 && level && level.boss === 'jaw') {
         e.preventDefault();
         ensureAudio();
         brakeKeyHeld = true;

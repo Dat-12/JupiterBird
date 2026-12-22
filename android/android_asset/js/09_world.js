@@ -165,6 +165,7 @@
     brakeOverheat = 0;
     brakeNeedsCharge = false;
     brakeKeyHeld = false;
+    clearHealQueue();
     knockCycleT = 0;
     knockStage = -1;
     knockShieldUntil = 0;
@@ -418,18 +419,18 @@
     }
     if (type === 'ring') {
       h.x = W + 70;
-      h.y = gRand(165, FLOOR - 135);
+      h.r = 63;
+      h.rx = 27;
+      h.y = gRand(h.r + 100, FLOOR - h.r - 72);
       h.baseY = h.y;
-      h.r = 42;
-      h.rx = 18;
       h.driftAmp = gRand(12, 26);
       h.driftSpd = gRand(1.1, 1.8);
       h.threaded = false;
     }
     if (type === 'jaw') {
-      // L28: scale hàm theo độ khó (Dễ 1.0x, Vừa 1.25x, Khó 1.5x).
+      // L28: scale hàm theo độ khó (Dễ 1.0x, Vừa 1.25x, Khó 1.5x) — +15% cỡ.
       var jawScale = (level && level.diff === 'hard') ? 1.5 : ((level && level.diff === 'easy') ? 1.0 : 1.25);
-      h.r = Math.floor(58 * jawScale); // 58 / 72 / 87 đúng theo plan
+      h.r = Math.round(58 * jawScale * 1.15); // 67 / 83 / 100
       h.x = W + h.r + 18;
       var padY = Math.round(h.r * 0.45);
       h.y = gRand(175 + padY, FLOOR - 125 - padY);
@@ -475,18 +476,19 @@
     else if (r < 0.89) kind = 'beam';
     else if (r < 0.94) kind = 'rocket';
     else kind = 'radar';
-    // The final boss has no keys or background hazards, so only powers
-    // that work during the fight can drop.
-    if (level && level.boss === 'key') {
-      var bossPool = ['shield', 'mini', 'ghost', 'boost', 'slow'];
-      kind = bossPool[Math.floor(gRnd() * bossPool.length)];
-    } else if (level &&
-        ((level.keys === false && (kind === 'stun' || kind === 'boost' || kind === 'slow')) ||
-         (level.noPipes && kind === 'rocket'))) {
-      var noKeyPool = level.noPipes
-        ? ['shield', 'magnet', 'x2', 'mini', 'ghost', 'beam', 'radar']
-        : ['shield', 'magnet', 'x2', 'mini', 'ghost', 'beam', 'rocket', 'radar'];
-      kind = noKeyPool[Math.floor(gRnd() * noKeyPool.length)];
+    // Story: chỉ rơi sức mạnh mà màn hiện tại dùng được.
+    if (mode === 'story' && level) {
+      var hasHaz = level.hazards === null || (level.hazards && level.hazards.length) || !!level.bolts;
+      var keysOk = level.keys !== false;
+      var ok = kind === 'shield' || kind === 'magnet' || kind === 'x2' || kind === 'mini' || kind === 'ghost' ||
+        (keysOk && (kind === 'stun' || kind === 'boost' || kind === 'radar')) ||
+        ((keysOk || hasHaz) && kind === 'slow') ||
+        (hasHaz && kind === 'beam') ||
+        (!level.noPipes && kind === 'rocket');
+      if (!ok) {
+        var pool = ['shield', 'magnet', 'x2', 'mini', 'ghost'];
+        kind = pool[Math.floor(gRnd() * pool.length)];
+      }
     }
     var x;
     var y;
@@ -498,6 +500,31 @@
       y = gRand(100, FLOOR - 100);
     }
     powerups.push({ x: x, y: y, kind: kind, phase: gRand(0, Math.PI * 2) });
+  }
+
+  // Màn 30: mỗi lần Boss mất máu (trừ đòn cuối), nhả 3 boost hồi sức
+  // lệch nhau ~0.7s, trôi từ phải sang trái ở ba độ cao khác nhau.
+  function queueHealBoosts() {
+    healQueue = 3;
+    healTimer = 0;
+    healIdx = 0;
+  }
+
+  function clearHealQueue() {
+    healQueue = 0;
+    healTimer = 0;
+    healIdx = 0;
+  }
+
+  function drainHealQueue(dt) {
+    if (healQueue <= 0) return;
+    healTimer -= dt;
+    if (healTimer > 0) return;
+    healTimer = 0.7;
+    var ys = [H * 0.30, H * 0.48, H * 0.66];
+    powerups.push({ x: W + 34, y: ys[healIdx % 3], kind: 'heal', phase: gRand(0, Math.PI * 2), heal: true });
+    healIdx++;
+    healQueue--;
   }
 
   // Siêu Tân Tinh: offensive pulse — every 8 pipes / 20s on no-pipe stages
@@ -601,6 +628,10 @@
     } else if (kind === 'radar') {
       radarUntil = time + 8 * pw;
       showToast('MÁY DÒ!', '#ffe066');
+    } else if (kind === 'heal') {
+      stamina = Math.min(staminaMax, stamina + 1);
+      showToast(tr('SỨC BỀN') + ' +1', '#6dffa8');
+      spawnBurst(bird.x, bird.y - 12, '#6dffa8', '+1');
     } else {
       slowUntil = time + 4 * pw;
       chaseGap = Math.min(CHASE_MAX, chaseGap + 14);

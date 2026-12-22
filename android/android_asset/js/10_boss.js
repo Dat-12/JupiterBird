@@ -27,6 +27,7 @@
     bossFlashUntil = 0;
     bossHP = 0;
     bossMaxHP = 0;
+    clearHealQueue();
     bossKey = null;
     bossKeyholes = [];
     bossKeyWait = 0;
@@ -120,6 +121,7 @@
     bossFx = [];
     bossPullUntil = 0;
     bossShards = [];
+    clearHealQueue();
     var shardCount = (typeof gfx !== 'undefined') ? (gfx.particles === 0 ? 8 : (gfx.particles === 1 ? 16 : 30)) : 30;
     for (var i = 0; i < shardCount; i++) {
       bossShards.push({
@@ -186,6 +188,8 @@
           spawnBurst(mouth.x, mouth.y, '#ff6b6b', '');
           sfxHit();
           sfxBossSub(0.45, 0.13, 'death');
+          // Màn 30: mỗi lần Boss mất máu (trừ đòn cuối) nhả 3 boost hồi sức.
+          if (bossHP > 0) queueHealBoosts();
         }
         var retreat = clamp((st - 0.55) / 0.4, 0, 1);
         var re = retreat * retreat * (3 - 2 * retreat);
@@ -209,6 +213,7 @@
 
     updateBossFx(dt);
     updateBossSkills(dt);
+    drainHealQueue(dt);
 
     if (bossKey) {
       if (bossKey.state === 'drift') {
@@ -803,6 +808,11 @@
   function startOutro() {
     if (outroT > 0) return;
     outroT = 0.0001;
+    // Màn 28: goal đạt được — nhả phanh và chặn mọi input phanh.
+    brakeHeld = false;
+    brakeKeyHeld = false;
+    brakeTouchId = null;
+    brakeFactor = 1;
     outroStartX = bird.x;
     outroStartY = bird.y;
     invincibleUntil = time + 9999;
@@ -2241,7 +2251,7 @@
 
   // PHANH: an octagon with pause bars, held to brake on the jaw level.
   function drawBrakeButton() {
-    if (!(mode === 'story' && level && level.boss === 'jaw')) return;
+    if (!(mode === 'story' && level && level.boss === 'jaw') || outroT > 0) return;
     var r = brakeRect();
     var cx = r.x + r.w / 2;
     var cy = r.y + r.h / 2;

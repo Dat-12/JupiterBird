@@ -158,7 +158,7 @@
     }
 
     var wantBrake = (brakeHeld || brakeKeyHeld) && level && level.boss === 'jaw' && introDone() &&
-      brakeOverheat <= 0 && !brakeNeedsCharge;
+      brakeOverheat <= 0 && !brakeNeedsCharge && outroT <= 0;
     if (brakeOverheat > 0) brakeOverheat = Math.max(0, brakeOverheat - dt);
     if (level && level.boss === 'jaw') {
       if (wantBrake) {
