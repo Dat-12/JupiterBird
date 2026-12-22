@@ -196,7 +196,10 @@ window.__dbg = {
   mechanicHint: function(k){return MECHANIC_HINTS[k] || null;},
   levelSpeed: function(i){return STORY_LEVELS[i].speed;},
   compareVer: compareVer,
-  isSafeHttpsUrl: isSafeHttpsUrl
+  isSafeHttpsUrl: isSafeHttpsUrl,
+  bgmTrackKey: bgmTrackKey,
+  applyHazardEffects: applyHazardEffects,
+  setBraking: function(v){braking = v;}
 };`, sandbox);
   return {
     dbg: sandbox.window.__dbg,
@@ -543,7 +546,7 @@ window.__dbg = {
 
 // ---- 10. rev2 P5/P6: supernova burst, jaw scale, drawKeyMonster scan, 9 themes ----
 {
-  const env = boot({ 'flappy.skin.v1': 'default' });
+  const env = boot({ 'flappy.skin.v1': 'default', 'flappy.story.v1': '29' });
   for (let i = 0; i < 10; i++) env.frame();
   const d = env.dbg;
   let guard = 0;
@@ -684,6 +687,47 @@ window.__dbg = {
     assert(d.celestialShieldUsed === false, 'celestial shield recharges past 50% of a timed level');
     d.resetToReady(); env.frame();
   }
+
+  // 12) Regression: vortex pull must exceed the old flat 320 px/s^2 cap near the
+  // core, drag position directly, and skin resistance must survive the cap
+  // (old code put vk inside Math.min, so jupiter/celestial lost it up close).
+  const themeTrack = { pad:'ship', cabin:'ship', bridge:'ship', wreck:'wreck', earth:'wreck',
+    alarm:'alarm', storm:'storm', ice:'ice', deep:'deep' };
+  for (let i = 0; i < d.storyLevelCount; i++) {
+    env.storyFresh(i);
+    const want = (d.level && d.level.boss) ? 'boss' : (themeTrack[d.levelTheme(i)] || 'deep');
+    assert(d.bgmTrackKey() === want, 'bgm track for theme ' + d.levelTheme(i) + ' is ' + want);
+    d.resetToReady(); env.frame();
+  }
+  const audioSrc = fs.readFileSync(root + '/assets/js/06_audio.js', 'utf8');
+  assert(audioSrc.includes("return 'boss'") && audioSrc.includes('level.boss'),
+    'boss levels get their own bgm track');
+  assert(audioSrc.includes('0.20 *') && !audioSrc.includes('0.018'),
+    'bgm bus gain raised from the inaudible 0.018 drone');
+  d.resetToReady(); env.frame();
+
+  function vortexKick(skinKey, dist) {
+    d.setSkin(skinKey);
+    d.setBraking(false);
+    const b = d.bird;
+    d.hazards.push({ type: 'vortex', x: b.x, y: b.y - dist, phase: 0, t: 0, spin: 0, r: 46, passed: false });
+    const vy0 = b.vy, y0 = b.y;
+    d.applyHazardEffects(1 / 60);
+    const kick = vy0 - b.vy; // pulled upward => vy decreases
+    const drag = y0 - b.y;
+    b.vy = vy0; b.y = y0;
+    d.hazards.pop();
+    return { kick, drag };
+  }
+  const near = vortexKick('default', 40);
+  assert(near.kick > 320 / 60, 'vortex pull near core beats the old 320 px/s^2 cap (got ' + near.kick.toFixed(2) + ')');
+  assert(near.drag > 0, 'vortex drags position directly near the core');
+  const far = vortexKick('default', 280);
+  assert(far.kick > 320 / 60 * (1 - 280 / 290) , 'vortex pull scales with distance instead of going flat');
+  const jup = vortexKick('jupiter', 40), cel = vortexKick('celestial', 40);
+  assert(Math.abs(jup.kick - near.kick * 0.35) < 0.01, 'jupiter keeps its 35% vortex resistance near the core');
+  assert(Math.abs(cel.kick - near.kick * 0.50) < 0.01, 'celestial keeps its 50% vortex resistance near the core');
+  d.setSkin('default');
 }
 
 console.log('PASS: audit suite (' + passed + ' checks: data, storage, reset, gfx, hitboxes, boss P2, phoenix, responsive, back, update, rev2-p6, rev2-hotfix)');

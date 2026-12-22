@@ -1225,7 +1225,7 @@
       var vrot = time * 1.9 + h.phase;
       ctx.translate(h.x, h.y);
       // 1. Trường hấp dẫn bẻ cong ánh sáng bên ngoài
-      drawVolumetricGlow(0, 0, vr + 48, 'rgba(255,140,60,0.38)', 'rgba(180,35,35,0.16)', 'rgba(40,5,25,0)');
+      drawVolumetricGlow(0, 0, vr + 64, 'rgba(255,140,60,0.38)', 'rgba(180,35,35,0.16)', 'rgba(40,5,25,0)');
       // 2. Các dải xoắn bồi tụ (Accretion disk) bằng bezier + độ dày vuốt nhọn
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';

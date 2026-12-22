@@ -139,6 +139,7 @@
   var ringCombo = 0;       // chuỗi luồn đúng tâm vòng thép liên tiếp (Màn 27)
   var brakeTouchId = null; // identifier ngón tay đang giữ nút PHANH (Màn 28)
   var brakeEnergy = 1;     // năng lượng PHANH 0..1 (tự hồi nhanh khi thả)
+  var braking = false;     // PHANH đang giữ (global: vortex pull tôn trọng phanh)
   var brakeFactor = 1;     // 1 = chạy bình thường, 0 = dừng hẳn (phanh đĩa có quán tính)
   var BRAKE_DECEL_TIME = 0.42; // giữ PHANH ~0.42s để dừng hẳn
   var BRAKE_ACCEL_TIME = 0.50; // thả PHANH ~0.50s để tăng tốc lại

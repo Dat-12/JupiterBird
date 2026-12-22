@@ -3,9 +3,12 @@
 
   var masterGain = null;
   var masterComp = null;
+  var bgmGain = null;   // BGM bus (feeds masterGain so the volume slider applies)
   var bgmOn = true;
-  var bgmNodes = null;
   var bgmState = '';
+  var bgmTrack = '';    // current track key ('' = none scheduled)
+  var bgmStep = 0;      // 16th-note step counter
+  var bgmNextT = 0;     // next scheduled step time (audio clock)
   var lastToneAt = {};
 
   function ensureAudio() {
@@ -28,6 +31,10 @@
             masterGain.gain.value = clamp(volume, 0, 1);
             masterGain.connect(masterComp || audio.destination);
           }
+          // BGM bus: one gain node all BGM voices route through.
+          bgmGain = audio.createGain();
+          bgmGain.gain.value = 0;
+          bgmGain.connect(masterGain || masterComp || audio.destination);
         }
       } catch (e) {}
     }
@@ -177,37 +184,88 @@
     }, 40);
   }
 
-  // Jupiter ambient drone: 55Hz + 82.4Hz sine through a 180Hz lowpass.
+  // Per-stage BGM: 8 Web Audio synth tracks (bass + pad + arp + kick) chosen by
+  // story theme / mode. Voice range 110-880 Hz so phone speakers reproduce it.
+  var BGM_TRACKS = {
+    //        bpm  kick        bass (16 steps, null=rest, semitones from A2)          pad chords (one per 8 steps)                     arp (16 steps, +1 octave)
+    menu:  { bpm: 108, kick: [0, 8],       bass: [-7,null,null,null, -7,null,-5,null, -9,null,null,null, -5,null,-7,null], chords: [[-7,-2,2,5], [-9,-4,0,3], [-5,0,4,7], [-7,-2,2,5]], arp: [10,null,14,null, 17,null,14,null, 10,null,14,null, 19,null,17,null], wave: 'triangle' },
+    ship:  { bpm: 112, kick: [0, 8],       bass: [0,null,null,0, null,null,0,null, -5,null,null,-5, null,null,3,null],     chords: [[0,4,7], [-5,0,4], [-2,2,5], [0,4,7]],                  arp: [12,null,16,null, 19,null,16,null, 12,null,16,null, 21,null,19,null], wave: 'triangle' },
+    wreck: { bpm: 92,  kick: [0],          bass: [-5,null,null,null, null,null,-5,null, -7,null,null,null, null,null,null,null], chords: [[-5,-1,2], [-7,-3,0], [-5,-1,2], [-10,-5,-1]],    arp: [7,null,null,11, null,null,14,null, 7,null,null,11, null,null,null,null], wave: 'sine' },
+    alarm: { bpm: 132, kick: [0,4,8,12],   bass: [0,0,null,0, 0,null,0,null, 0,0,null,0, 1,null,0,null],                   chords: [[0,3,7], [0,3,7], [1,4,8], [0,3,7]],                   arp: [12,12,null,12, 15,null,12,null, 12,12,null,12, 16,null,15,null], wave: 'square' },
+    storm: { bpm: 124, kick: [0,4,8,12],   bass: [-2,null,-2,null, -2,null,-2,null, -7,null,-7,null, -4,null,-4,null],     chords: [[-2,2,5], [-7,-3,0], [-4,0,3], [-2,2,5]],              arp: [10,null,13,null, 10,null,15,null, 10,null,13,null, 17,null,15,null], wave: 'sawtooth' },
+    ice:   { bpm: 100, kick: [0],          bass: [-12,null,null,null, null,null,null,null, -8,null,null,null, null,null,null,null], chords: [[-12,-8,-5], [-10,-6,-3], [-12,-8,-5], [-13,-9,-5]], arp: [12,null,16,null, 19,null,null,16, 12,null,16,null, 21,null,19,null], wave: 'sine' },
+    deep:  { bpm: 116, kick: [0, 8],       bass: [-7,null,null,-7, null,-7,null,null, -8,null,null,-8, null,-7,null,null], chords: [[-7,-3,0], [-8,-5,-1], [-7,-3,0], [-10,-6,-3]],        arp: [5,null,null,8, null,null,12,null, 5,null,null,8, null,13,null,null], wave: 'triangle' },
+    boss:  { bpm: 140, kick: [0,3,8,11],   bass: [0,null,0,null, 0,null,3,null, 0,null,0,null, -2,null,-4,null],           chords: [[0,3,7], [0,3,7], [-2,2,5], [-4,0,3]],                 arp: [12,null,13,null, 12,null,15,null, 12,null,13,null, 12,null,10,null], wave: 'square' }
+  };
+
+  function bgmTrackKey() {
+    if (mode === 'story' && level) {
+      if (level.boss && state === 'play') return 'boss';
+      var t = level.theme;
+      if (t === 'alarm') return 'alarm';
+      if (t === 'storm') return 'storm';
+      if (t === 'ice') return 'ice';
+      if (t === 'wreck' || t === 'earth') return 'wreck';
+      if (t === 'pad' || t === 'cabin' || t === 'bridge') return 'ship';
+      return 'deep';
+    }
+    return 'menu'; // ready screen, menu, endless, daily
+  }
+
+  function bgmVoice(type, freq, t, dur, vol, slideTo) {
+    var o = audio.createOscillator();
+    var g = audio.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(bgmGain);
+    o.start(t);
+    o.stop(t + dur + 0.03);
+  }
+
+  function scheduleBgm() {
+    var trk = BGM_TRACKS[bgmTrack];
+    if (!trk) return;
+    var stepDur = 60 / trk.bpm / 4; // 16th note
+    var horizon = audio.currentTime + 0.3; // short lookahead
+    if (bgmNextT < audio.currentTime) bgmNextT = audio.currentTime + 0.05;
+    while (bgmNextT < horizon) {
+      var s = bgmStep % 16;
+      if (trk.kick.indexOf(s) >= 0) bgmVoice('sine', 130, bgmNextT, 0.12, 0.16, 42);
+      var b = trk.bass[s];
+      if (b !== null && b !== undefined) bgmVoice('triangle', 110 * Math.pow(2, b / 12), bgmNextT, stepDur * 1.8, 0.12);
+      if (s % 8 === 0) {
+        var ch = trk.chords[(bgmStep / 8) % trk.chords.length];
+        for (var ci = 0; ci < ch.length; ci++) {
+          bgmVoice('sine', 110 * Math.pow(2, (ch[ci] + 12) / 12), bgmNextT, stepDur * 8, 0.055);
+        }
+      }
+      var a = trk.arp[s];
+      if (a !== null && a !== undefined) bgmVoice(trk.wave, 220 * Math.pow(2, a / 12), bgmNextT, stepDur * 0.9, 0.045);
+      bgmStep++;
+      bgmNextT += stepDur;
+    }
+  }
+
   function updateBgm() {
-    if (!audio) return;
+    if (!audio || !bgmGain) return;
     var want = bgmOn && volume > 0 && !paused && !document.hidden && audio.state === 'running';
     var duck = want && keysAudio && !keysAudio.paused;
     var st = (want ? '1' : '0') + (duck ? 'd' : '');
-    if (st === bgmState) return;
-    bgmState = st;
+    var trk = want ? bgmTrackKey() : '';
+    var full = st + ':' + trk;
+    if (full !== bgmState) {
+      if (trk !== bgmTrack) { bgmTrack = trk; bgmStep = 0; bgmNextT = 0; }
+      bgmState = full;
+    }
     try {
-      if (want && !bgmNodes) {
-        var f = audio.createBiquadFilter();
-        f.type = 'lowpass';
-        f.frequency.value = 180;
-        var g = audio.createGain();
-        g.gain.value = 0;
-        var o1 = audio.createOscillator();
-        o1.type = 'sine';
-        o1.frequency.value = 55;
-        o1.connect(f);
-        var o2 = audio.createOscillator();
-        o2.type = 'sine';
-        o2.frequency.value = 82.4;
-        o2.connect(f);
-        f.connect(g);
-        g.connect(masterGain || audio.destination);
-        o1.start();
-        o2.start();
-        bgmNodes = { g: g };
-      }
-      if (!bgmNodes) return;
-      bgmNodes.g.gain.setTargetAtTime(want ? 0.018 * (duck ? 0.5 : 1) : 0.0001, audio.currentTime, 0.25);
+      // 0.20 (~+21 dB vs the old near-silent drone); ducks to 0.38x under keys alerts.
+      bgmGain.gain.setTargetAtTime(want ? 0.20 * (duck ? 0.38 : 1) : 0.0001, audio.currentTime, 0.25);
+      if (want && bgmTrack) scheduleBgm();
     } catch (e) {}
   }
 

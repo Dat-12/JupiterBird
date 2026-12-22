@@ -174,7 +174,7 @@
         brakeEnergy = Math.min(1, brakeEnergy + dt * BRAKE_COOL);
       }
     }
-    var braking = wantBrake;
+    braking = wantBrake;
     if (level && level.boss === 'jaw') {
       if (braking) {
         // Phanh đĩa xe: giảm mạnh ban đầu (cảm giác ăn phanh), rồi ghìm êm về 0.

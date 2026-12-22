@@ -864,10 +864,13 @@
       var dx = h.x - bird.x;
       var dy = h.y - bird.y;
       var d = Math.sqrt(dx * dx + dy * dy) || 1;
-      if (d < 270) {
+      if (d < 290) {
         var vk = skin === 'jupiter' ? 0.35 : (skin === 'celestial' ? 0.50 : 1);
-        var pull = Math.min(320 * dt, 1500 * dt * (1 - d / 270) * vk);
-        bird.vy += (dy / d) * pull;
+        var k = 1 - d / 290;
+        var f = k * (0.5 + 0.5 * k); // ramps hard near the core
+        var accel = Math.min(950, 950 * f * 1.25) * vk;
+        bird.vy += (dy / d) * accel * dt;
+        if (!braking) bird.y += (dy / d) * (90 * f * vk) * dt;
       }
     }
   }
